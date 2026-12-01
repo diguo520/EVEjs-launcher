@@ -148,9 +148,7 @@ mod tests {
             "侧车必须从读回包移除账号密钥，并在保存时从当前记录补回"
         );
         assert!(
-            text.contains("types.jsonl")
-                && text.contains("pilot-sde")
-                && text.contains("--locale"),
+            text.contains("types.jsonl") && text.contains("pilot-sde") && text.contains("--locale"),
             "角色类型本地化必须从本机 SDE 构建临时缓存，不能把全量名称塞回安装包"
         );
     }
