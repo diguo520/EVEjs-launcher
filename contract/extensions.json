@@ -234,6 +234,83 @@
       "why": "角色资产保存。侧车调用服务端 Config Editor core 的 pilot-save；该命令会校验账号 ID/账户名唯一性、角色归属、ISK 上限、PLEX/AUR、技能点总和、itemID 与物品归属，在同一个 SQLite 事务里写入账号、角色、钱包、技能和物品，并在写入前生成 SQLite 备份。启动器不直接拼 SQL；主服务器/市场服务/客户端运行中一律拒绝写入。"
     },
     {
+      "api": "marketAdminStatus",
+      "channel": "marketAdmin:status",
+      "kind": "invoke",
+      "signature": "",
+      "params": [],
+      "why": "玩家挂单页打开时探测市场服务是否在线。侧车 market-admin-cli.js 调用服务端 Config Editor core 的 market-status，返回 host/port/reachable/error；只用于界面提示，不修改任何数据。"
+    },
+    {
+      "api": "marketAdminOrders",
+      "channel": "marketAdmin:orders",
+      "kind": "invoke",
+      "signature": "ownerId: string, corp?: boolean",
+      "params": [
+        "ownerId",
+        "corp"
+      ],
+      "why": "按角色（或军团）读取当前市场挂单。侧车调用服务端 Config Editor core 的 market-orders，由服务端市场服务返回订单并按 SDE 补齐物品名、空间站、星系、星域；启动器不直接读 market.sqlite，也不复制订单结构。纯读，要求市场服务在线。"
+    },
+    {
+      "api": "marketAdminPlace",
+      "channel": "marketAdmin:place",
+      "kind": "invoke",
+      "signature": "payload: Record<string, unknown>",
+      "params": [
+        "payload"
+      ],
+      "why": "为角色创建买单或卖单。载荷 ownerId/isCorp/stationId/typeId/price/quantity/minVolume/durationDays/rangeValue/bid 交给服务端 Config Editor core 的 market-place，由市场服务自己校验余额、库存、价格与期限并落单；启动器不直接写 market.sqlite。要求市场服务在线。"
+    },
+    {
+      "api": "marketAdminModify",
+      "channel": "marketAdmin:modify",
+      "kind": "invoke",
+      "signature": "payload: Record<string, unknown>",
+      "params": [
+        "payload"
+      ],
+      "why": "修改一条已存在的挂单。市场服务没有原地改单协议，侧车调用 Config Editor core 的 market-modify：先 CancelOrder 再用同一套 market-place 校验重新下单。orderId 是原单，其余字段是替换后的完整订单条款。要求市场服务在线。"
+    },
+    {
+      "api": "marketAdminCancel",
+      "channel": "marketAdmin:cancel",
+      "kind": "invoke",
+      "signature": "orderId: string",
+      "params": [
+        "orderId"
+      ],
+      "why": "撤销一条玩家挂单。侧车调用服务端 Config Editor core 的 market-cancel，由市场服务退款/退库存并关闭订单；只接受玩家挂单 ID，NPC 种子库存不在这条路径上。要求市场服务在线。"
+    },
+    {
+      "api": "allianceLogoList",
+      "channel": "allianceLogo:list",
+      "kind": "invoke",
+      "signature": "",
+      "params": [],
+      "why": "读取联盟徽标清单。侧车 alliance-logo-cli.js 从游戏库 alliances 表读出联盟 ID / 名称 / 简称；Rust 再补是否已有自定义徽标、缩略图、体积与更新时间。纯读，不修改任何数据。"
+    },
+    {
+      "api": "allianceLogoUpload",
+      "channel": "allianceLogo:upload",
+      "kind": "invoke",
+      "signature": "payload: Record<string, unknown>",
+      "params": [
+        "payload"
+      ],
+      "why": "上传 / 替换联盟专属徽标。载荷 { id, images: { \"<size>\": base64 } }，渲染层用 canvas 导出 1024/512/256/128/64/32 六个尺寸，Rust 校验图片魔数后写入 _local/gameStore/images/Alliance/<id>_<size>.<ext>。不改服务端源码。"
+    },
+    {
+      "api": "allianceLogoDelete",
+      "channel": "allianceLogo:delete",
+      "kind": "invoke",
+      "signature": "id: string",
+      "params": [
+        "id"
+      ],
+      "why": "删除联盟自定义徽标，恢复服务端默认（legacy 生成目录或占位）。只删运行时目录里该联盟的 <id>_<size>.<ext>，不动 legacy 目录，不改服务端源码。"
+    },
+    {
       "api": "hotreloadApply",
       "channel": "hotreload:apply",
       "kind": "invoke",

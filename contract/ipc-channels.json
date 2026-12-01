@@ -2,12 +2,12 @@
   "generatedFrom": "E:\\Games\\EveJS-v0.12.8\\launcher\\launcher",
   "generatedAt": "2026-12-01T06:34:22.052Z",
   "counts": {
-    "invoke": 142,
+    "invoke": 150,
     "send": 8,
     "events": 13,
-    "requests": 150,
+    "requests": 158,
     "registered": 84,
-    "apiTotal": 163
+    "apiTotal": 171
   },
   "invoke": [
     {
@@ -100,6 +100,31 @@
       "params": [
         "user",
         "password"
+      ]
+    },
+    {
+      "api": "allianceLogoDelete",
+      "channel": "allianceLogo:delete",
+      "kind": "invoke",
+      "signature": "id: string",
+      "params": [
+        "id"
+      ]
+    },
+    {
+      "api": "allianceLogoList",
+      "channel": "allianceLogo:list",
+      "kind": "invoke",
+      "signature": "",
+      "params": []
+    },
+    {
+      "api": "allianceLogoUpload",
+      "channel": "allianceLogo:upload",
+      "kind": "invoke",
+      "signature": "payload: Record<string, unknown>",
+      "params": [
+        "payload"
       ]
     },
     {
@@ -509,6 +534,50 @@
       "params": [
         "input"
       ]
+    },
+    {
+      "api": "marketAdminCancel",
+      "channel": "marketAdmin:cancel",
+      "kind": "invoke",
+      "signature": "orderId: string",
+      "params": [
+        "orderId"
+      ]
+    },
+    {
+      "api": "marketAdminModify",
+      "channel": "marketAdmin:modify",
+      "kind": "invoke",
+      "signature": "payload: Record<string, unknown>",
+      "params": [
+        "payload"
+      ]
+    },
+    {
+      "api": "marketAdminOrders",
+      "channel": "marketAdmin:orders",
+      "kind": "invoke",
+      "signature": "ownerId: string, corp?: boolean",
+      "params": [
+        "ownerId",
+        "corp"
+      ]
+    },
+    {
+      "api": "marketAdminPlace",
+      "channel": "marketAdmin:place",
+      "kind": "invoke",
+      "signature": "payload: Record<string, unknown>",
+      "params": [
+        "payload"
+      ]
+    },
+    {
+      "api": "marketAdminStatus",
+      "channel": "marketAdmin:status",
+      "kind": "invoke",
+      "signature": "",
+      "params": []
     },
     {
       "api": "marketBook",
@@ -1340,6 +1409,9 @@
       "accounts:deleteCharacter",
       "accounts:logotypes",
       "accounts:online",
+      "allianceLogo:delete",
+      "allianceLogo:list",
+      "allianceLogo:upload",
       "app:quit",
       "cert:ensure",
       "danger:cacheSize",
@@ -1371,6 +1443,11 @@
       "market:setTypeAttributes",
       "market:trades",
       "market:typeInfo",
+      "marketAdmin:cancel",
+      "marketAdmin:modify",
+      "marketAdmin:orders",
+      "marketAdmin:place",
+      "marketAdmin:status",
       "mods:claimCandidates",
       "mods:claimMod",
       "mods:forgetSubmission",

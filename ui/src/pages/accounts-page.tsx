@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from "react"
+import { ImagePlus } from "lucide-react"
 import { toast } from "sonner"
 
 import { AccountCard } from "@/components/accounts/account-card"
 import { AccountsToolbar } from "@/components/accounts/accounts-toolbar"
+import { AllianceLogoDialog } from "@/components/accounts/alliance-logo-dialog"
 import { SimulationAccountsPanel } from "@/components/accounts/simulation-accounts-panel"
 import {
   CreateAccountDialog,
@@ -45,6 +47,7 @@ export function AccountsPage({ store }: { store: LauncherAccountsState }) {
   const [simulationFilter, setSimulationFilter] = useState<SimulationGroup>("all")
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
   const [accountOpen, setAccountOpen] = useState(false)
+  const [allianceLogosOpen, setAllianceLogosOpen] = useState(false)
   const [pilotEditor, setPilotEditor] = useState<{ characterId: string; characterName: string } | null>(
     null,
   )
@@ -156,10 +159,16 @@ export function AccountsPage({ store }: { store: LauncherAccountsState }) {
         title="账号管理"
         sub="// ACCOUNTS & CHARACTERS"
         actions={
-          <span className="tabular text-[11px] text-muted-foreground">
-            每个账号 {MAX_CHARACTERS_PER_ACCOUNT} 个角色槽 · 角色在游戏内创建 ·
-            同账号同时仅一个角色在线
-          </span>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <span className="tabular text-[11px] text-muted-foreground">
+              每个账号 {MAX_CHARACTERS_PER_ACCOUNT} 个角色槽 · 角色在游戏内创建 ·
+              同账号同时仅一个角色在线
+            </span>
+            <Button size="sm" variant="outline" onClick={() => setAllianceLogosOpen(true)}>
+              <ImagePlus className="size-3" />
+              {t("联盟图标")}
+            </Button>
+          </div>
         }
       />
 
@@ -306,6 +315,8 @@ export function AccountsPage({ store }: { store: LauncherAccountsState }) {
         accounts={allAccounts}
         onSubmit={createAccount}
       />
+
+      <AllianceLogoDialog open={allianceLogosOpen} onOpenChange={setAllianceLogosOpen} />
 
       {/* 别的启动器建的号：本机没有 DPAPI 密文，补一次密码后照旧一键进 */}
       <PasswordPromptDialog

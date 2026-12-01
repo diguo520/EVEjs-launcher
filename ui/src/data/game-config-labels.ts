@@ -134,7 +134,7 @@ export const GAME_CONFIG_LABELS: Record<string, string> = {
   planetSchematicOutputMultiplier: "行星工业产出倍率",
   planetResourceAbundanceMultiplier: "行星资源丰度倍率",
   skinrDesignIterationMultiplier: "SKINR 设计迭代倍率",
-  campaignTrailEnabled: "启用阵营活动线",
+  campaignTrailEnabled: "启用盖伦特选举活动",
   eventSchedules: "事件时间表",
 
   /* ------------------------------ world ------------------------------- */

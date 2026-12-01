@@ -113,6 +113,18 @@ pub const HANDLED: &[&str] = &[
     "market:trades",
     // 悬停提示的简介 / 属性（只读：SDE + 静态表），首次调用建内存索引后常驻
     "market:typeInfo",
+    // 玩家挂单（本工程扩展）：全部经 market-admin-cli.js 调服务端 Config Editor core
+    // 的 market-* 命令，读写需要市场服务在线；不直接写 market.sqlite
+    "marketAdmin:cancel",
+    "marketAdmin:modify",
+    "marketAdmin:orders",
+    "marketAdmin:place",
+    "marketAdmin:status",
+    // 联盟徽标管理（本工程扩展）：列表经 alliance-logo-cli.js 读游戏库，
+    // 上传 / 删除只写运行时图片目录，不改服务端源码
+    "allianceLogo:delete",
+    "allianceLogo:list",
+    "allianceLogo:upload",
     "metrics:get",
     "mods:authoringDoc",
     "mods:authoringDocText",

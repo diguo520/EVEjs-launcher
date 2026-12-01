@@ -34,6 +34,14 @@ const CLI_SCRIPTS: &[(&str, &[u8])] = &[
         include_bytes!("../../vendor/cli/market-cli.js"),
     ),
     (
+        "market-admin-cli.js",
+        include_bytes!("../../vendor/cli/market-admin-cli.js"),
+    ),
+    (
+        "alliance-logo-cli.js",
+        include_bytes!("../../vendor/cli/alliance-logo-cli.js"),
+    ),
+    (
         "store-cli.js",
         include_bytes!("../../vendor/cli/store-cli.js"),
     ),

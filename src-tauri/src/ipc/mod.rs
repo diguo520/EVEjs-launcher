@@ -11,6 +11,7 @@ pub mod smoke;
 pub mod window;
 
 use crate::accounts;
+use crate::alliance_logo;
 use crate::author;
 use crate::config;
 use crate::danger;
@@ -24,6 +25,7 @@ use crate::init;
 use crate::log;
 use crate::logarchive;
 use crate::market;
+use crate::market_admin;
 use crate::mods;
 use crate::piloteditor;
 use crate::process;
@@ -546,6 +548,48 @@ async fn dispatch(
         // 第二个参数是界面语言（SDE 没有 nl，Rust 侧统一退英文，与侧车同一个口径）。
         "market:typeInfo" => {
             Ok(market::type_info(&root, arg_u32(args, 0, 0), &arg_str(args, 1)).await)
+        }
+        /* ---------------------------- 玩家市场挂单 ---------------------------- */
+        // 全部走服务端 Config Editor core 的 market-* 命令（经 market-admin-cli.js 侧车），
+        // 读写都需要市场服务在线；不直接写 market.sqlite。
+        "marketAdmin:status" => Ok(market_admin::status(&root).await),
+        "marketAdmin:orders" => {
+            let owner = args.first().and_then(Value::as_str).unwrap_or("");
+            let corp = args.get(1).and_then(Value::as_bool).unwrap_or(false);
+            if owner.trim().is_empty() {
+                return Ok(json!({ "ok": false, "supported": true, "reason": "缺少角色 ID" }));
+            }
+            Ok(market_admin::orders(&root, owner, corp).await)
+        }
+        "marketAdmin:place" => {
+            let payload = args.first().cloned().unwrap_or(Value::Null);
+            Ok(market_admin::place(&root, &payload).await)
+        }
+        "marketAdmin:modify" => {
+            let payload = args.first().cloned().unwrap_or(Value::Null);
+            Ok(market_admin::modify(&root, &payload).await)
+        }
+        "marketAdmin:cancel" => {
+            let order_id = args.first().and_then(Value::as_str).unwrap_or("");
+            if order_id.trim().is_empty() {
+                return Ok(json!({ "ok": false, "supported": true, "reason": "缺少挂单 ID" }));
+            }
+            Ok(market_admin::cancel(&root, order_id).await)
+        }
+        /* ---------------------------- 联盟徽标管理 ---------------------------- */
+        // 列表走 alliance-logo-cli.js 读游戏库；上传 / 删除只写运行时图片目录
+        // `_local/gameStore/images/Alliance`，与账号卡片读取徽标用同一目录，不改服务端源码。
+        "allianceLogo:list" => Ok(alliance_logo::list(&root).await),
+        "allianceLogo:upload" => {
+            let payload = args.first().cloned().unwrap_or(Value::Null);
+            Ok(alliance_logo::upload(&root, &payload))
+        }
+        "allianceLogo:delete" => {
+            let id = args.first().and_then(Value::as_str).unwrap_or("");
+            if id.trim().is_empty() {
+                return Ok(json!({ "ok": false, "supported": true, "reason": "缺少联盟 ID" }));
+            }
+            Ok(alliance_logo::delete(&root, id))
         }
         // 改种子库存的价格 / 数量。**不走侧车**：这是市场服务的 admin HTTP 接口，
         // 服务端处理完会精确失效摘要与盘口缓存，所以改完立刻生效（见 market.rs）。

@@ -18,7 +18,7 @@ pub struct ChannelSpec {
     pub kind: ChannelKind,
 }
 
-pub const REQUEST_COUNT: usize = 150;
+pub const REQUEST_COUNT: usize = 158;
 pub const EVENT_COUNT: usize = 13;
 
 #[rustfmt::skip]
@@ -33,6 +33,9 @@ pub const CHANNELS: &[ChannelSpec] = &[
     ChannelSpec { channel: "accounts:online", api: "accountsOnline", kind: ChannelKind::Invoke },
     ChannelSpec { channel: "accounts:setPassword", api: "accountsSetPassword", kind: ChannelKind::Invoke },
     ChannelSpec { channel: "accounts:verify", api: "accountsVerify", kind: ChannelKind::Invoke },
+    ChannelSpec { channel: "allianceLogo:delete", api: "allianceLogoDelete", kind: ChannelKind::Invoke },
+    ChannelSpec { channel: "allianceLogo:list", api: "allianceLogoList", kind: ChannelKind::Invoke },
+    ChannelSpec { channel: "allianceLogo:upload", api: "allianceLogoUpload", kind: ChannelKind::Invoke },
     ChannelSpec { channel: "app:info", api: "appInfo", kind: ChannelKind::Invoke },
     ChannelSpec { channel: "app:quit", api: "appQuit", kind: ChannelKind::Invoke },
     ChannelSpec { channel: "author:exportKey", api: "authorExportKey", kind: ChannelKind::Invoke },
@@ -91,6 +94,11 @@ pub const CHANNELS: &[ChannelSpec] = &[
     ChannelSpec { channel: "market:setTypeAttributes", api: "marketSetTypeAttributes", kind: ChannelKind::Invoke },
     ChannelSpec { channel: "market:trades", api: "marketTrades", kind: ChannelKind::Invoke },
     ChannelSpec { channel: "market:typeInfo", api: "marketTypeInfo", kind: ChannelKind::Invoke },
+    ChannelSpec { channel: "marketAdmin:cancel", api: "marketAdminCancel", kind: ChannelKind::Invoke },
+    ChannelSpec { channel: "marketAdmin:modify", api: "marketAdminModify", kind: ChannelKind::Invoke },
+    ChannelSpec { channel: "marketAdmin:orders", api: "marketAdminOrders", kind: ChannelKind::Invoke },
+    ChannelSpec { channel: "marketAdmin:place", api: "marketAdminPlace", kind: ChannelKind::Invoke },
+    ChannelSpec { channel: "marketAdmin:status", api: "marketAdminStatus", kind: ChannelKind::Invoke },
     ChannelSpec { channel: "metrics:get", api: "metricsGet", kind: ChannelKind::Invoke },
     ChannelSpec { channel: "mods:authoringDoc", api: "modsAuthoringDoc", kind: ChannelKind::Invoke },
     ChannelSpec { channel: "mods:authoringDocText", api: "modsAuthoringDocText", kind: ChannelKind::Invoke },

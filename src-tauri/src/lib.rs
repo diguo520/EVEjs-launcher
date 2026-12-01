@@ -7,6 +7,7 @@
 //!   - A4 渲染隔离：withGlobalTauri:false（渲染层走 __TAURI_INTERNALS__，与 @tauri-apps/api 同款传输层），
 //!     命令白名单只有 launcher_invoke（自检命令仅 `--self-test` 注册），capabilities 只放行 core:event:default。
 pub mod accounts;
+pub mod alliance_logo;
 pub mod author;
 pub mod clientcert;
 pub mod config;
@@ -27,6 +28,7 @@ pub mod legacy;
 pub mod log;
 pub mod logarchive;
 pub mod market;
+pub mod market_admin;
 pub mod metrics;
 
 pub mod mods;

@@ -1,0 +1,15 @@
+{
+  "version": "0.8.5",
+  "changelog": {
+    "zh": [
+      { "type": "new", "text": "玩家挂单管理：市场页可按角色或军团查看挂单，创建、修改和撤销买卖挂单，并显示当前物品的买一、卖一与价差；需要市场服务在线。" },
+      { "type": "new", "text": "联盟图标管理：账号管理页可搜索联盟并上传、替换或恢复默认徽标，自动生成 1024 到 32 像素的六档 PNG，上传后立即用于账号角色卡片。" },
+      { "type": "fix", "text": "修正宇宙配置中的活动名称，将「启用阵营活动线」改为准确的「启用盖伦特选举活动」，并同步七种界面语言。" }
+    ],
+    "en": [
+      { "type": "new", "text": "Player order management: the Market page can list orders by character or corporation, create, modify and cancel buy or sell orders, and show the current best buy, best sell and spread. The market service must be online." },
+      { "type": "new", "text": "Alliance logo management: search alliances from the Accounts page and upload, replace or restore their default logos. Six PNG sizes from 1024 to 32 pixels are generated automatically and applied immediately to character cards." },
+      { "type": "fix", "text": "Corrected the universe configuration label from “Enable campaign trail” to “Enable Gallente election” and synchronized it across all seven interface languages." }
+    ]
+  }
+}

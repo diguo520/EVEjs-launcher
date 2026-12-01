@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { RefreshCw } from "lucide-react"
+import { ListOrdered, RefreshCw } from "lucide-react"
 
 import { Panel, SectionHeading, StatTile } from "@/components/common/panel"
 import { Button } from "@/components/ui/button"
@@ -7,6 +7,7 @@ import { EmptyHint, LoadingHint, usePagedList } from "@/components/commands/comm
 import { CategoryTree } from "@/components/market/category-tree"
 import { ItemDetail } from "@/components/market/item-detail"
 import { ItemList, PAGE_SIZE } from "@/components/market/item-list"
+import { PlayerOrdersDialog } from "@/components/market/player-orders-dialog"
 import { TradesPanel } from "@/components/market/trades-panel"
 import { useLocale } from "@/components/shell/locale-provider"
 import { useMarket } from "@/hooks/use-market"
@@ -47,6 +48,7 @@ export function MarketPage() {
   const [typeInfo, setTypeInfo] = useState<{ typeId: number; info: RawMarketTypeInfo | null } | null>(
     null
   )
+  const [ordersOpen, setOrdersOpen] = useState(false)
   const loadTypeInfo = store.typeInfo
   const setTypeAttributes = store.setTypeAttributes
 
@@ -137,6 +139,16 @@ export function MarketPage() {
         sub="// ITEM & MARKET CATALOG"
         actions={
           <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-8 gap-1.5 px-2 text-[11px]"
+              onClick={() => setOrdersOpen(true)}
+            >
+              <ListOrdered className="size-3" />
+              玩家挂单
+            </Button>
             <Button
               type="button"
               size="sm"
@@ -277,6 +289,16 @@ export function MarketPage() {
       {store.catalogLoaded && filtered.length === 0 ? (
         <EmptyHint text="当前分类与关键词下没有物品，换个筛选条件试试" />
       ) : null}
+
+      <PlayerOrdersDialog
+        open={ordersOpen}
+        onOpenChange={setOrdersOpen}
+        catalog={store.catalog}
+        cnNames={cnNames}
+        onChanged={() => {
+          if (selected != null) void store.selectType(selected)
+        }}
+      />
     </div>
   )
 }

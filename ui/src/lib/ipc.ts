@@ -1219,6 +1219,99 @@ export interface RawMarketAdjust {
   price?: number
 }
 
+/** marketAdmin:status —— 市场服务在线探测 */
+export interface RawMarketStatus {
+  ok: boolean
+  supported?: boolean
+  reason?: string
+  host?: string
+  port?: number
+  reachable?: boolean
+  error?: string
+}
+
+/**
+ * marketAdmin:orders 的一条玩家挂单。
+ *
+ * 形状来自服务端 Config Editor core 的 normalizeMarketOrder：
+ * `side` 已按 bid 归并成 buy / sell，物品名与空间站名由服务端用 SDE 补齐。
+ */
+export interface RawMarketOrderRow {
+  orderId: string
+  ownerId: number
+  isCorp: boolean
+  state: string
+  typeId: number
+  typeName: string
+  bid: boolean
+  side: "buy" | "sell"
+  price: number
+  volEntered: number
+  volRemaining: number
+  minVolume: number
+  durationDays: number
+  rangeValue: number
+  stationId: number
+  stationName: string
+  regionId: number
+  regionName: string
+  solarSystemId: number
+  solarSystemName: string
+  source: string
+  issuedAt?: string | null
+}
+
+/** marketAdmin:orders */
+export interface RawMarketOrders {
+  ok: boolean
+  supported?: boolean
+  reason?: string
+  ownerId?: number
+  isCorp?: boolean
+  orders?: RawMarketOrderRow[]
+}
+
+/** marketAdmin:place / marketAdmin:modify / marketAdmin:cancel 的回包 */
+export interface RawMarketOrderMutation {
+  ok: boolean
+  supported?: boolean
+  reason?: string
+  orderId?: string
+  cancelledOrderId?: string
+}
+
+/** allianceLogo:list 的一条联盟徽标条目 */
+export interface RawAllianceLogoEntry {
+  id: string
+  name: string
+  shortName: string
+  /** 运行时目录里是否有自定义徽标（否则显示服务端默认或占位） */
+  custom: boolean
+  /** 列表缩略图（小尺寸 data URL），没有徽标时为 null */
+  preview: string | null
+  /** 自定义徽标文件总字节数 */
+  sizeBytes: number
+  /** 最近修改时间（毫秒时间戳） */
+  updatedAt?: number | null
+}
+
+/** allianceLogo:list */
+export interface RawAllianceLogoList {
+  ok: boolean
+  supported?: boolean
+  reason?: string
+  alliances?: RawAllianceLogoEntry[]
+}
+
+/** allianceLogo:upload / allianceLogo:delete 的回包 */
+export interface RawAllianceLogoResult {
+  ok: boolean
+  supported?: boolean
+  reason?: string
+  removed?: number
+  alliance?: RawAllianceLogoEntry
+}
+
 /**
  * market:typeInfo 里的一条属性（原始 dogma 值，不是客户端算完的成品）。
  *
