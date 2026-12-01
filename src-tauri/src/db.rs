@@ -9,6 +9,8 @@ use crate::sidecar;
 use serde_json::{json, Value};
 use std::path::Path;
 use std::time::Duration;
+use tauri::AppHandle;
+use tauri_plugin_opener::OpenerExt;
 
 const DATABASE_CLI: &str = "database-cli.js";
 const DATABASE_CLI_TIMEOUT: Duration = Duration::from_secs(30);
@@ -73,6 +75,21 @@ pub async fn backups(repo_root: &Path) -> Value {
         vec![arg("backups"), arg(repo_root.to_string_lossy())],
     )
     .await
+}
+
+/// `database:openFolder`：在资源管理器里打开 `_local/gameStore`
+/// （主库、WAL 与服务端 schema 升级自动备份都在这里）。
+pub fn open_folder(app: &AppHandle, repo_root: &Path) -> Value {
+    let dir = repo_root.join("_local").join("gameStore");
+    let _ = std::fs::create_dir_all(&dir);
+    match app.opener().open_path(dir.to_string_lossy(), None::<&str>) {
+        Ok(()) => json!({ "ok": true, "dir": dir.to_string_lossy() }),
+        Err(err) => json!({
+            "ok": false,
+            "reason": err.to_string(),
+            "dir": dir.to_string_lossy(),
+        }),
+    }
 }
 
 pub async fn restore(repo_root: &Path, name: &str, active: &[String]) -> Value {

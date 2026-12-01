@@ -60,6 +60,38 @@ const UNOWNED_COLOR = "#2a3444"
 /** 玩家主权声明的环色（与任何势力色都不撞的金） */
 const SOVEREIGNTY_COLOR = "#f5c542"
 
+/**
+ * 开发指数口径（与服务端 `sovereignty/sovConstants.js` 对齐）：
+ * 每 9,600,000 点一级，Lv.0~5（0 ~ 57.6M）；战略指数按占领天数 7 / 21 / 35 / 65 / 100 分档。
+ */
+const DEV_INDEX_LEVEL_WIDTH = 9_600_000
+const DEV_INDEX_MAX_LEVEL = 5
+const DEV_INDEX_MAX_POINTS = DEV_INDEX_LEVEL_WIDTH * (DEV_INDEX_MAX_LEVEL + 1)
+const STRATEGIC_INDEX_DAY_THRESHOLDS = [7, 21, 35, 65, 100] as const
+
+function devIndexLevel(points: number): number {
+  const normalized = Math.max(0, points)
+  if (normalized >= DEV_INDEX_MAX_POINTS) return DEV_INDEX_MAX_LEVEL
+  return Math.min(DEV_INDEX_MAX_LEVEL, Math.floor(normalized / DEV_INDEX_LEVEL_WIDTH))
+}
+
+function strategicIndexLevel(days: number): number {
+  const normalized = Math.max(0, days)
+  let level = 0
+  for (const threshold of STRATEGIC_INDEX_DAY_THRESHOLDS) {
+    if (normalized >= threshold) level += 1
+  }
+  return level
+}
+
+/** 指数点数用 M 档（上限 57.6M），与 ISK 的 M/B 口径不混用 */
+function compactPoints(points: number): string {
+  const value = Math.max(0, points)
+  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`
+  if (value >= 1_000) return `${Math.round(value / 1_000)}K`
+  return String(Math.round(value))
+}
+
 /** 星系的两种上色口径：按安全等级，或按领土归属 */
 type ColorMode = "territory" | "security"
 
@@ -398,6 +430,16 @@ export function FactionStarmap({
   const selectedClaimCorp = selectedClaim
     ? sovereignty.corporations.get(selectedClaim.corporationID) ?? ""
     : ""
+  const selectedClaimDev = selectedClaim?.devIndices ?? null
+  const selectedClaimMilitaryLevel = selectedClaimDev
+    ? devIndexLevel(selectedClaimDev.militaryPoints)
+    : 0
+  const selectedClaimIndustrialLevel = selectedClaimDev
+    ? devIndexLevel(selectedClaimDev.industrialPoints)
+    : 0
+  const selectedClaimStrategicLevel = selectedClaimDev
+    ? strategicIndexLevel(selectedClaimDev.claimedForDays)
+    : 0
 
   const resetView = () => setView({ zoom: 1, panX: 0, panY: 0 })
 
@@ -608,6 +650,56 @@ export function FactionStarmap({
                       {t("建筑 {n} 座", { n: sovereignty.structureCounts.get(selectedPoint.id) ?? 0 })}
                     </span>
                   </div>
+                  {selectedClaimDev ? (
+                    <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                      {[
+                        {
+                          key: "military",
+                          label: t("军事指数"),
+                          points: selectedClaimDev.militaryPoints,
+                          level: selectedClaimMilitaryLevel,
+                          increasing: selectedClaimDev.militaryIncreasing,
+                        },
+                        {
+                          key: "industrial",
+                          label: t("工业指数"),
+                          points: selectedClaimDev.industrialPoints,
+                          level: selectedClaimIndustrialLevel,
+                          increasing: selectedClaimDev.industrialIncreasing,
+                        },
+                      ].map((row) => (
+                        <div
+                          key={row.key}
+                          className="min-w-0 rounded-md border border-input/60 bg-card/40 px-2 py-1.5"
+                        >
+                          <div className="panel-label truncate">{row.label}</div>
+                          <div className="tabular mt-0.5 flex flex-wrap items-baseline gap-x-2 text-[12px]">
+                            <span className="text-foreground">{compactPoints(row.points)}</span>
+                            <span className="text-tertiary">
+                              / {compactPoints(DEV_INDEX_MAX_POINTS)}
+                            </span>
+                            <span className="text-muted-foreground">
+                              {t("指数等级 {level}", { level: row.level })}
+                            </span>
+                            <span className={row.increasing ? "text-success" : "text-warning"}>
+                              {row.increasing ? t("增长中") : t("衰减中")}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                      <div className="min-w-0 rounded-md border border-input/60 bg-card/40 px-2 py-1.5">
+                        <div className="panel-label truncate">{t("战略指数")}</div>
+                        <div className="tabular mt-0.5 flex flex-wrap items-baseline gap-x-2 text-[12px]">
+                          <span className="text-foreground">
+                            {t("指数等级 {level}", { level: selectedClaimStrategicLevel })}
+                          </span>
+                          <span className="text-tertiary">
+                            {t("占领 {days} 天", { days: selectedClaimDev.claimedForDays })}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  ) : null}
                 </div>
               ) : null}
               <div className="col-span-2 sm:col-span-4">

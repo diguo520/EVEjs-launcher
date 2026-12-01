@@ -27,16 +27,19 @@ use crate::win32::CREATE_NO_WINDOW;
 /// 初始化任务键（顺序即 UI 展示顺序）
 pub const KEYS: [&str; 5] = ["deps", "db", "market", "client", "ca"];
 
-/// 客户端路径探测候选（EVE 常见安装位置，含 exefile.exe 判定）
+/// 客户端路径探测候选（EVE 常见安装位置，含 exefile.exe 判定）。
+///
+/// 261130.2 要求 EVE 24.02 / build 3724492；旧的 3396210 目录已经不再兼容。
+/// 用户已有配置时 `detect_client_path` 会先读 EvEJSConfig.bat，这里的候选只服务首次探测。
 const CLIENT_PATH_CANDIDATES: [&str; 8] = [
-    "F:\\EVE Online - 3396210\\tq",
-    "D:\\EVE Online - 3396210\\tq",
-    "E:\\EVE Online - 3396210\\tq",
-    "C:\\EVE Online - 3396210\\tq",
+    "F:\\EVE Online - 3724492\\tq",
+    "D:\\EVE Online - 3724492\\tq",
+    "E:\\EVE Online - 3724492\\tq",
+    "C:\\EVE Online - 3724492\\tq",
     "C:\\Program Files (x86)\\EVE Online\\tq",
-    "C:\\Games\\EVE Online - 3396210\\tq",
-    "D:\\Games\\EVE Online - 3396210\\tq",
-    "E:\\Games\\EVE Online - 3396210\\tq",
+    "C:\\Games\\EVE Online - 3724492\\tq",
+    "D:\\Games\\EVE Online - 3724492\\tq",
+    "E:\\Games\\EVE Online - 3724492\\tq",
 ];
 
 /// CA 任务启动前的中文向导提示（现役版 preNote 原文）
@@ -236,6 +239,27 @@ fn client_path_looks_valid(path: &Path) -> bool {
         && (path.join("exefile.exe").is_file() || path.join("bin64").join("exefile.exe").is_file())
 }
 
+/// 扫描一个目录下的 `EVE Online - <build>` 文件夹，把其中的 `tq` 加进候选。
+/// 这样服务端下次换客户端 build 时不需要再改死代码；固定候选只是常见路径的兜底。
+fn push_client_candidates(out: &mut Vec<String>, dir: &Path) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else {
+            continue;
+        };
+        if !name.to_ascii_lowercase().starts_with("eve online - ") {
+            continue;
+        }
+        let tq = entry.path().join("tq");
+        if tq.is_dir() {
+            out.push(tq.to_string_lossy().to_string());
+        }
+    }
+}
+
 /// 自动探测 EVE 客户端安装路径（已配置且有效 → 直接沿用）
 fn detect_client_path(root: &Path) -> Option<String> {
     let configured = config::read_client_config(root).client_path;
@@ -243,10 +267,18 @@ fn detect_client_path(root: &Path) -> Option<String> {
     if !configured.is_empty() && client_path_looks_valid(Path::new(configured)) {
         return Some(configured.to_string());
     }
-    CLIENT_PATH_CANDIDATES
+    let mut candidates: Vec<String> = CLIENT_PATH_CANDIDATES
         .iter()
-        .find(|candidate| client_path_looks_valid(Path::new(candidate)))
         .map(|candidate| (*candidate).to_string())
+        .collect();
+    for drive in ["C:\\", "D:\\", "E:\\", "F:\\"] {
+        let drive = Path::new(drive);
+        push_client_candidates(&mut candidates, drive);
+        push_client_candidates(&mut candidates, &drive.join("Games"));
+    }
+    candidates
+        .into_iter()
+        .find(|candidate| client_path_looks_valid(Path::new(candidate)))
 }
 
 /// 启动一项环境初始化（单任务串行；正在运行时拒绝新任务）

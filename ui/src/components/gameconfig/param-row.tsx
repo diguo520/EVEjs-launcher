@@ -14,6 +14,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { useLocale } from "@/components/shell/locale-provider"
 import { cn } from "@/lib/utils"
+import { GAME_CONFIG_HELP } from "@/data/game-config-labels"
 import {
   controlOf,
   labelOf,
@@ -50,7 +51,10 @@ export function ParamRow({
   const { t } = useLocale()
   const control = controlOf(def)
   const slider = sliderSpecOf(def)
-  const description = def.description.join("\n")
+  const help = GAME_CONFIG_HELP[def.key]
+  const description = [help ? t(help) : "", ...def.description]
+    .filter(Boolean)
+    .join("\n")
 
   return (
     <div

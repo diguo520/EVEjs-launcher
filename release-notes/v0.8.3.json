@@ -1,0 +1,25 @@
+{
+  "version": "0.8.3",
+  "changelog": {
+    "zh": [
+      { "type": "new", "text": "服务端在线升级改为完整分阶段进度（下载 → 停止服务 → 升级存档 → 安装依赖 → 启动），大型存档重建最长等待 30 分钟，不再中途误报超时。" },
+      { "type": "fix", "text": "升级器返回「需要继续设置」时，启动器提供「继续设置」恢复入口，不需要重新下载整个服务端包。" },
+      { "type": "new", "text": "服务端升级前会读取升级包里的协议配置和客户端 start.ini 做 build 预检，版本对不上会提前提示，避免升级完才发现客户端不兼容。" },
+      { "type": "fix", "text": "下载清单里的包体积缺失或写错时，升级改用包内 config/version.json 兜底，不再因为元数据错误中断。" },
+      { "type": "new", "text": "客户端路径自动识别新的 EVE Online - *\\tq 目录，客户端版本行显示 24.02 (3724492)，版本不一致时会明确标出。" },
+      { "type": "new", "text": "宇宙配置补齐新版主权配置项（军事 / 工业 / 战略指数等）与帮助说明，并同步 7 种外文翻译。" },
+      { "type": "new", "text": "主权星图选中星系后显示军事 / 工业 / 战略指数、等级、增长中 / 衰减中与占领天数。" },
+      { "type": "new", "text": "数据库页显示存档 schema（当前 v36）与服务端升级自动备份列表，并可直接打开 gameStore 目录。" }
+    ],
+    "en": [
+      { "type": "new", "text": "Server online upgrades now show full staged progress (download → stop → save upgrade → install deps → start), waiting up to 30 minutes for large save rebuilds instead of reporting a premature timeout." },
+      { "type": "fix", "text": "When the updater reports that setup must continue, the launcher now offers a Resume Setup entry so the whole server package does not need to be downloaded again." },
+      { "type": "new", "text": "Before upgrading, the launcher reads the package protocol profile and the client start.ini for a build pre-check, warning early when the versions do not match." },
+      { "type": "fix", "text": "If the download manifest's package size is missing or wrong, the upgrade falls back to the package's config/version.json instead of failing on bad metadata." },
+      { "type": "new", "text": "Client folders are auto-detected under the new EVE Online - *\\tq layout, and the client row now shows 24.02 (3724492) with a clear mismatch marker." },
+      { "type": "new", "text": "Universe config now includes the new sovereignty keys (military / industrial / strategic indices) with help text, localized into all 7 foreign languages." },
+      { "type": "new", "text": "Selecting a system on the sovereignty starmap now shows military / industrial / strategic indices, levels, growing/decaying state, and days held." },
+      { "type": "new", "text": "The database page now shows the save schema (currently v36), server auto-backup folders, and an Open Folder button for gameStore." }
+    ]
+  }
+}

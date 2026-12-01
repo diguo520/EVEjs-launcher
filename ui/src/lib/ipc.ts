@@ -347,6 +347,10 @@ export interface RawDbOverview {
   journalMode: string
   pageCount: number
   pageSize: number
+  /** SQLite `PRAGMA user_version`：服务端存档 schema（261130.2 起为 36） */
+  userVersion: number
+  /** SQLite `PRAGMA application_id` */
+  applicationId: number
   modifiedAt: number
   tables: RawDbTableInfo[]
 }
@@ -382,8 +386,26 @@ export interface RawDbBackup {
 export interface RawDbBackups {
   ok: boolean
   reason?: string
+  /** 启动器自己创建的备份目录（`__backup/databackup`） */
   directory: string
   backups: RawDbBackup[]
+  /** 服务端 schema 升级自动备份所在的 `_local/gameStore` */
+  autoDirectory?: string
+  /** 服务端 schema 升级前自动重建的备份目录 */
+  autoBackups?: RawDbAutoBackup[]
+}
+
+/**
+ * 服务端 schema 升级自动备份（`backup-<date>-pre-schema-<n>`）。
+ *
+ * `targetSchema` 是目录名里的 n（升级后的目标版本），不是备份本身的 schema；
+ * 老服务端 / 手工建的目录可能没有这一段，按 null 处理。
+ */
+export interface RawDbAutoBackup {
+  name: string
+  sizeBytes: number
+  createdAt: number
+  targetSchema?: number | null
 }
 
 /** mods:list 的单个模组 */

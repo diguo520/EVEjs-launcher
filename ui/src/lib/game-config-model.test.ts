@@ -38,7 +38,7 @@ function def(partial: Partial<GameConfigDefinition> & { key: string }): GameConf
 }
 
 describe("倍率识别", () => {
-  it("认得 184 条里那 11 个倍率键", () => {
+  it("认得 186 条里那 13 个倍率键", () => {
     const keys = [
       "missionRewardMultiplier",
       "missionStandingGainMultiplier",
@@ -51,6 +51,8 @@ describe("倍率识别", () => {
       "wormholeLifetimeScale",
       "wormholeWanderingCountScale",
       "miningBeltQuantityScale",
+      "sovereigntyIndexGainMultiplier",
+      "sovereigntyIndexDecayMultiplier",
     ]
     for (const key of keys) expect(multiplierKindOf(key), key).toBe(true)
   })

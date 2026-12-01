@@ -71,6 +71,9 @@ function databaseOverview(root) {
     });
     const pageCount = Number(db.prepare("PRAGMA page_count").get().page_count) || 0;
     const pageSize = Number(db.prepare("PRAGMA page_size").get().page_size) || 0;
+    // schema 版本：261130.2 起服务端会把存档升级到 schema 36；页面上要能直接看出当前版本
+    const userVersion = Number(db.prepare("PRAGMA user_version").get().user_version) || 0;
+    const applicationId = Number(db.prepare("PRAGMA application_id").get().application_id) || 0;
     return {
       ok: true,
       path: dbPath,
@@ -81,7 +84,9 @@ function databaseOverview(root) {
       totalRows: tables.reduce((sum, table) => sum + table.rows, 0),
       pageCount,
       pageSize,
-      journalMode: String(db.prepare("PRAGMA journal_mode").get().journal_mode || "unknown")
+      journalMode: String(db.prepare("PRAGMA journal_mode").get().journal_mode || "unknown"),
+      userVersion,
+      applicationId
     };
   } finally {
     db.close();
@@ -225,16 +230,79 @@ async function createBackup(root, prefix = "gamestore") {
 
 function listBackups(root) {
   const directory = backupDirectory(root);
-  if (!fs.existsSync(directory)) return { ok: true, directory, backups: [] };
-  const backups = fs.readdirSync(directory)
-    .filter((name) => name.endsWith(".sqlite.bak"))
-    .map((name) => {
-      const file = path.join(directory, name);
-      const stat = fs.statSync(file);
-      return { name, path: file, sizeBytes: stat.size, createdAt: stat.mtimeMs };
-    })
-    .sort((left, right) => right.createdAt - left.createdAt);
-  return { ok: true, directory, backups };
+  const backups = fs.existsSync(directory)
+    ? fs.readdirSync(directory)
+        .filter((name) => name.endsWith(".sqlite.bak"))
+        .map((name) => {
+          const file = path.join(directory, name);
+          const stat = fs.statSync(file);
+          return { name, path: file, sizeBytes: stat.size, createdAt: stat.mtimeMs };
+        })
+        .sort((left, right) => right.createdAt - left.createdAt)
+    : [];
+  return { ok: true, directory, backups, autoDirectory: gameStoreDirectory(root), autoBackups: schemaBackups(root) };
+}
+
+/** 游戏库目录：主库、WAL 与服务端 schema 升级自动备份都在这里 */
+function gameStoreDirectory(root) {
+  return path.join(root, "_local", "gameStore");
+}
+
+/**
+ * 服务端 schema 升级前自动重建的备份目录 `_local/gameStore/backup-<date>-pre-schema-<n>`。
+ *
+ * 这是服务端写的，启动器只读：只统计目录总大小与最近写入时间，不打开、不改名、不删除。
+ * `targetSchema` 是目录名里的 n（升级后的目标版本），不是备份本身的 schema；
+ * 页面文案会把这一点说清楚，避免把「pre-schema-36」误读成「schema 36」。
+ */
+function schemaBackups(root) {
+  const directory = gameStoreDirectory(root);
+  if (!fs.existsSync(directory)) return [];
+  const rows = [];
+  let entries = [];
+  try {
+    entries = fs.readdirSync(directory, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  for (const entry of entries) {
+    if (!entry.isDirectory() || !/^backup-/.test(entry.name)) continue;
+    const folder = path.join(directory, entry.name);
+    let sizeBytes = 0;
+    let modifiedAt = 0;
+    let fallbackMtime = 0;
+    try {
+      fallbackMtime = fs.statSync(folder).mtimeMs;
+    } catch {
+      continue;
+    }
+    const walk = (current) => {
+      for (const item of fs.readdirSync(current, { withFileTypes: true })) {
+        const full = path.join(current, item.name);
+        if (item.isDirectory()) {
+          walk(full);
+          continue;
+        }
+        try {
+          const stat = fs.statSync(full);
+          sizeBytes += stat.size;
+          modifiedAt = Math.max(modifiedAt, stat.mtimeMs);
+        } catch { /* 单个文件读不到不影响整个列表 */ }
+      }
+    };
+    try {
+      walk(folder);
+    } catch { /* 目录被服务端占用 / 权限不足时跳过 */ }
+    const target = /^backup-.*-pre-schema-(\d+)$/.exec(entry.name);
+    rows.push({
+      name: entry.name,
+      path: folder,
+      sizeBytes,
+      createdAt: modifiedAt || fallbackMtime,
+      targetSchema: target ? Number(target[1]) : null
+    });
+  }
+  return rows.sort((left, right) => right.createdAt - left.createdAt);
 }
 
 async function restoreBackup(root, name) {

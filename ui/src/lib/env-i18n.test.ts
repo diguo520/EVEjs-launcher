@@ -41,6 +41,15 @@ describe("localizeEnvItem", () => {
     expect(localizeEnvItem(item("客户端路径", "客户端: D:\\EVE")).detail).toBe("Client: D:\\EVE")
   })
 
+  it("客户端 build 读数也走目录", () => {
+    setActiveLocale("en")
+    expect(
+      localizeEnvItem(
+        item("客户端路径", "客户端: D:\\EVE · 24.01 (3396210)，服务端需要 24.02 (3724492)")
+      ).detail
+    ).toBe("Client: D:\\EVE · 24.01 (3396210); server requires 24.02 (3724492)")
+  })
+
   it("标签后缀精简与静态读数不受影响", () => {
     setActiveLocale("zh")
     expect(localizeEnvItem(item("VS C++ 构建工具", "安装了 C++ 负载")).name).toBe("VS C++")

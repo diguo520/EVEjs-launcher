@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { toast } from "sonner"
-import { ArrowUp, Copy, FolderOpen, Loader2, ScrollText } from "lucide-react"
+import { ArrowUp, Copy, FolderOpen, Loader2, ScrollText, TriangleAlert } from "lucide-react"
 
 import { cn, copyText } from "@/lib/utils"
 import { t } from "@/lib/i18n"
@@ -27,7 +27,15 @@ interface AboutField {
  */
 export function AboutPanel() {
   const { version, latestVersion, outdated, evejsVersion, repoRoot } = useLauncherVersion()
-  const { available, latestVersion: serverLatestVersion, phase, progress, upgrade } =
+  const {
+    available,
+    latestVersion: serverLatestVersion,
+    phase,
+    progress,
+    message: serverUpdateMessage,
+    upgrade,
+    resumeSetup,
+  } =
     useServerUpdate()
   const [updateOpen, setUpdateOpen] = useState(false)
 
@@ -122,7 +130,28 @@ export function AboutPanel() {
                 </Button>
               ) : null}
               {/* EVEJS版本号后：有新版才出现升级图标，点一下下载并升级 */}
-              {f.label === "EVEJS版本" && available ? (
+              {f.label === "EVEJS版本" && phase === "setup-pending" ? (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  title={t("继续设置")}
+                  aria-label={t("继续设置")}
+                  onClick={() => void resumeSetup()}
+                >
+                  <TriangleAlert className="text-warning" />
+                </Button>
+              ) : f.label === "EVEJS版本" && phase === "client-mismatch" ? (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  title={serverUpdateMessage}
+                  aria-label={t("客户端版本不匹配")}
+                  className="text-warning"
+                  onClick={() => toast.warning(t("客户端版本不匹配"), { description: serverUpdateMessage })}
+                >
+                  <TriangleAlert />
+                </Button>
+              ) : f.label === "EVEJS版本" && available ? (
                 <Button
                   variant="ghost"
                   size="icon-sm"
@@ -160,6 +189,31 @@ export function AboutPanel() {
             <span className="tabular">
               {`${Math.floor(progress)}%`}
             </span>
+          </div>
+        </div>
+      ) : null}
+
+      {phase === "setup-pending" ? (
+        <div className="flex items-center gap-3 border border-warning/40 bg-warning/5 px-3 py-2">
+          <TriangleAlert className="size-4 shrink-0 text-warning" />
+          <div className="min-w-0 flex-1">
+            <div className="text-[12px] text-warning">{t("程序文件已更新，设置未完成")}</div>
+            <div className="truncate text-[11px] text-tertiary" title={serverUpdateMessage}>
+              {serverUpdateMessage}
+            </div>
+          </div>
+          <Button variant="secondary" size="sm" onClick={() => void resumeSetup()}>
+            {t("继续设置")}
+          </Button>
+        </div>
+      ) : null}
+
+      {phase === "client-mismatch" ? (
+        <div className="flex items-center gap-3 border border-warning/40 bg-warning/5 px-3 py-2">
+          <TriangleAlert className="size-4 shrink-0 text-warning" />
+          <div className="min-w-0 flex-1">
+            <div className="text-[12px] text-warning">{t("客户端版本不匹配，升级没有开始")}</div>
+            <div className="text-[11px] leading-relaxed text-tertiary">{serverUpdateMessage}</div>
           </div>
         </div>
       ) : null}

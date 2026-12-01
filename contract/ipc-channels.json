@@ -2,12 +2,12 @@
   "generatedFrom": "E:\\Games\\EveJS-v0.12.8\\launcher\\launcher",
   "generatedAt": "2026-11-27T21:17:25.746Z",
   "counts": {
-    "invoke": 132,
+    "invoke": 133,
     "send": 8,
-    "events": 12,
-    "requests": 140,
+    "events": 13,
+    "requests": 141,
     "registered": 84,
-    "apiTotal": 152
+    "apiTotal": 154
   },
   "invoke": [
     {
@@ -246,6 +246,13 @@
         "table",
         "values"
       ]
+    },
+    {
+      "api": "databaseOpenFolder",
+      "channel": "database:openFolder",
+      "kind": "invoke",
+      "signature": "",
+      "params": []
     },
     {
       "api": "databaseOverview",
@@ -979,9 +986,10 @@
       "api": "serverUpdateApply",
       "channel": "server:updateApply",
       "kind": "invoke",
-      "signature": "version: string",
+      "signature": "version: string, resume?: boolean",
       "params": [
-        "version"
+        "version",
+        "resume"
       ]
     },
     {
@@ -1215,6 +1223,10 @@
       "channel": "server:deployProgress"
     },
     {
+      "api": "onServerUpdateProgress",
+      "channel": "server:updateProgress"
+    },
+    {
       "api": "onServicesChanged",
       "channel": "services:changed"
     },
@@ -1253,6 +1265,7 @@
       "danger:clearCache",
       "danger:eraseWorld",
       "danger:resetConfig",
+      "database:openFolder",
       "download:cancel",
       "download:clientIndex",
       "download:index",
@@ -1309,7 +1322,8 @@
       "download:progress",
       "faction:event",
       "faction:streamState",
-      "server:deployProgress"
+      "server:deployProgress",
+      "server:updateProgress"
     ]
   }
 }

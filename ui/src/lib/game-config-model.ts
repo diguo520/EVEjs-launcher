@@ -61,8 +61,9 @@ export interface SliderSpec {
 
 /**
  * 倍率类：key 以 Multiplier / Scale / Speed 结尾。
- * 184 条里命中 11 条（技能训练、建筑计时、任务奖励与任务声望、行星产出与行星资源丰度、
- * SKINR 设计迭代、虫洞寿命与游荡数量、工业速度、小行星带储量），正是玩家嘴里说的"倍数"。
+ * 186 条里命中 13 条（技能训练、建筑计时、任务奖励与任务声望、行星产出与行星资源丰度、
+ * SKINR 设计迭代、虫洞寿命与游荡数量、工业速度、小行星带储量、主权指数增长与衰减），
+ * 正是玩家嘴里说的"倍数"。
  */
 export function multiplierKindOf(key: string): boolean {
   return /(Multiplier|Scale|Speed)$/.test(key)
@@ -110,11 +111,13 @@ export function controlOf(def: GameConfigDefinition): ParamControl {
 
 /** 条目中文短名；服务端新增条目时回退到 key，不显示空白 */
 export function labelOf(def: GameConfigDefinition): string {
-  return GAME_CONFIG_LABELS[def.key] ?? def.key
+  const label = GAME_CONFIG_LABELS[def.key] ?? def.key
+  return label === def.key ? label : t(label)
 }
 
 export function sectionLabelOf(section: string): string {
-  return GAME_CONFIG_SECTIONS[section] ?? section
+  const label = GAME_CONFIG_SECTIONS[section] ?? section
+  return label === section ? label : t(label)
 }
 
 /* ------------------------------ 草稿 ------------------------------ */

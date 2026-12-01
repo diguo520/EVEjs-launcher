@@ -5,7 +5,7 @@
  * 直接把 184 条英文摆给中文用户等于没做界面。这里只做**翻译**：条目 key 不动、值不动、
  * 校验不在这里，纯粹是给人看的中文短名。
  *
- * 维护口径（2026-11-27，对 261126.2）：条目数要与服务端 `config/schema/*.js` 的定义数一致 —— 少一个就会在界面上
+ * 维护口径（2026-12-01，对 261130.2）：条目数要与服务端 `config/schema/*.js` 的定义数一致（186 条）—— 少一个就会在界面上
  * 露出英文 key。查缺法：侧车 `read` 出来的 `definitions` 与本文件的 key 取差集（`domain` 字段就是六个文件）。
  * 服务端升版新增条目时，**这里补短名 + GAME_CONFIG_SECTIONS 补分区名**即可，不需要动任何逻辑。
  *
@@ -111,7 +111,6 @@ export const GAME_CONFIG_LABELS: Record<string, string> = {
   xmppConnectHost: "XMPP 连接主机名",
   xmppDomain: "XMPP 域",
   xmppConferenceDomain: "XMPP 会议域",
-  playerConnectToken: "玩家连接令牌",
 
   /* ----------------------------- gameplay ----------------------------- */
   characterDeletionDelayMinutes: "角色删除等待（分钟）",
@@ -121,7 +120,8 @@ export const GAME_CONFIG_LABELS: Record<string, string> = {
   expertSystemsEnabled: "启用专家系统",
   upwellTimerScale: "建筑计时倍率",
   posConsumeFuelWhileServerOffline: "离线期间 POS 继续耗燃料",
-  sovereigntyOneTimeParityReset: "主权一次性还原（官方口径）",
+  sovereigntyIndexGainMultiplier: "主权指数增长倍率",
+  sovereigntyIndexDecayMultiplier: "主权指数每日衰减倍率",
   missionRewardMultiplier: "任务奖励倍率",
   missionStandingGainMultiplier: "任务声望获取倍率",
   omegaLicenseEnabled: "默认 Omega 授权",
@@ -131,7 +131,6 @@ export const GAME_CONFIG_LABELS: Record<string, string> = {
   factionStandingLossOnKillEnabled: "击杀势力 NPC 掉声望",
   missionDeclinePenaltyEnabled: "连续拒绝任务有惩罚",
   newCharacterExperienceMode: "新角色教程模式",
-  turretHitChanceAdditive: "炮台命中率加成",
   planetSchematicOutputMultiplier: "行星工业产出倍率",
   planetResourceAbundanceMultiplier: "行星资源丰度倍率",
   skinrDesignIterationMultiplier: "SKINR 设计迭代倍率",
@@ -271,4 +270,16 @@ export const GAME_CONFIG_LABELS: Record<string, string> = {
   newEdenStoreCentsPerPlex: "每 PLEX 分值",
   newEdenStoreDefaultCashTaxRatePoints: "现金税率（万分点）",
   newEdenStorePurchaseLogLimit: "商城购买记录上限",
+}
+
+/**
+ * 少数需要「玩家能看懂」的中文帮助。服务端 schema 的 description 是开发者注释，
+ * 直接铺给用户太技术化；这里只给关键的新参数补一段短说明，显示在悬停提示最前面。
+ * 其它条目继续用服务端原文，避免维护第二套 186 条文案。
+ */
+export const GAME_CONFIG_HELP: Record<string, string> = {
+  sovereigntyIndexGainMultiplier:
+    "刷怪每击杀 +40,000 军事点，采矿每 m³ +20 工业点，再乘这个倍率；一级 960 万点。0 = 活动不再提升指数。",
+  sovereigntyIndexDecayMultiplier:
+    "每天 11:00 UTC 每个指数 -240 万点 × 倍率；0 = 不衰减。停机日下次启动补算。",
 }

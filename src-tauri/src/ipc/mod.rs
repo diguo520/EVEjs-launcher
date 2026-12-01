@@ -134,10 +134,11 @@ async fn dispatch(
         }
         "server:updateApply" => {
             let version = arg_str(args, 0);
+            let resume = arg_bool(args, 1);
             let root2 = root.clone();
             let runtime = state.runtime.clone();
             let app = app.clone();
-            Ok(crate::server_update::apply(&app, &root2, &runtime, &version).await)
+            Ok(crate::server_update::apply(&app, &root2, &runtime, &version, resume).await)
         }
         "server:deployPickDir" => {
             let title_arg = arg_str(args, 0);
@@ -453,6 +454,7 @@ async fn dispatch(
         .await),
         "database:backup" => Ok(db::backup(&root).await),
         "database:backups" => Ok(db::backups(&root).await),
+        "database:openFolder" => Ok(db::open_folder(app, &root)),
         "database:restore" => {
             Ok(db::restore(&root, &arg_str(args, 0), &active_names(&state)).await)
         }

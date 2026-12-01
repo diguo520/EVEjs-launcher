@@ -789,7 +789,22 @@ describe("faction-logic", () => {
     const payload = {
       ok: true,
       systems: [
-        { systemID: 30004712, allianceID: 99000027, corporationID: 98000126, claimStructureID: 9988400002609, claimTime: "134360908906700000" },
+        {
+          systemID: 30004712,
+          allianceID: 99000027,
+          corporationID: 98000126,
+          claimStructureID: 9988400002609,
+          claimTime: "134360908906700000",
+          devIndices: {
+            militaryPoints: 19_300_000,
+            industrialPoints: 4_800_000,
+            claimedForDays: 23,
+            militaryIncreasing: true,
+            industrialIncreasing: false,
+          },
+        },
+        // 老存档没有 devIndices：解析成 0 值，不抛
+        { systemID: 30004713, allianceID: 99000027, corporationID: 98000126 },
         { systemID: 0, allianceID: 1, corporationID: 2 },
       ],
       alliances: { "99000027": { name: "阿拉蕾雇佣兵集团", shortName: "ALLY" } },
@@ -799,10 +814,22 @@ describe("faction-logic", () => {
 
     it("解析主权声明，并给出联盟 / 军团名字与建筑数", () => {
       const view = sovereigntyView(payload)
-      expect(view.claims.size).toBe(1)
+      expect(view.claims.size).toBe(2)
       const claim = view.claims.get(30004712)
       expect(claim?.allianceID).toBe(99000027)
       expect(claim?.corporationID).toBe(98000126)
+      expect(claim?.devIndices.militaryPoints).toBe(19_300_000)
+      expect(claim?.devIndices.industrialPoints).toBe(4_800_000)
+      expect(claim?.devIndices.claimedForDays).toBe(23)
+      expect(claim?.devIndices.militaryIncreasing).toBe(true)
+      expect(claim?.devIndices.industrialIncreasing).toBe(false)
+      expect(view.claims.get(30004713)?.devIndices).toEqual({
+        militaryPoints: 0,
+        industrialPoints: 0,
+        claimedForDays: 0,
+        militaryIncreasing: false,
+        industrialIncreasing: false,
+      })
       expect(view.alliances.get(99000027)?.name).toBe("阿拉蕾雇佣兵集团")
       expect(view.corporations.get(98000126)).toBe("阿拉蕾雇佣兵公司")
       expect(view.structureCounts.get(30004712)).toBe(4)

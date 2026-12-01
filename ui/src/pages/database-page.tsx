@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { toast } from "sonner"
+import { FolderOpen } from "lucide-react"
 
-import { toMB } from "@/lib/format"
+import { formatBytes, toMB } from "@/lib/format"
 
 import { Panel, SectionHeading, StatTile } from "@/components/common/panel"
+import { Button } from "@/components/ui/button"
 import { TableList } from "@/components/database/table-list"
 import { TableBrowser } from "@/components/database/table-browser"
 import { RowInspector } from "@/components/database/row-inspector"
@@ -187,6 +189,21 @@ export function DatabasePage() {
     await loadTable(activeName)
   }
 
+  /** 打开 `_local/gameStore`：主库、WAL 与服务端 schema 升级自动备份都在这里 */
+  async function openGameStore() {
+    if (!ipc) {
+      toast.error("没有连接后端，无法打开目录")
+      return
+    }
+    const reply = await callOr<{ ok: boolean; reason?: string; dir?: string }>(
+      "databaseOpenFolder",
+      null
+    )
+    if (!reply?.ok) {
+      toast.error(t("打开目录失败"), { description: reply?.reason ?? "后端没说明原因" })
+    }
+  }
+
   /** 新增行：后端要整行值，这里先取一次结构，再按列名给空值骨架 */
   async function insertRow() {
     if (!ipc) {
@@ -221,7 +238,7 @@ export function DatabasePage() {
         }
       />
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <StatTile
           label="DB SIZE"
           value={ipc ? toMB(overview?.sizeBytes) : DB_META.sizeMB}
@@ -247,7 +264,76 @@ export function DatabasePage() {
           tone="warning"
           delta="MODE"
         />
+        <StatTile
+          label={t("存档 schema")}
+          value={ipc ? (overview ? `v${overview.userVersion ?? 0}` : "—") : "v36"}
+          tone="primary"
+          delta="SQLITE"
+        />
       </div>
+
+      <Panel
+        tag="// STORAGE"
+        title={t("存档与备份")}
+        meta={
+          backups?.autoBackups?.length
+            ? t("自动备份 {n} 份", { n: backups.autoBackups.length })
+            : undefined
+        }
+        actions={
+          <Button size="sm" variant="ghost" onClick={() => void openGameStore()} disabled={!ipc}>
+            <FolderOpen />
+            {t("打开目录")}
+          </Button>
+        }
+      >
+        {ipc ? (
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px]">
+              <span className="tabular text-tertiary">
+                {t("应用 ID {id}", { id: overview?.applicationId ?? 0 })}
+              </span>
+              <span className="text-tertiary">
+                {t("服务端升级前会把旧存档备份在这里；启动器只读，不会删除。")}
+              </span>
+            </div>
+            <div>
+              <div className="panel-label">{t("服务端自动备份")}</div>
+              <div className="mt-1 max-h-[220px] space-y-1 overflow-y-auto pr-1">
+                {(backups?.autoBackups ?? []).length === 0 ? (
+                  <div className="py-2 text-[11px] text-tertiary">{t("暂无服务端自动备份")}</div>
+                ) : (
+                  (backups?.autoBackups ?? []).map((item) => (
+                    <div
+                      key={item.name}
+                      className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-input/60 bg-card/40 px-2 py-1.5 text-[11.5px]"
+                    >
+                      <span className="min-w-0 flex-1 truncate text-foreground" title={item.name}>
+                        {item.name}
+                      </span>
+                      {item.targetSchema ? (
+                        <span className="text-tertiary">
+                          {t("升级到 schema {version} 前", { version: item.targetSchema })}
+                        </span>
+                      ) : null}
+                      <span className="tabular text-tertiary">
+                        {formatBytes(item.sizeBytes, { maxUnit: "GB" })}
+                      </span>
+                      <span className="tabular text-tertiary">
+                        {new Date(item.createdAt).toLocaleString()}
+                      </span>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="py-3 text-[12px] text-muted-foreground">
+            {t("没有连接后端，无法读取存档备份。")}
+          </div>
+        )}
+      </Panel>
 
       <Panel
         flush

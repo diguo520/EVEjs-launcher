@@ -19,6 +19,8 @@ export type ServerUpdatePhase =
   | "checking"
   | "downloading"
   | "applying"
+  | "setup-pending"
+  | "client-mismatch"
   | "done"
   | "error"
 
@@ -39,6 +41,8 @@ export interface ServerUpdateValue {
   checkForUpdate: () => Promise<void>
   /** 下载整包并升级：两步串起来，中途失败如实报告 */
   upgrade: () => Promise<void>
+  /** 程序文件已装、设置未完成时，补跑新版 Setup 的 deps / save-upgrade / gamedb */
+  resumeSetup: () => Promise<void>
 }
 
 const FALLBACK: ServerUpdateValue = {
@@ -50,6 +54,7 @@ const FALLBACK: ServerUpdateValue = {
   message: "",
   checkForUpdate: async () => {},
   upgrade: async () => {},
+  resumeSetup: async () => {},
 }
 
 const ServerUpdateContext = React.createContext<ServerUpdateValue>(FALLBACK)
@@ -66,7 +71,7 @@ export function useServerUpdateState(): ServerUpdateValue {
   const [phase, setPhase] = React.useState<ServerUpdatePhase>("idle")
   const [received, setReceived] = React.useState(0)
   const [total, setTotal] = React.useState(0)
-  const [applyStep, setApplyStep] = React.useState(0)
+  const [applyPercent, setApplyPercent] = React.useState(0)
   const [message, setMessage] = React.useState("")
 
   // 下载 / 升级合并成一条 0–100 的总进度：下载占前 DOWNLOAD_WEIGHT%，
@@ -84,6 +89,23 @@ export function useServerUpdateState(): ServerUpdateValue {
         setTotal(typeof frame.total === "number" ? frame.total : 0)
       }),
     [check?.file]
+  )
+
+  // 升级阶段进度：后端逐行解析更新器/Setup 输出，phase 是阶段码，percent 是升级阶段的 0–100。
+  // 这里只取进度与说明；文案已由后端给出，前端不再用 120ms 定时器假推。
+  React.useEffect(
+    () =>
+      subscribe("onServerUpdateProgress", (payload) => {
+        const frame = payload as
+          | { phase?: string; percent?: number; message?: string }
+          | null
+        if (!frame) return
+        if (typeof frame.percent === "number") {
+          setApplyPercent(Math.max(0, Math.min(100, frame.percent)))
+        }
+        if (frame.message) setMessage(frame.message)
+      }),
+    []
   )
 
   const checkForUpdate = React.useCallback(async () => {
@@ -112,9 +134,9 @@ export function useServerUpdateState(): ServerUpdateValue {
     setPhase("downloading")
     setReceived(0)
     setTotal(check.sizeBytes ?? 0)
-    setApplyStep(0)
+    setApplyPercent(0)
     setMessage("")
-    const downloaded = await callOr<{ ok?: boolean; reason?: string }>(
+    const downloaded = await callOr<{ ok?: boolean; reason?: string; warning?: string }>(
       "serverUpdateDownload",
       null,
       check.file,
@@ -125,43 +147,99 @@ export function useServerUpdateState(): ServerUpdateValue {
       setMessage(downloaded?.reason ?? t("下载失败"))
       return
     }
+    if (downloaded.warning) {
+      toast.warning(t("更新包体积与清单不符"), { description: downloaded.warning })
+    }
     setPhase("applying")
+    setApplyPercent(0)
     setMessage(t("正在升级服务端，期间服务会暂停…"))
-    // 升级是本地整包替换，无细粒度回报，用定时步进把剩余区间平滑推到 100。
-    setApplyStep(0)
-    const applied = await callOr<{ ok?: boolean; reason?: string; message?: string }>(
+    const applied = await callOr<{
+      ok?: boolean
+      code?: string
+      pending?: boolean
+      reason?: string
+      message?: string
+    }>(
       "serverUpdateApply",
       null,
       check.latestVersion
     )
     if (applied?.ok) {
-      setApplyStep(1)
+      setApplyPercent(100)
       setPhase("done")
       setMessage(applied.message ?? t("服务端已更新并重启"))
       toast.success(t("服务端升级完成"))
       await checkForUpdate()
-    } else {
-      setPhase("error")
-      setMessage(applied?.reason ?? t("升级失败"))
-      toast.error(t("升级失败"), { description: applied?.reason })
+      return
     }
+    if (applied?.code === "setup_pending") {
+      setPhase("setup-pending")
+      setMessage(applied.reason ?? t("程序文件已更新，但新版设置没有完成"))
+      toast.warning(t("程序文件已更新，设置未完成"), {
+        description: t("点击继续设置补跑依赖、存档升级和游戏数据。"),
+      })
+      return
+    }
+    if (
+      applied?.code === "client_build_mismatch" ||
+      applied?.code === "client_build_missing" ||
+      applied?.code === "client_build_unreadable"
+    ) {
+      setPhase("client-mismatch")
+      setMessage(applied.reason ?? t("客户端版本不匹配，升级没有开始"))
+      toast.error(t("客户端版本不匹配，升级没有开始"), {
+        description: applied.reason,
+      })
+      return
+    }
+    setPhase("error")
+    setMessage(applied?.reason ?? t("升级失败"))
+    toast.error(t("升级失败"), { description: applied?.reason })
   }, [check, checkForUpdate])
 
-  // 下载阶段：0 → DOWNLOAD_WEIGHT；升级/完成阶段：DOWNLOAD_WEIGHT → 100。
+  const resumeSetup = React.useCallback(async () => {
+    if (!check?.latestVersion) return
+    setPhase("applying")
+    setApplyPercent(0)
+    setMessage(t("正在继续新版设置（依赖 / 存档 / 游戏数据）…"))
+    const applied = await callOr<{
+      ok?: boolean
+      code?: string
+      pending?: boolean
+      reason?: string
+      message?: string
+    }>("serverUpdateApply", null, check.latestVersion, true)
+    if (applied?.ok) {
+      setApplyPercent(100)
+      setPhase("done")
+      setMessage(applied.message ?? t("服务端已更新并重启"))
+      toast.success(t("服务端升级完成"))
+      await checkForUpdate()
+      return
+    }
+    if (applied?.code === "setup_pending") {
+      setPhase("setup-pending")
+      setMessage(applied.reason ?? t("新版设置仍未完成"))
+      toast.warning(t("设置仍未完成"), { description: applied.reason })
+      return
+    }
+    setPhase("error")
+    setMessage(applied?.reason ?? t("继续设置失败"))
+    toast.error(t("继续设置失败"), { description: applied?.reason })
+  }, [check, checkForUpdate])
+
+  // 下载阶段：0 → DOWNLOAD_WEIGHT；升级阶段：DOWNLOAD_WEIGHT → 100。
+  // applyPercent 由后端事件驱动，不再用假定时器。
   const downloadFrac = total > 0 ? Math.min(1, received / total) : 0
   const progress =
-    phase === "downloading"
-      ? Math.floor(downloadFrac * DOWNLOAD_WEIGHT)
-      : Math.min(100, Math.floor(DOWNLOAD_WEIGHT + (100 - DOWNLOAD_WEIGHT) * applyStep))
-
-  // 升级阶段平滑推进 applyStep，直到后端完成（done 时置 1）。
-  React.useEffect(() => {
-    if (phase !== "applying") return
-    const timer = window.setInterval(() => {
-      setApplyStep((prev) => Math.min(0.98, prev + 0.02))
-    }, 120)
-    return () => window.clearInterval(timer)
-  }, [phase])
+    phase === "done"
+      ? 100
+      : phase === "downloading"
+        ? Math.floor(downloadFrac * DOWNLOAD_WEIGHT)
+        : Math.min(
+            100,
+            Math.floor(DOWNLOAD_WEIGHT + (100 - DOWNLOAD_WEIGHT) * (applyPercent / 100))
+          )
 
   return React.useMemo<ServerUpdateValue>(
     () => ({
@@ -173,8 +251,9 @@ export function useServerUpdateState(): ServerUpdateValue {
       message,
       checkForUpdate,
       upgrade,
+      resumeSetup,
     }),
-    [check, phase, progress, message, checkForUpdate, upgrade]
+    [check, phase, progress, message, checkForUpdate, upgrade, resumeSetup]
   )
 }
 

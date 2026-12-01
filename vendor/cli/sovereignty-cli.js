@@ -15,7 +15,9 @@
  *
  * 用法：node sovereignty-cli.js claims <repoRoot>
  * 输出（stdout，单行 JSON）：
- *   { ok, at, systems: [{ systemID, allianceID, corporationID, claimStructureID, claimTime }],
+ *   { ok, at, systems: [{ systemID, allianceID, corporationID, claimStructureID, claimTime,
+ *                         devIndices: { militaryPoints, industrialPoints, claimedForDays,
+ *                                       militaryIncreasing, industrialIncreasing } }],
  *     alliances: { "<id>": { name, shortName } }, corporations: { "<id>": name },
  *     structureCounts: { "<systemID>": n } }
  */
@@ -75,6 +77,15 @@ function collect(root) {
         corporationID: Number(entry.corporationID) || 0,
         claimStructureID: Number(entry.claimStructureID) || 0,
         claimTime: String(entry.claimTime || ""),
+        // 开发指数（261130.2 起）：军事 / 工业 0~57.6M（每 9.6M 一级，Lv.0~5），
+        // 战略指数按占领天数分档；两个 increasing 是日衰减后有没有新产出的直接读数。
+        devIndices: {
+          militaryPoints: Math.max(0, Number(entry.devIndices && entry.devIndices.militaryPoints) || 0),
+          industrialPoints: Math.max(0, Number(entry.devIndices && entry.devIndices.industrialPoints) || 0),
+          claimedForDays: Math.max(0, Number(entry.devIndices && entry.devIndices.claimedForDays) || 0),
+          militaryIncreasing: Boolean(entry.devIndices && entry.devIndices.militaryIncreasing),
+          industrialIncreasing: Boolean(entry.devIndices && entry.devIndices.industrialIncreasing),
+        },
       }))
       .filter((entry) => entry.systemID > 0);
 

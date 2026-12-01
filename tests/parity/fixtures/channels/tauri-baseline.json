@@ -25,7 +25,7 @@
       "phase": "3-4",
       "platform": "win32",
       "repoRoot": "<abs-path>",
-      "version": "0.8.2"
+      "version": "0.8.3"
     },
     "config:get": {
       "client": {
@@ -47,6 +47,8 @@
       }
     },
     "database:backups": {
+      "autoBackups": [],
+      "autoDirectory": "<abs-path>",
       "backups": [],
       "directory": "<abs-path>",
       "ok": true
@@ -176,10 +178,10 @@
       "supported": true
     },
     "metrics:get": {
-      "cpuPercent": 38.58827209472656,
+      "cpuPercent": 39.91604232788086,
       "diskRoot": "<abs-path>",
       "diskTotalGB": 976.5624961853028,
-      "diskUsedGB": 880.6855125427246,
+      "diskUsedGB": 885.9957122802734,
       "gpuDedicatedTotalGB": null,
       "gpuDedicatedUsedGB": null,
       "gpuMemoryTotalGB": null,
@@ -187,38 +189,38 @@
       "gpuPercent": null,
       "gpuSharedUsedGB": null,
       "memTotalGB": 31.855934143066406,
-      "memUsedGB": 14.709392547607422,
+      "memUsedGB": 15.09177017211914,
       "netBytesPerSec": 0,
       "virtualMemTotalGB": 34.230934143066406,
-      "virtualMemUsedGB": 20.31165313720703,
+      "virtualMemUsedGB": 26.456523895263672,
       "volumes": [
         {
-          "freeGB": 43.73103713989258,
-          "percent": 80.33938797406016,
+          "freeGB": 41.78852462768555,
+          "percent": 81.21270329781673,
           "root": "<abs-path>",
           "totalGB": 222.4296836853027,
-          "usedGB": 178.69864654541016
+          "usedGB": 180.6411590576172
         },
         {
-          "freeGB": 146.42972564697266,
-          "percent": 50.01865299503454,
+          "freeGB": 146.28425216674805,
+          "percent": 50.06830794359776,
           "root": "<abs-path>",
           "totalGB": 292.96874618530273,
-          "usedGB": 146.53902053833008
+          "usedGB": 146.6844940185547
         },
         {
-          "freeGB": 95.87698364257812,
-          "percent": 90.1821968366492,
+          "freeGB": 90.5667839050293,
+          "percent": 90.72596129189829,
           "root": "<abs-path>",
           "totalGB": 976.5624961853028,
-          "usedGB": 880.6855125427246
+          "usedGB": 885.9957122802734
         },
         {
-          "freeGB": 320.03125381469727,
-          "percent": 86.9719290771296,
+          "freeGB": 320.01819610595703,
+          "percent": 86.97246064007393,
           "root": "<abs-path>",
           "totalGB": 2456.4746055603027,
-          "usedGB": 2136.4433517456055
+          "usedGB": 2136.4564094543457
         }
       ]
     },
@@ -346,7 +348,7 @@
     "terminal:input": null,
     "terminal:resize": null,
     "update:state": {
-      "currentVersion": "0.8.2",
+      "currentVersion": "0.8.3",
       "state": "idle"
     }
   }

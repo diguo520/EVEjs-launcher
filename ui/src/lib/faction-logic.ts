@@ -992,6 +992,21 @@ export interface SovereigntyClaim {
   corporationID: number
   claimStructureID: number
   claimTime: string
+  /**
+   * 开发指数（261130.2 起）。
+   *
+   * 军事 / 工业各自 0~57.6M，每 9.6M 一级（Lv.0~5）；战略指数按占领天数
+   * `claimedForDays` 分档（7 / 21 / 35 / 65 / 100 天）。老存档没有这段，缺省按 0。
+   */
+  devIndices: SovereigntyDevIndices
+}
+
+export interface SovereigntyDevIndices {
+  militaryPoints: number
+  industrialPoints: number
+  claimedForDays: number
+  militaryIncreasing: boolean
+  industrialIncreasing: boolean
 }
 
 export interface SovereigntyView {
@@ -1029,6 +1044,7 @@ export function sovereigntyView(raw: unknown): SovereigntyView {
         corporationID: Number(row.corporationID) || 0,
         claimStructureID: Number(row.claimStructureID) || 0,
         claimTime: typeof row.claimTime === "string" ? row.claimTime : "",
+        devIndices: devIndicesOf(row.devIndices),
       })
     }
   }
@@ -1066,6 +1082,18 @@ export function sovereigntyView(raw: unknown): SovereigntyView {
   }
 
   return { claims, alliances, corporations, structureCounts }
+}
+
+/** devIndices 容错读取：缺字段 / 类型乱给都折算成 0，不让星图因一条脏数据崩掉 */
+function devIndicesOf(raw: unknown): SovereigntyDevIndices {
+  const row = (raw ?? {}) as Record<string, unknown>
+  return {
+    militaryPoints: Math.max(0, Number(row.militaryPoints) || 0),
+    industrialPoints: Math.max(0, Number(row.industrialPoints) || 0),
+    claimedForDays: Math.max(0, Number(row.claimedForDays) || 0),
+    militaryIncreasing: Boolean(row.militaryIncreasing),
+    industrialIncreasing: Boolean(row.industrialIncreasing),
+  }
 }
 
 /* ---------------------------------- KM ---------------------------------- */

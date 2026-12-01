@@ -466,11 +466,12 @@
       "api": "serverUpdateApply",
       "channel": "server:updateApply",
       "kind": "invoke",
-      "signature": "version: string",
+      "signature": "version: string, resume?: boolean",
       "params": [
-        "version"
+        "version",
+        "resume"
       ],
-      "why": "服务端在线升级（与启动器自更新解耦，不碰服务端源码）：check=本地版本 vs 桶里 down/index.json 最新版本；download=下整包到 _launcher/temp；apply=停服→调上游 tools/Updater/Update-EvEJS.ps1→装依赖→起服探活。发布源复用首页下载的 R2 清单，不引入第二套签名体系。"
+      "why": "服务端在线升级（与启动器自更新解耦，不碰服务端源码）：check=本地版本 vs 桶里 down/index.json 最新版本；download=下整包到 _launcher/temp；apply=停服→调上游 tools/Updater/Update-EvEJS.ps1→装依赖→起服探活；resume=true 时跳过更新器，只补跑新版 Setup 的 deps/save-upgrade/gamedb。发布源复用首页下载的 R2 清单，不引入第二套签名体系。"
     },
     {
       "api": "serverUpdateCheck",
@@ -529,6 +530,14 @@
         "title"
       ],
       "why": "配置中心「部署服务端」的服务端目录 / 客户端目录选择按钮。目录选择器必须走 Win32 原生对话框，渲染层无法可靠拿到目录的绝对路径；这里复用 dialog.rs 的 getForegroundWindow + 主线程约束，title 由界面传入本地化文案，返回空路径表示用户取消。"
+    },
+    {
+      "api": "databaseOpenFolder",
+      "channel": "database:openFolder",
+      "kind": "invoke",
+      "signature": "",
+      "params": [],
+      "why": "数据库页的「打开目录」按钮。世界存档、WAL 与服务端 schema 升级自动备份（backup-<date>-pre-schema-<n>）都在 _local/gameStore；现役版没有打开这个目录的入口，用户只能照着界面上的只读路径手抄到资源管理器。这里复用 Tauri opener 打开目录，不改任何文件。"
     }
   ],
   "send": [
@@ -566,6 +575,11 @@
       "api": "onServerDeployProgress",
       "channel": "server:deployProgress",
       "why": "完整服务端部署的事件流：`{kind, phase, percent, message, record}`。下载阶段仍复用 download:progress；解压后把 Setup-EvEJS.ps1 的 `@evejs-setup` JSON 记录原样放进 record，界面按 `[ok]/[todo]/[work]/[done]/[skip]/[FAIL]` 渲染检查与安装阶段。`kind=log` 是安装器的普通输出，界面只保留尾部日志，避免几十分钟的部署只显示一个不动进度条。"
+    },
+    {
+      "api": "onServerUpdateProgress",
+      "channel": "server:updateProgress",
+      "why": "服务端在线升级的事件流：`{phase, percent, message}`。phase 取 stopping/files/setup/save/data/starting/done/setup-pending/blocked；percent 是升级阶段本地 0–100，渲染层按下载 0–60、升级 60–100 合成总进度。save 阶段可能持续 15 分钟，界面必须显示「正在升级存档，请勿关闭」而不是假进度。"
     }
   ]
 }

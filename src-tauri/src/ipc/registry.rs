@@ -55,6 +55,7 @@ pub const HANDLED: &[&str] = &[
     "database:backups",
     "database:delete",
     "database:insert",
+    "database:openFolder",
     "database:overview",
     "database:restore",
     "database:save",

@@ -27,6 +27,18 @@ const DETAIL_RULES: { re: RegExp; key: string }[] = [
   { re: /^未检测到可用 Node（当前: (.+)）$/, key: "未检测到可用 Node（当前: {version}）" },
   { re: /^工具链不完整（仅检测到 (.+)）$/, key: "工具链不完整（仅检测到 {part}）" },
   { re: /^已安装：(.+)$/, key: "已安装：{path}" },
+  {
+    re: /^客户端: (.+) · (.+) \((.+)\)，服务端需要 (.+) \((.+)\)$/,
+    key: "客户端: {path} · {version} ({build})，服务端需要 {wantVersion} ({wantBuild})",
+  },
+  {
+    re: /^客户端: (.+) · (.+) \((.+)\)$/,
+    key: "客户端: {path} · {version} ({build})",
+  },
+  {
+    re: /^客户端: (.+) · 读不到 start\.ini 版本$/,
+    key: "客户端: {path} · 读不到 start.ini 版本",
+  },
   { re: /^客户端: (.+)$/, key: "客户端: {path}" },
   { re: /^路径不存在: (.+)$/, key: "路径不存在: {path}" },
 ]

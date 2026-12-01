@@ -747,10 +747,99 @@ fn market_check(repo_root: &Path) -> serde_json::Value {
     )
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ClientBuild {
+    version: String,
+    build: u64,
+}
+
+fn profile_value(text: &str, key: &str) -> Option<String> {
+    let start = text.find(key)? + key.len();
+    let rest = text[start..].trim_start_matches(|ch: char| ch == ':' || ch.is_whitespace());
+    let end = rest.find([',', '\n', '\r', '}']).unwrap_or(rest.len());
+    let value = rest[..end]
+        .trim()
+        .trim_matches(|ch: char| ch == '"' || ch == '\'')
+        .to_string();
+    (!value.is_empty()).then_some(value)
+}
+
+/// 读服务端 `server/src/network/protocolProfile.js` 的客户端兼容口径。
+fn read_expected_client_build(repo_root: &Path) -> Option<ClientBuild> {
+    let text = std::fs::read_to_string(
+        repo_root
+            .join("server")
+            .join("src")
+            .join("network")
+            .join("protocolProfile.js"),
+    )
+    .ok()?;
+    let version = profile_value(&text, "clientVersion")?;
+    let build = profile_value(&text, "clientBuild")?
+        .replace('_', "")
+        .parse::<u64>()
+        .ok()?;
+    Some(ClientBuild { version, build })
+}
+
+/// 读客户端 `tq/start.ini` 的 `[main] version/build`。配置路径可能指向 tq，也可能指向上一层。
+fn read_client_build(client_path: &Path) -> Option<ClientBuild> {
+    let candidates = [
+        client_path.join("start.ini"),
+        client_path.join("tq").join("start.ini"),
+    ];
+    for file in candidates {
+        let Ok(text) = std::fs::read_to_string(file) else {
+            continue;
+        };
+        let mut in_main = false;
+        let mut version = String::new();
+        let mut build = 0u64;
+        for line in text.lines() {
+            let line = line.trim();
+            if line.is_empty() || line.starts_with(';') || line.starts_with('#') {
+                continue;
+            }
+            if line.starts_with('[') {
+                in_main = line.eq_ignore_ascii_case("[main]");
+                continue;
+            }
+            if !in_main {
+                continue;
+            }
+            let Some((key, value)) = line.split_once('=') else {
+                continue;
+            };
+            match key.trim().to_ascii_lowercase().as_str() {
+                "version" => version = value.trim().to_string(),
+                "build" => build = value.trim().replace('_', "").parse().unwrap_or(0),
+                _ => {}
+            }
+        }
+        if build > 0 && !version.is_empty() {
+            return Some(ClientBuild { version, build });
+        }
+    }
+    None
+}
+
 /// 客户端路径 / CA 证书两项（现役版这两项靠 readClientConfig 一次读取）
 fn client_config_checks(repo_root: &Path) -> (serde_json::Value, serde_json::Value) {
     let client = crate::config::read_client_config(repo_root);
     let client_path_ok = !client.client_path.is_empty() && Path::new(&client.client_path).exists();
+    let expected = read_expected_client_build(repo_root);
+    let actual = if client_path_ok {
+        read_client_build(Path::new(&client.client_path))
+    } else {
+        None
+    };
+    let mismatch = matches!(
+        (&expected, &actual),
+        (Some(want), Some(have))
+            if want.version != have.version || want.build != have.build
+    );
+    let unknown = expected.is_some() && client_path_ok && actual.is_none();
+    let client_ok = client_path_ok && !mismatch && !unknown;
     // 2026-11-01：不再只看「EVEJS_CA_PEM 指向的文件在不在」—— 那看不到客户端那两个信任包，
     // 换新客户端时永远显示「就绪」。现在按 clientcert 的真状态判：服务端 CA 在 + 客户端两个
     // cacert.pem 里都含当前 CA（逐字节比 base64），于是「换了客户端」这件事能被发现。
@@ -758,23 +847,40 @@ fn client_config_checks(repo_root: &Path) -> (serde_json::Value, serde_json::Val
     let ca_ok = cert.installed();
     let ca_detail = cert.summary();
 
+    let client_detail = if client.client_path.is_empty() {
+        "未配置 EVEJS_CLIENT_PATH".to_string()
+    } else if !client_path_ok {
+        format!("路径不存在: {}", client.client_path)
+    } else {
+        let mut detail = format!("客户端: {}", client.client_path);
+        if let Some(have) = &actual {
+            detail.push_str(&format!(" · {} ({})", have.version, have.build));
+        } else if expected.is_some() {
+            detail.push_str(" · 读不到 start.ini 版本");
+        }
+        if let (Some(want), Some(have)) = (&expected, &actual) {
+            if want.version != have.version || want.build != have.build {
+                detail.push_str(&format!("，服务端需要 {} ({})", want.version, want.build));
+            }
+        }
+        detail
+    };
+    let client_hint = if !client_path_ok {
+        Some("在 EvEJSConfig.bat / 配置面板中填写客户端安装路径")
+    } else if mismatch {
+        Some("在「设置 → 客户端配置」选择与服务端匹配的客户端副本（261130.2 需要 EVE 24.02 / 3724492）")
+    } else if unknown {
+        Some("确认客户端目录下有 tq/start.ini；当前目录可能不是完整的 EVE 客户端副本")
+    } else {
+        None
+    };
     let client_path = check_item(
         "clientPath",
         "客户端路径",
-        client_path_ok,
-        Some(!client_path_ok),
-        if client.client_path.is_empty() {
-            "未配置 EVEJS_CLIENT_PATH".to_string()
-        } else if client_path_ok {
-            format!("客户端: {}", client.client_path)
-        } else {
-            format!("路径不存在: {}", client.client_path)
-        },
-        if client_path_ok {
-            None
-        } else {
-            Some("在 EvEJSConfig.bat / 配置面板中填写客户端安装路径")
-        },
+        client_ok,
+        Some(!client_ok),
+        client_detail,
+        client_hint,
         None,
     );
     let ca_cert = check_item(
@@ -900,6 +1006,38 @@ mod tests {
     #[test]
     fn env_check_keys_keep_reference_order() {
         assert_eq!(ENV_CHECK_KEYS, REFERENCE_ENV_CHECK_KEYS);
+    }
+
+    #[test]
+    fn client_build_parsers_read_protocol_and_start_ini() {
+        let root = temp_root("client-build");
+        let network = root.join("server").join("src").join("network");
+        std::fs::create_dir_all(&network).unwrap();
+        std::fs::write(
+            network.join("protocolProfile.js"),
+            "const p = { clientVersion: 24.02, clientBuild: 3_724_492 };",
+        )
+        .unwrap();
+        let client = root.join("client");
+        let tq = client.join("tq");
+        std::fs::create_dir_all(&tq).unwrap();
+        std::fs::write(
+            tq.join("start.ini"),
+            "[main]\nversion = 24.02\nbuild = 3724492\n",
+        )
+        .unwrap();
+
+        let expected = read_expected_client_build(&root).expect("应能读服务端兼容口径");
+        assert_eq!(
+            expected,
+            ClientBuild {
+                version: "24.02".to_string(),
+                build: 3_724_492,
+            }
+        );
+        let actual = read_client_build(&client).expect("应能读客户端 start.ini");
+        assert_eq!(actual, expected);
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// S5 的教训：检查项的 key 一旦和渲染层对不上，「一键启动」的关键环境拦截和

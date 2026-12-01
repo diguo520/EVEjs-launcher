@@ -18,8 +18,8 @@ pub struct ChannelSpec {
     pub kind: ChannelKind,
 }
 
-pub const REQUEST_COUNT: usize = 140;
-pub const EVENT_COUNT: usize = 12;
+pub const REQUEST_COUNT: usize = 141;
+pub const EVENT_COUNT: usize = 13;
 
 #[rustfmt::skip]
 pub const CHANNELS: &[ChannelSpec] = &[
@@ -53,6 +53,7 @@ pub const CHANNELS: &[ChannelSpec] = &[
     ChannelSpec { channel: "database:backups", api: "databaseBackups", kind: ChannelKind::Invoke },
     ChannelSpec { channel: "database:delete", api: "databaseDeleteRow", kind: ChannelKind::Invoke },
     ChannelSpec { channel: "database:insert", api: "databaseInsertRow", kind: ChannelKind::Invoke },
+    ChannelSpec { channel: "database:openFolder", api: "databaseOpenFolder", kind: ChannelKind::Invoke },
     ChannelSpec { channel: "database:overview", api: "databaseOverview", kind: ChannelKind::Invoke },
     ChannelSpec { channel: "database:restore", api: "databaseRestore", kind: ChannelKind::Invoke },
     ChannelSpec { channel: "database:save", api: "databaseSaveRow", kind: ChannelKind::Invoke },
@@ -171,6 +172,7 @@ pub const CHANNELS: &[ChannelSpec] = &[
     ChannelSpec { channel: "mod:downloadProgress", api: "onModDownloadProgress", kind: ChannelKind::Event },
     ChannelSpec { channel: "mod:publishProgress", api: "onModPublishProgress", kind: ChannelKind::Event },
     ChannelSpec { channel: "server:deployProgress", api: "onServerDeployProgress", kind: ChannelKind::Event },
+    ChannelSpec { channel: "server:updateProgress", api: "onServerUpdateProgress", kind: ChannelKind::Event },
     ChannelSpec { channel: "services:changed", api: "onServicesChanged", kind: ChannelKind::Event },
     ChannelSpec { channel: "terminal:data", api: "onTerminalData", kind: ChannelKind::Event },
     ChannelSpec { channel: "terminal:exit", api: "onTerminalExit", kind: ChannelKind::Event },
