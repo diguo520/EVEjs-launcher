@@ -46,6 +46,15 @@ pub const HANDLED: &[&str] = &[
     "storeEditor:read",
     "storeEditor:save",
     "storeEditor:itemLookup",
+    "storeEditor:backups",
+    "storeEditor:restore",
+    "storeEditor:restoreOfficial",
+    "pilotEditor:list",
+    "pilotEditor:read",
+    "pilotEditor:catalog",
+    "pilotEditor:search",
+    "pilotEditor:portrait",
+    "pilotEditor:save",
     // 静态数据热重载（本工程扩展，契约见 contract/extensions.json）：
     // state=表清单/脏表/快照；apply=把改过的 JSON 送进运行中的服务端内存；restore=快照回滚
     "hotreload:apply",

@@ -25,6 +25,7 @@ use crate::log;
 use crate::logarchive;
 use crate::market;
 use crate::mods;
+use crate::piloteditor;
 use crate::process;
 use crate::sponsors;
 use crate::storeeditor;
@@ -262,6 +263,62 @@ async fn dispatch(
                 .cloned()
                 .unwrap_or_default();
             Ok(storeeditor::item_lookup(&root, &type_ids).await)
+        }
+        "storeEditor:backups" => Ok(storeeditor::backups(&root).await),
+        "storeEditor:restore" => {
+            if let Some(reason) = danger::blocked_by_services(&state) {
+                return Ok(json!({ "ok": false, "supported": true, "reason": reason }));
+            }
+            let id = args.first().and_then(Value::as_str).unwrap_or("");
+            if id.trim().is_empty() {
+                return Ok(json!({ "ok": false, "supported": true, "reason": "缺少商城备份 id" }));
+            }
+            Ok(storeeditor::restore(&root, id).await)
+        }
+        "storeEditor:restoreOfficial" => {
+            if let Some(reason) = danger::blocked_by_services(&state) {
+                return Ok(json!({ "ok": false, "supported": true, "reason": reason }));
+            }
+            let force = args.first().and_then(Value::as_bool).unwrap_or(false);
+            Ok(storeeditor::restore_official(&root, force).await)
+        }
+
+        /* --------------------------- 角色资产编辑 --------------------------- */
+        // 读操作随时可用；写操作走服务端 Config Editor core 的 pilot-save，
+        // 它会自己获取 GameStore maintenance lease 并备份 SQLite。
+        "pilotEditor:list" => Ok(piloteditor::list(&root).await),
+        "pilotEditor:read" => {
+            let id = args.first().and_then(Value::as_str).unwrap_or("");
+            let locale = args.get(1).and_then(Value::as_str).unwrap_or("");
+            if id.trim().is_empty() {
+                return Ok(json!({ "ok": false, "supported": true, "reason": "缺少角色 ID" }));
+            }
+            Ok(piloteditor::read(&root, id, locale).await)
+        }
+        "pilotEditor:catalog" => {
+            let locale = args.first().and_then(Value::as_str).unwrap_or("");
+            Ok(piloteditor::catalog(&root, locale).await)
+        }
+        "pilotEditor:search" => {
+            let kind = args.first().and_then(Value::as_str).unwrap_or("item");
+            let query = args.get(1).and_then(Value::as_str).unwrap_or("");
+            let locale = args.get(2).and_then(Value::as_str).unwrap_or("");
+            Ok(piloteditor::search(&root, kind, query, locale).await)
+        }
+        "pilotEditor:portrait" => {
+            let id = args.first().and_then(Value::as_str).unwrap_or("");
+            let size = args.get(1).and_then(Value::as_u64).unwrap_or(256) as u32;
+            if id.trim().is_empty() {
+                return Ok(json!({ "ok": false, "supported": true, "reason": "缺少角色 ID" }));
+            }
+            Ok(piloteditor::portrait(&root, id, size).await)
+        }
+        "pilotEditor:save" => {
+            if let Some(reason) = danger::blocked_by_services(&state) {
+                return Ok(json!({ "ok": false, "supported": true, "reason": reason }));
+            }
+            let payload = args.first().cloned().unwrap_or(Value::Null);
+            Ok(piloteditor::save(&root, &payload).await)
         }
 
         /* --------------------------- 静态数据热重载 --------------------------- */

@@ -37,6 +37,10 @@ const CLI_SCRIPTS: &[(&str, &[u8])] = &[
         "store-cli.js",
         include_bytes!("../../vendor/cli/store-cli.js"),
     ),
+    (
+        "pilot-cli.js",
+        include_bytes!("../../vendor/cli/pilot-cli.js"),
+    ),
     // 势力推演面板的只读令牌读取（见 src-tauri/src/faction.rs 的文件头）
     (
         "faction-cli.js",

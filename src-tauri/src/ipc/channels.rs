@@ -1,6 +1,6 @@
 //! 由 scripts/gen-contract.mjs 生成 —— 请勿手改。源: contract/ipc-channels.json
 //! 抽取源: E:\Games\EveJS-v0.12.8\launcher\launcher
-//! 生成时间: 2026-11-27T21:17:25.746Z
+//! 生成时间: 2026-12-01T06:34:22.052Z
 
 #![allow(dead_code)]
 
@@ -18,7 +18,7 @@ pub struct ChannelSpec {
     pub kind: ChannelKind,
 }
 
-pub const REQUEST_COUNT: usize = 141;
+pub const REQUEST_COUNT: usize = 150;
 pub const EVENT_COUNT: usize = 13;
 
 #[rustfmt::skip]
@@ -135,6 +135,12 @@ pub const CHANNELS: &[ChannelSpec] = &[
     ChannelSpec { channel: "mods:templates", api: "modsTemplates", kind: ChannelKind::Invoke },
     ChannelSpec { channel: "mods:uninstall", api: "modsUninstall", kind: ChannelKind::Invoke },
     ChannelSpec { channel: "mods:updateMeta", api: "modsUpdateMeta", kind: ChannelKind::Invoke },
+    ChannelSpec { channel: "pilotEditor:catalog", api: "pilotEditorCatalog", kind: ChannelKind::Invoke },
+    ChannelSpec { channel: "pilotEditor:list", api: "pilotEditorList", kind: ChannelKind::Invoke },
+    ChannelSpec { channel: "pilotEditor:portrait", api: "pilotEditorPortrait", kind: ChannelKind::Invoke },
+    ChannelSpec { channel: "pilotEditor:read", api: "pilotEditorRead", kind: ChannelKind::Invoke },
+    ChannelSpec { channel: "pilotEditor:save", api: "pilotEditorSave", kind: ChannelKind::Invoke },
+    ChannelSpec { channel: "pilotEditor:search", api: "pilotEditorSearch", kind: ChannelKind::Invoke },
     ChannelSpec { channel: "server:deploy", api: "serverDeploy", kind: ChannelKind::Invoke },
     ChannelSpec { channel: "server:deployCancel", api: "serverDeployCancel", kind: ChannelKind::Invoke },
     ChannelSpec { channel: "server:deployOpenLog", api: "serverDeployOpenLog", kind: ChannelKind::Invoke },
@@ -150,8 +156,11 @@ pub const CHANNELS: &[ChannelSpec] = &[
     ChannelSpec { channel: "settings:set", api: "settingsSet", kind: ChannelKind::Invoke },
     ChannelSpec { channel: "shell:openExternal", api: "openExternal", kind: ChannelKind::Invoke },
     ChannelSpec { channel: "sponsors:snapshot", api: "sponsorsSnapshot", kind: ChannelKind::Invoke },
+    ChannelSpec { channel: "storeEditor:backups", api: "storeEditorBackups", kind: ChannelKind::Invoke },
     ChannelSpec { channel: "storeEditor:itemLookup", api: "storeEditorItemLookup", kind: ChannelKind::Invoke },
     ChannelSpec { channel: "storeEditor:read", api: "storeEditorRead", kind: ChannelKind::Invoke },
+    ChannelSpec { channel: "storeEditor:restore", api: "storeEditorRestore", kind: ChannelKind::Invoke },
+    ChannelSpec { channel: "storeEditor:restoreOfficial", api: "storeEditorRestoreOfficial", kind: ChannelKind::Invoke },
     ChannelSpec { channel: "storeEditor:save", api: "storeEditorSave", kind: ChannelKind::Invoke },
     ChannelSpec { channel: "terminal:input", api: "terminalInput", kind: ChannelKind::Send },
     ChannelSpec { channel: "terminal:resize", api: "terminalResize", kind: ChannelKind::Send },

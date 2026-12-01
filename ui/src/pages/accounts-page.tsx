@@ -9,6 +9,7 @@ import {
   type NewAccountPayload,
 } from "@/components/accounts/create-account-dialog"
 import { PasswordPromptDialog } from "@/components/accounts/password-prompt-dialog"
+import { PilotEditorDialog } from "@/components/accounts/pilot-editor-dialog"
 import { Panel, SectionHeading, StatTile } from "@/components/common/panel"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -44,6 +45,9 @@ export function AccountsPage({ store }: { store: LauncherAccountsState }) {
   const [simulationFilter, setSimulationFilter] = useState<SimulationGroup>("all")
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
   const [accountOpen, setAccountOpen] = useState(false)
+  const [pilotEditor, setPilotEditor] = useState<{ characterId: string; characterName: string } | null>(
+    null,
+  )
   const [refreshing, setRefreshing] = useState(false)
 
   const allAccounts = store.accounts
@@ -140,6 +144,10 @@ export function AccountsPage({ store }: { store: LauncherAccountsState }) {
         ? t("{count} 个角色及其资产记录已一并清除。", { count: account.characters.length })
         : "该账号下没有角色。",
     })
+  }
+
+  function editCharacter(_accountId: string, character: Character) {
+    setPilotEditor({ characterId: character.id, characterName: character.name })
   }
 
   return (
@@ -261,6 +269,7 @@ export function AccountsPage({ store }: { store: LauncherAccountsState }) {
                 logotypes={store.logotypes}
                 onEnter={enterGame}
                 onExit={exitGame}
+                onEdit={editCharacter}
                 onDelete={deleteCharacter}
                 onDeleteAccount={deleteAccount}
                 onCreate={createInGame}
@@ -310,6 +319,14 @@ export function AccountsPage({ store }: { store: LauncherAccountsState }) {
         }}
         onSubmit={store.submitCredential}
       />
+
+      {pilotEditor ? (
+        <PilotEditorDialog
+          detail={pilotEditor}
+          onClose={() => setPilotEditor(null)}
+          onSaved={store.reload}
+        />
+      ) : null}
     </div>
   )
 }

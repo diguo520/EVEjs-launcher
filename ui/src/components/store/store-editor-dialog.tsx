@@ -1,5 +1,18 @@
 import { useMemo, useState } from "react"
-import { ChevronDown, ChevronRight, Loader2, PackagePlus, RefreshCw, Save, Search, Trash2, Undo2 } from "lucide-react"
+import {
+  ChevronDown,
+  ChevronRight,
+  History,
+  Loader2,
+  PackagePlus,
+  RefreshCw,
+  Save,
+  Search,
+  Sparkles,
+  Tags,
+  Trash2,
+  Undo2,
+} from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
@@ -17,9 +30,12 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { StoreAddOfferDialog } from "@/components/store/store-add-offer-dialog"
+import { StoreBackupsDialog } from "@/components/store/store-backups-dialog"
+import { StoreCategoriesDialog } from "@/components/store/store-categories-dialog"
 import { useStoreEditor } from "@/hooks/use-store-editor"
 import { t } from "@/lib/i18n"
 import {
+  categoriesOf,
   currencyTextOf,
   formatPlex,
   fulfillmentKindOf,
@@ -56,6 +72,8 @@ export function StoreEditorDialog({ onClose }: { onClose: () => void }) {
   const [filter, setFilter] = useState<RowFilter>("all")
   const [expanded, setExpanded] = useState<string | null>(null)
   const [addOpen, setAddOpen] = useState(false)
+  const [categoriesOpen, setCategoriesOpen] = useState(false)
+  const [backupsOpen, setBackupsOpen] = useState(false)
 
   const authority = store.authority ?? undefined
   const rows = useMemo(() => rowsOf(authority), [authority])
@@ -71,7 +89,7 @@ export function StoreEditorDialog({ onClose }: { onClose: () => void }) {
     () => rows.filter((row) => store.drafts[row.id]?.canPurchase !== false).length,
     [rows, store.drafts],
   )
-
+  const categories = useMemo(() => categoriesOf(authority), [authority])
   const pending = store.pendingIDs.length
   const blocked = store.firstError !== null
 
@@ -82,6 +100,15 @@ export function StoreEditorDialog({ onClose }: { onClose: () => void }) {
       return
     }
     toast.success(t("商城保存成功"))
+  }
+
+  async function restoreOfficial() {
+    const reply = await store.restoreOfficial(false)
+    if (!reply.ok) {
+      toast.error(t("恢复官方商城失败"), { description: t(reply.reason ?? "") })
+      return
+    }
+    toast.success(t("官方商城目录已恢复"))
   }
 
   const filters: { id: RowFilter; label: string }[] = [
@@ -99,6 +126,8 @@ export function StoreEditorDialog({ onClose }: { onClose: () => void }) {
           <DialogDescription>
             {t("改商品目录、PLEX 定价与上下架")}
             <span className="tabular ml-2 text-tertiary">
+              {t("{count} 个分类", { count: categories.length })}
+              {" · "}
               {t("游戏内 {ingame} 件 · 仅收银台 {checkout} 件", {
                 ingame: ingameCount,
                 checkout: rows.length - ingameCount,
@@ -124,8 +153,8 @@ export function StoreEditorDialog({ onClose }: { onClose: () => void }) {
           </div>
         ) : (
           <>
-            <div className="flex items-center gap-2">
-              <div className="relative flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative min-w-[220px] flex-1">
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-tertiary" />
                 <Input
                   value={query}
@@ -146,9 +175,23 @@ export function StoreEditorDialog({ onClose }: { onClose: () => void }) {
                   </Button>
                 ))}
               </div>
-              <Button variant="secondary" size="sm" onClick={() => setAddOpen(true)}>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => setAddOpen(true)}
+                disabled={categories.length === 0}
+                title={categories.length === 0 ? t("商城还没有分类") : undefined}
+              >
                 <PackagePlus />
                 {t("上架新商品")}
+              </Button>
+              <Button variant="secondary" size="sm" onClick={() => setCategoriesOpen(true)}>
+                <Tags />
+                {t("分类管理")}
+              </Button>
+              <Button variant="secondary" size="sm" onClick={() => setBackupsOpen(true)}>
+                <History />
+                {t("备份与恢复")}
               </Button>
               <Button variant="secondary" size="sm" onClick={store.reload} disabled={store.loading}>
                 {store.loading ? <Loader2 className="animate-spin" /> : <RefreshCw />}
@@ -159,6 +202,22 @@ export function StoreEditorDialog({ onClose }: { onClose: () => void }) {
             <ScrollArea className="h-[52vh] rounded-lg border border-border/60">
               {store.loading && rows.length === 0 ? (
                 <p className="p-4 text-[12px] text-muted-foreground">{t("商城读取中…")}</p>
+              ) : rows.length === 0 ? (
+                <div className="flex min-h-64 flex-col items-center justify-center gap-3 p-6 text-center">
+                  <Sparkles className="size-8 text-primary" />
+                  <div>
+                    <p className="text-[13px] font-medium">{t("商城目录还是空的")}</p>
+                    <p className="mt-1 max-w-md text-[11px] leading-relaxed text-tertiary">
+                      {t(
+                        "当前服务端使用了 empty-local 空种子。恢复官方目录会导入分类、商品、价格和发货内容，并在写入前自动备份。",
+                      )}
+                    </p>
+                  </div>
+                  <Button size="sm" onClick={() => void restoreOfficial()} disabled={store.restoring}>
+                    {store.restoring ? <Loader2 className="animate-spin" /> : <Sparkles />}
+                    {t("恢复官方商城目录")}
+                  </Button>
+                </div>
               ) : visible.length === 0 ? (
                 <p className="p-4 text-[12px] text-muted-foreground">{t("没有匹配的商品")}</p>
               ) : (
@@ -193,14 +252,16 @@ export function StoreEditorDialog({ onClose }: { onClose: () => void }) {
               ? t(store.firstError ?? "")
               : pending > 0
                 ? t("{count} 项未保存", { count: pending })
-                : t("还没有改动")}
+                : store.dirty
+                  ? t("分类改动尚未保存")
+                  : t("还没有改动")}
           </span>
           <div className="flex items-center gap-2">
-            <Button variant="ghost" size="sm" onClick={store.discard} disabled={pending === 0}>
+            <Button variant="ghost" size="sm" onClick={store.discard} disabled={!store.dirty}>
               <Undo2 />
               {t("放弃改动")}
             </Button>
-            <Button size="sm" onClick={submit} disabled={store.saving || pending === 0 || blocked}>
+            <Button size="sm" onClick={submit} disabled={store.saving || !store.dirty || blocked}>
               {store.saving ? <Loader2 className="animate-spin" /> : <Save />}
               {t("保存商城")}
             </Button>
@@ -223,6 +284,28 @@ export function StoreEditorDialog({ onClose }: { onClose: () => void }) {
             }
           }}
           onClose={() => setAddOpen(false)}
+        />
+      ) : null}
+      {categoriesOpen ? (
+        <StoreCategoriesDialog
+          authority={store.authority ?? undefined}
+          onAdd={store.addCategory}
+          onEdit={store.editCategory}
+          onRemove={store.removeCategory}
+          onMove={store.moveCategory}
+          onClose={() => setCategoriesOpen(false)}
+        />
+      ) : null}
+      {backupsOpen ? (
+        <StoreBackupsDialog
+          backups={store.backups}
+          directory={store.backupDirectory}
+          loading={store.backupsLoading}
+          restoring={store.restoring}
+          blockedByUnsaved={store.dirty}
+          onRefresh={store.reloadBackups}
+          onRestore={store.restoreBackup}
+          onClose={() => setBackupsOpen(false)}
         />
       ) : null}
     </>

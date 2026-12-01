@@ -1,0 +1,25 @@
+{
+  "version": "0.8.4",
+  "changelog": {
+    "zh": [
+      { "type": "new", "text": "角色资产管理：账号页新增角色编辑器，可修改角色名、舰船名、简介、ISK、PLEX、AUR 与安全等级；技能、舰船和物品名称跟随界面语言显示。" },
+      { "type": "new", "text": "技能编辑：按技能目录搜索、修改 0–V 级、移除技能，并自动重算技能点总数。" },
+      { "type": "new", "text": "机库编辑：新增或删除舰船与物品、修改数量、在空间站机库和舰船货舱之间移动，删除舰船会提示并级联清理货舱。" },
+      { "type": "new", "text": "账号权限与高级编辑：创建后可修改 GM、封禁、账号名、剩余游戏天数，也可直接编辑 Account、Character、Skills、Items JSON。" },
+      { "type": "new", "text": "角色保存复用服务端 Config Editor 校验与 maintenance lease，写入前生成完整 SQLite 备份；账号密码哈希不会下发到界面。" },
+      { "type": "new", "text": "商城编辑器可识别 empty-local 空目录并恢复官方商城种子，包含 9 个分类、15 个游戏内商品和 46 个收银台商品。" },
+      { "type": "new", "text": "商城支持分类新增、重命名、上级、排序和删除，并新增最近 20 份保存前备份与一键恢复。" },
+      { "type": "fix", "text": "修复服务端部署阶段 PowerShell 使用 GBK 输出时日志乱码，导致部分成功/失败状态识别错误的问题。" }
+    ],
+    "en": [
+      { "type": "new", "text": "Character asset management: the Accounts page now opens a character editor for name, active ship name, bio, ISK, PLEX, AUR and security status, with skill, ship and item names following the interface language." },
+      { "type": "new", "text": "Skill editing: search the skill catalog, set levels 0–V, remove skills and automatically recalculate total skill points." },
+      { "type": "new", "text": "Hangar editing: add or remove ships and items, change quantities, move assets between station hangars and ship cargo, with cascading cargo cleanup when deleting a ship." },
+      { "type": "new", "text": "Account permissions and advanced editing: change GM status, bans, account name and remaining game time after creation, or edit Account, Character, Skills and Items JSON directly." },
+      { "type": "new", "text": "Character saves reuse the server Config Editor validation and maintenance lease, create a full SQLite backup first, and never expose the account password hash to the renderer." },
+      { "type": "new", "text": "The store editor detects an empty-local catalog and can restore the official seed with 9 categories, 15 in-game products and 46 checkout offers." },
+      { "type": "new", "text": "Store categories can now be added, renamed, reparented, reordered and removed, with the latest 20 pre-save backups available for one-click restore." },
+      { "type": "fix", "text": "Fixed garbled PowerShell GBK output during server deployment that could make successful or failed stages appear incorrectly." }
+    ]
+  }
+}

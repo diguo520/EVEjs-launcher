@@ -78,9 +78,19 @@ export interface StoreLegacyOffer {
 export interface StoreCatalog {
   storeID?: number
   name?: string
-  categories?: unknown[]
+  categories?: StoreCategory[]
   products?: unknown[]
   offers?: StoreLegacyOffer[]
+  [key: string]: unknown
+}
+
+/** 商城分类（`stores[4].categories[]`） */
+export interface StoreCategory {
+  id: number
+  name?: string
+  href?: string
+  parent?: { id?: number } | null
+  tags?: string[]
   [key: string]: unknown
 }
 
@@ -125,6 +135,24 @@ export interface StoreEditorSnapshot {
   config?: StoreConfig
   /** 整棵权威数据；写回时原样带回 */
   authority?: StoreAuthority
+  /** 写入成功后生成的“写前”备份 */
+  backup?: StoreBackup
+}
+
+export interface StoreBackup {
+  id: string
+  createdAt: string
+  reason: string
+  seedProfile?: string
+  summary?: StoreSummary
+}
+
+export interface StoreBackupsReply {
+  ok: boolean
+  supported?: boolean
+  reason?: string
+  directory?: string
+  backups?: StoreBackup[]
 }
 
 /** `ingame` = 游戏内可见（有货架记录）；`checkout` = 仅收银台 */
@@ -210,6 +238,198 @@ export function catalogOf(
 export function legacyOffersOf(authority: StoreAuthority | undefined): StoreLegacyOffer[] {
   const offers = catalogOf(authority)?.store?.offers
   return Array.isArray(offers) ? offers : []
+}
+
+export function categoriesOf(authority: StoreAuthority | undefined): StoreCategory[] {
+  const categories = catalogOf(authority)?.store?.categories
+  return (Array.isArray(categories) ? categories : []).filter(
+    (category) => Number.isInteger(Number(category?.id)) && Number(category.id) > 0,
+  )
+}
+
+export function categoryParentID(category: StoreCategory): number | null {
+  const id = Number(category.parent?.id)
+  return Number.isInteger(id) && id > 0 ? id : null
+}
+
+export function categoryOfferCount(authority: StoreAuthority | undefined, categoryID: number): number {
+  return legacyOffersOf(authority).filter((offer) =>
+    (Array.isArray(offer.categories) ? offer.categories : []).some(
+      (category) => Number(category?.id) === categoryID,
+    ),
+  ).length
+}
+
+export function categoryChildCount(authority: StoreAuthority | undefined, categoryID: number): number {
+  return categoriesOf(authority).filter((category) => categoryParentID(category) === categoryID).length
+}
+
+function categoryDescendantIDs(
+  authority: StoreAuthority | undefined,
+  categoryID: number,
+): Set<number> {
+  const out = new Set<number>()
+  const pending = [categoryID]
+  while (pending.length > 0) {
+    const parent = pending.pop() as number
+    for (const category of categoriesOf(authority)) {
+      if (categoryParentID(category) !== parent || out.has(category.id)) continue
+      out.add(category.id)
+      pending.push(category.id)
+    }
+  }
+  return out
+}
+
+export interface StoreCategoryDraft {
+  name: string
+  tags: string[]
+  parentID: number | null
+}
+
+/** 分类名和标签与商品一样必须走 ASCII：客户端按 Latin-1 渲染。 */
+export function categoryDraftErrors(
+  authority: StoreAuthority | undefined,
+  draft: StoreCategoryDraft,
+  editingID: number | null = null,
+): string[] {
+  const errors: string[] = []
+  const name = draft.name.trim()
+  if (name === "") {
+    errors.push("分类名不能为空")
+  } else if (!isAsciiOnly(name)) {
+    errors.push("分类名只能用英文：客户端显示不了中文，会变成乱码")
+  }
+  if (draft.tags.some((tag) => !isAsciiOnly(tag))) {
+    errors.push("分类标签只能用英文：客户端显示不了中文，会变成乱码")
+  }
+  const duplicate = categoriesOf(authority).some(
+    (category) =>
+      category.id !== editingID &&
+      String(category.name ?? "").trim().toLowerCase() === name.toLowerCase(),
+  )
+  if (duplicate) {
+    errors.push("已有同名分类")
+  }
+  if (
+    draft.parentID !== null &&
+    !categoriesOf(authority).some((category) => category.id === draft.parentID)
+  ) {
+    errors.push("上级分类不存在")
+  }
+  if (editingID !== null && draft.parentID === editingID) {
+    errors.push("分类不能把自己设为上级")
+  }
+  if (editingID !== null && draft.parentID !== null) {
+    if (categoryDescendantIDs(authority, editingID).has(draft.parentID)) {
+      errors.push("分类不能移动到自己的下级分类里")
+    }
+  }
+  return errors
+}
+
+function nextCategoryID(authority: StoreAuthority | undefined): number {
+  const ids = categoriesOf(authority)
+    .map((category) => Number(category.id))
+    .filter((id) => Number.isInteger(id) && id > 0)
+  return ids.length === 0 ? 9_000_000 : Math.max(...ids) + 1
+}
+
+function categoryRecord(
+  id: number,
+  draft: StoreCategoryDraft,
+  previous?: StoreCategory,
+): StoreCategory {
+  const name = draft.name.trim()
+  const slug = slugify(name)
+  return {
+    ...(previous ?? {}),
+    id,
+    name,
+    href: `/store/${INGAME_STORE_ID}/categories/${hrefSlug(slug)}`,
+    parent: draft.parentID === null ? null : { id: draft.parentID },
+    tags: [...draft.tags],
+  }
+}
+
+function withCategories(
+  authority: StoreAuthority,
+  categories: StoreCategory[],
+): StoreAuthority {
+  const catalog = catalogOf(authority)
+  if (!catalog) return authority
+  return {
+    ...authority,
+    stores: {
+      ...authority.stores,
+      [catalog.key]: { ...catalog.store, categories },
+    },
+  }
+}
+
+export function addCategory(
+  authority: StoreAuthority | undefined,
+  draft: StoreCategoryDraft,
+): { authority: StoreAuthority | null; id: number | null } {
+  if (!authority || !catalogOf(authority)) return { authority: null, id: null }
+  const id = nextCategoryID(authority)
+  const categories = [...categoriesOf(authority), categoryRecord(id, draft)]
+  return { authority: withCategories(authority, categories), id }
+}
+
+export function updateCategory(
+  authority: StoreAuthority | undefined,
+  id: number,
+  draft: StoreCategoryDraft,
+): StoreAuthority | null {
+  if (!authority) return null
+  let found = false
+  const categories = categoriesOf(authority).map((category) => {
+    if (category.id !== id) return category
+    found = true
+    return categoryRecord(id, draft, category)
+  })
+  return found ? withCategories(authority, categories) : null
+}
+
+export function removeCategory(
+  authority: StoreAuthority | undefined,
+  id: number,
+): { authority: StoreAuthority | null; reason?: string } {
+  if (!authority) return { authority: null, reason: "读不到商城分类" }
+  const offers = categoryOfferCount(authority, id)
+  if (offers > 0) {
+    return { authority: null, reason: "这个分类还有商品，先移走商品再删除" }
+  }
+  const children = categoryChildCount(authority, id)
+  if (children > 0) {
+    return { authority: null, reason: "这个分类还有下级分类，先删除或移走它们" }
+  }
+  const categories = categoriesOf(authority).filter((category) => category.id !== id)
+  return { authority: withCategories(authority, categories) }
+}
+
+/** 只允许在同一个上级分类下面调整顺序，移动后数组位置就是客户端收到的顺序。 */
+export function moveCategory(
+  authority: StoreAuthority | undefined,
+  id: number,
+  direction: -1 | 1,
+): StoreAuthority | null {
+  if (!authority) return null
+  const categories = [...categoriesOf(authority)]
+  const current = categories.find((category) => category.id === id)
+  if (!current) return null
+  const parentID = categoryParentID(current)
+  const siblings = categories
+    .map((category, index) => ({ category, index }))
+    .filter(({ category }) => categoryParentID(category) === parentID)
+  const position = siblings.findIndex(({ category }) => category.id === id)
+  const target = siblings[position + direction]
+  if (position < 0 || !target) return null
+  const currentIndex = siblings[position].index
+  categories[currentIndex] = target.category
+  categories[target.index] = current
+  return withCategories(authority, categories)
 }
 
 /**
@@ -442,6 +662,20 @@ export function summaryOfAuthority(authority: StoreAuthority | undefined): Store
   }
 }
 
+export function isEmptyStore(authority: StoreAuthority | undefined): boolean {
+  const summary = summaryOfAuthority(authority)
+  return (
+    summary.legacyOffers === 0 &&
+    summary.publicOffers === 0 &&
+    summary.fastCheckoutOffers === 0
+  )
+}
+
+export function isOfficialSeedInstalled(authority: StoreAuthority | undefined): boolean {
+  const profile = String(authority?.meta?.seedProfile ?? "")
+  return profile !== "" && profile !== "empty-local"
+}
+
 /** 现金定价（收银台记录上才有）；没有就空串 */
 export function currencyTextOf(offer: StorePublicOffer): string {
   const code = String(offer.currencyCode ?? "").trim()
@@ -642,17 +876,6 @@ export function nextProductID(authority: StoreAuthority | undefined): number {
     .map((item) => Number((item as { id?: unknown })?.id))
     .filter((value) => Number.isFinite(value) && value > 0)
   return ids.length === 0 ? 9100001 : Math.max(...ids) + 1
-}
-
-/** 分类下拉用：现有 9 个 */
-export function categoriesOf(authority: StoreAuthority | undefined): { id: number; name: string }[] {
-  const categories = catalogOf(authority)?.store?.categories
-  return (Array.isArray(categories) ? categories : [])
-    .map((item) => {
-      const record = item as { id?: unknown; name?: unknown }
-      return { id: Number(record?.id), name: String(record?.name ?? "") }
-    })
-    .filter((item) => Number.isFinite(item.id) && item.id > 0)
 }
 
 /** 卡片预览：服务端存的是这个结构，游戏内网格画的就是它 */

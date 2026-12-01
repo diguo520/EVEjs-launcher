@@ -144,6 +144,96 @@
       "why": "上架新商品时查物品：游戏内货架的 offer 必须带一个客户端认得的 imageUrl，而图标规则是 itemIcons.iconsByID[itemTypes[typeID].iconID]（实测现有 15 条游戏内商品里 12 条与该规则逐字一致）。这条通道把 typeID 送进侧车 store-cli.js item-lookup：校验它在不在服务端的 52590 条物品库里（不在就会买了拿不到货），并回它的图标路径；iconID 为 null 的物品在客户端里本来就没有图标（Sunesis 42685、Drake 24698 就是），游戏内会画问号占位，所以侧车如实回空串、界面提前警告，而不是给一个猜的路径。物品库在数据根下分两个文件（itemTypes 22 MB + itemIcons），只在点开上架向导时才读，快照通道不背这个开销。纯读，不写盘。"
     },
     {
+      "api": "storeEditorBackups",
+      "channel": "storeEditor:backups",
+      "kind": "invoke",
+      "signature": "",
+      "params": [],
+      "why": "商城编辑器的保存前自动备份列表。每份备份保存完整的 newEdenStore authority，恢复时仍调用服务端 saveEditorAuthority，把数据交给服务端自己写回 DB 与静态 JSON；侧车不会直接替换 SQLite 文件。默认保留最近 20 份，避免反复改价时无限占盘。纯读，服务运行中也能查看。"
+    },
+    {
+      "api": "storeEditorRestore",
+      "channel": "storeEditor:restore",
+      "kind": "invoke",
+      "signature": "id: string",
+      "params": [
+        "id"
+      ],
+      "why": "把指定商城备份恢复回来。恢复前会先为当前商城再建一份 before-restore 备份，所以误点恢复也能退回；写入走同一套 storeState 公开接口，并沿用 storeEditor:save 的服务运行中拒绝规则，避免与正在结算购买的服务端进程互相覆盖。"
+    },
+    {
+      "api": "storeEditorRestoreOfficial",
+      "channel": "storeEditor:restoreOfficial",
+      "kind": "invoke",
+      "signature": "force?: boolean",
+      "params": [
+        "force"
+      ],
+      "why": "空商城修复入口。服务端 DatabaseCreator 当前把新库种成 seedProfile=empty-local，官方分类和商品虽然在 tools/NewEdenStoreEditor/build_seed_authority.js 里实现，却没有接入建库流程。启动器只 require 该文件导出的 buildSeedAuthority() 生成数据，不执行会写静态文件的 main()，随后保留数据库里的现有 config 与 fastCheckout.tokensByID，写入前自动备份，再通过 saveEditorAuthority 保存。空白目录无需 force；非空商城若确认覆盖必须显式传 force。整个路径不修改服务端源码。"
+    },
+    {
+      "api": "pilotEditorList",
+      "channel": "pilotEditor:list",
+      "kind": "invoke",
+      "signature": "",
+      "params": [],
+      "why": "账号页打开角色资产编辑器时读取服务端 Config Editor 的角色清单、账号摘要与下一个物品 ID 种子。侧车 pilot-cli.js 直接复用 tools/ConfigEditor/core/editorCore.js 的 pilots 命令，不在启动器里另写账号表解析。纯读，主服务器运行中也可用。"
+    },
+    {
+      "api": "pilotEditorRead",
+      "channel": "pilotEditor:read",
+      "kind": "invoke",
+      "signature": "characterId: string, locale?: string",
+      "params": [
+        "characterId",
+        "locale"
+      ],
+      "why": "读取一个角色的完整工作副本：账号、角色、钱包、技能、机库物品、静态名称引用和下一个 itemID。复用服务端 Config Editor 的 pilot 命令，保证服务端升级账号/技能结构时启动器跟着同一套实现走；locale 让侧车附带当前语言的类型名称，缓存只写系统临时目录。纯读。"
+    },
+    {
+      "api": "pilotEditorCatalog",
+      "channel": "pilotEditor:catalog",
+      "kind": "invoke",
+      "signature": "locale?: string",
+      "params": [
+        "locale"
+      ],
+      "why": "角色编辑器里的技能目录与舰船目录。目录来自服务端同一批静态数据（技能等级、舰船属性），启动器只负责渲染选择器，不随包复制 5 万多条物品/技能数据；locale 对应的官方名称从本机 SDE 生成临时缓存，缺 SDE 时回退服务端英文名。纯读。"
+    },
+    {
+      "api": "pilotEditorSearch",
+      "channel": "pilotEditor:search",
+      "kind": "invoke",
+      "signature": "kind: string, query: string, locale?: string",
+      "params": [
+        "kind",
+        "query",
+        "locale"
+      ],
+      "why": "机库添加物品时的按需搜索。kind 只接受 item 或 ship，底层调用 Config Editor core 的 type-search；locale 会同时匹配本机 SDE 的官方本地化名称，再把服务端自定义类型合并回来，限制在 80 条结果内。纯读。"
+    },
+    {
+      "api": "pilotEditorPortrait",
+      "channel": "pilotEditor:portrait",
+      "kind": "invoke",
+      "signature": "characterId: string, size?: number",
+      "params": [
+        "characterId",
+        "size"
+      ],
+      "why": "角色编辑器头像的按需读取。沿用服务端 portraitImageStore 的路径规则，服务端没有自定义头像时返回 found:false，界面回落到账号页已有的头像组件；不会把路径交给渲染层拼接。纯读。"
+    },
+    {
+      "api": "pilotEditorSave",
+      "channel": "pilotEditor:save",
+      "kind": "invoke",
+      "signature": "payload: Record<string, unknown>",
+      "params": [
+        "payload"
+      ],
+      "why": "角色资产保存。侧车调用服务端 Config Editor core 的 pilot-save；该命令会校验账号 ID/账户名唯一性、角色归属、ISK 上限、PLEX/AUR、技能点总和、itemID 与物品归属，在同一个 SQLite 事务里写入账号、角色、钱包、技能和物品，并在写入前生成 SQLite 备份。启动器不直接拼 SQL；主服务器/市场服务/客户端运行中一律拒绝写入。"
+    },
+    {
       "api": "hotreloadApply",
       "channel": "hotreload:apply",
       "kind": "invoke",

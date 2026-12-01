@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest"
 
 import {
+  addCategory,
   addOffer,
   applyEdits,
   buildFulfillment,
   catalogOf,
+  categoryDraftErrors,
   categoriesOf,
   centsPerPlexOf,
   centsToPlex,
@@ -13,18 +15,22 @@ import {
   draftOfRow,
   emptyNewOfferDraft,
   fulfillmentKindOf,
+  isEmptyStore,
   isAsciiOnly,
   isUnpurchasable,
   KIND_DEFAULT_IMAGE,
   legacyPlexPriceOf,
   matchesQuery,
+  moveCategory,
   nextProductID,
   nextShelfOfferID,
   plexToCents,
+  removeCategory,
   rowsOf,
   slugify,
   splitTags,
   summaryOfAuthority,
+  updateCategory,
   uniqueStoreOfferID,
   validateNewOffer,
   withItem,
@@ -359,6 +365,90 @@ describe("上架的 id 与 slug", () => {
     const authority = authorityOf([], {})
     ;(authority.stores["4"].categories as unknown[]) = [{ id: 9000007, name: "Ships" }]
     expect(categoriesOf(authority)).toEqual([{ id: 9000007, name: "Ships" }])
+  })
+})
+
+describe("商城分类", () => {
+  it("完全没有分类时从官方首个分类 id 起算", () => {
+    const authority = authorityOf([], {})
+    authority.stores["4"].categories = []
+    const result = addCategory(authority, { name: "Featured", tags: [], parentID: null })
+    expect(result.id).toBe(9000000)
+  })
+
+  it("空商城可以新增顶级分类，id 从官方基线往后排", () => {
+    const authority = authorityOf([], {})
+    const result = addCategory(authority, { name: "Featured", tags: ["featured"], parentID: null })
+    expect(result.id).toBe(9000001)
+    expect(categoriesOf(result.authority!).at(-1)).toEqual(
+      expect.objectContaining({
+        id: 9000001,
+        name: "Featured",
+        parent: null,
+        tags: ["featured"],
+      }),
+    )
+  })
+
+  it("分类名和标签必须为 ASCII，且不能重名", () => {
+    const authority = authorityOf([], {})
+    expect(categoryDraftErrors(authority, { name: "", tags: [], parentID: null }))
+      .toContain("分类名不能为空")
+    expect(categoryDraftErrors(authority, { name: "舰船", tags: [], parentID: null }))
+      .toContain("分类名只能用英文：客户端显示不了中文，会变成乱码")
+    expect(categoryDraftErrors(authority, { name: "Ships", tags: ["舰船"], parentID: null }))
+      .toContain("分类标签只能用英文：客户端显示不了中文，会变成乱码")
+    const withFeatured = addCategory(authority, {
+      name: "Featured",
+      tags: [],
+      parentID: null,
+    }).authority!
+    expect(categoryDraftErrors(withFeatured, { name: "Featured", tags: [], parentID: null }))
+      .toContain("已有同名分类")
+  })
+
+  it("编辑分类、调整同级顺序都不改其它分类", () => {
+    const authority = authorityOf([], {})
+    const withA = addCategory(authority, { name: "Alpha", tags: [], parentID: null }).authority!
+    const withB = addCategory(withA, { name: "Beta", tags: [], parentID: null }).authority!
+    const edited = updateCategory(withB, 9000001, {
+      name: "Alpha Renamed",
+      tags: ["first"],
+      parentID: null,
+    })!
+    expect(categoriesOf(edited).slice(1).map((category) => category.name)).toEqual([
+      "Alpha Renamed",
+      "Beta",
+    ])
+    const moved = moveCategory(edited, 9000002, -1)!
+    expect(categoriesOf(moved).slice(1).map((category) => category.name)).toEqual([
+      "Beta",
+      "Alpha Renamed",
+    ])
+  })
+
+  it("有商品或下级分类时拒绝删除", () => {
+    const authority = authorityOf([legacyOffer()], {})
+    expect(removeCategory(authority, 9000007).reason).toContain("还有商品")
+    const root = authorityOf([], {})
+    const child = addCategory(root, { name: "Child", tags: [], parentID: 9000000 }).authority!
+    expect(removeCategory(child, 9000000).reason).toContain("还有下级分类")
+  })
+
+  it("不能把分类移动到自己的下级", () => {
+    const authority = authorityOf([], {})
+    const child = addCategory(authority, { name: "Child", tags: [], parentID: 9000000 }).authority!
+    const grandchild = addCategory(child, { name: "Grandchild", tags: [], parentID: 9000001 }).authority!
+    expect(
+      categoryDraftErrors(grandchild, { name: "Featured", tags: [], parentID: 9000002 }, 9000000),
+    ).toContain("分类不能移动到自己的下级分类里")
+  })
+
+  it("empty-local 与无商品目录会被识别为空商城", () => {
+    const empty = authorityOf([], {})
+    empty.meta.seedProfile = "empty-local"
+    expect(isEmptyStore(empty)).toBe(true)
+    expect(isEmptyStore(authorityOf([legacyOffer()], {}))).toBe(false)
   })
 })
 

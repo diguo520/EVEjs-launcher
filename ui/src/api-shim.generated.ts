@@ -1,6 +1,6 @@
 /* 由 scripts/gen-contract.mjs 生成 —— 请勿手改。源: contract/ipc-channels.json */
 /* 抽取源: E:\Games\EveJS-v0.12.8\launcher\launcher */
-/* 生成时间: 2026-11-27T21:17:25.746Z */
+/* 生成时间: 2026-12-01T06:34:22.052Z */
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
@@ -147,6 +147,12 @@ export const api = {
   modsUninstall: (folder: string): Promise<unknown> => request("mods:uninstall", [folder]),
   modsUpdateMeta: (folder: string, patch: Record<string, unknown>): Promise<unknown> => request("mods:updateMeta", [folder, patch]),
   openExternal: (url: string): Promise<unknown> => request("shell:openExternal", [url]),
+  pilotEditorCatalog: (locale?: string): Promise<unknown> => request("pilotEditor:catalog", [locale]),
+  pilotEditorList: (): Promise<unknown> => request("pilotEditor:list", []),
+  pilotEditorPortrait: (characterId: string, size?: number): Promise<unknown> => request("pilotEditor:portrait", [characterId, size]),
+  pilotEditorRead: (characterId: string, locale?: string): Promise<unknown> => request("pilotEditor:read", [characterId, locale]),
+  pilotEditorSave: (payload: Record<string, unknown>): Promise<unknown> => request("pilotEditor:save", [payload]),
+  pilotEditorSearch: (kind: string, query: string, locale?: string): Promise<unknown> => request("pilotEditor:search", [kind, query, locale]),
   readServerLog: (): Promise<unknown> => request("log:read", []),
   serverDeploy: (target: string, file: string, version: string, options: Record<string, unknown>): Promise<unknown> => request("server:deploy", [target, file, version, options]),
   serverDeployCancel: (): Promise<unknown> => request("server:deployCancel", []),
@@ -162,8 +168,11 @@ export const api = {
   settingsGet: (): Promise<unknown> => request("settings:get", []),
   settingsSet: (patch: Record<string, unknown>): Promise<unknown> => request("settings:set", [patch]),
   sponsorsSnapshot: (force: boolean): Promise<unknown> => request("sponsors:snapshot", [force]),
+  storeEditorBackups: (): Promise<unknown> => request("storeEditor:backups", []),
   storeEditorItemLookup: (typeIDs: number[]): Promise<unknown> => request("storeEditor:itemLookup", [typeIDs]),
   storeEditorRead: (): Promise<unknown> => request("storeEditor:read", []),
+  storeEditorRestore: (id: string): Promise<unknown> => request("storeEditor:restore", [id]),
+  storeEditorRestoreOfficial: (force?: boolean): Promise<unknown> => request("storeEditor:restoreOfficial", [force]),
   storeEditorSave: (authority: Record<string, unknown>): Promise<unknown> => request("storeEditor:save", [authority]),
   updateApply: (): Promise<unknown> => request("update:apply", []),
   updateCheck: (): Promise<unknown> => request("update:check", []),

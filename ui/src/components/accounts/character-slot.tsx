@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react"
-import { Plus, Square, Trash2 } from "lucide-react"
+import { Pencil, Plus, Square, Trash2 } from "lucide-react"
 
 import { CharacterAvatar } from "@/components/accounts/character-avatar"
 import { StatusDot } from "@/components/common/status-dot"
@@ -243,6 +243,7 @@ export function CharacterSlot({
   logotypes,
   onEnter,
   onExit,
+  onEdit,
   onDelete,
   onCreate,
 }: {
@@ -254,6 +255,7 @@ export function CharacterSlot({
   now: number
   onEnter: (accountId: string, character: Character) => void
   onExit: (accountId: string, character: Character) => void
+  onEdit: (accountId: string, character: Character) => void
   onDelete: (accountId: string, character: Character) => void
   onCreate: (accountId: string) => void
 }) {
@@ -356,6 +358,16 @@ export function CharacterSlot({
                 <Square />
               </Button>
             ) : null}
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="size-7"
+              aria-label={`${t("编辑角色")} ${character.name}`}
+              title={t("编辑角色资产")}
+              onClick={() => onEdit(account.id, character)}
+            >
+              <Pencil />
+            </Button>
             <AlertDialog>
               <AlertDialogTrigger asChild>
                 <Button

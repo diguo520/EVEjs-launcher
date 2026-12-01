@@ -45,6 +45,7 @@ export function AccountCard({
   logotypes,
   onEnter,
   onExit,
+  onEdit,
   onDelete,
   onDeleteAccount,
   onCreate,
@@ -58,6 +59,7 @@ export function AccountCard({
   now: number
   onEnter: (accountId: string, character: Character) => void
   onExit: (accountId: string, character: Character) => void
+  onEdit: (accountId: string, character: Character) => void
   onDelete: (accountId: string, character: Character) => void
   onDeleteAccount: (account: Account) => void
   onCreate: (accountId: string) => void
@@ -139,6 +141,7 @@ export function AccountCard({
             now={now}
             onEnter={onEnter}
             onExit={onExit}
+            onEdit={onEdit}
             onDelete={onDelete}
             onCreate={onCreate}
           />

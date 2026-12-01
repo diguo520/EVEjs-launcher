@@ -260,46 +260,91 @@ fn create_log(runtime: &RuntimePaths, version: &str) -> Result<PathBuf, String> 
     Ok(path)
 }
 
+/// PowerShell 单引号字符串转义：路径里如果有 `'`，按 PowerShell 规则写成 `''`。
+fn ps_quote(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "''"))
+}
+
+/// 生成安装向导的 PowerShell 调用串。
+///
+/// 为什么不用 `-File`：`-File` 无法在脚本执行前设置 `[Console]::OutputEncoding`。
+/// Windows PowerShell 5.1 在「无窗口 + stdout 管道」时默认按 OEM 代码页输出
+/// （中文系统是 CP936/GBK），而启动器按 UTF-8 读时会在第一段非 ASCII 输出处报
+/// `stream did not contain valid UTF-8`，把整个部署杀掉。这里先强制 PowerShell
+/// 用 UTF-8，再调用脚本；子进程（cmd/node/python）经 `Invoke-Native` 捕获后再由
+/// PowerShell 输出，也会经过同一编码。
+fn setup_command(root: &Path, options: &DeployOptions, cancel_file: &Path) -> String {
+    let script = root.join("tools").join("Setup").join("Setup-EvEJS.ps1");
+    let mut command = String::from(
+        "try { [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false) } catch {}; \
+         $OutputEncoding = [System.Text.UTF8Encoding]::new($false); & ",
+    );
+    command.push_str(&ps_quote(&script.to_string_lossy()));
+    command.push_str(" -Mode native -NonInteractive -EventStream -CancelFile ");
+    command.push_str(&ps_quote(&cancel_file.to_string_lossy()));
+    if options.check_only {
+        command.push_str(" -Preflight");
+    }
+    if options.purpose == "server" {
+        command.push_str(" -SkipClient");
+    } else {
+        command.push_str(" -ClientPath ");
+        command.push_str(&ps_quote(options.client_path.trim()));
+        if options.install_firewall {
+            command.push_str(" -InstallFirewall");
+        }
+    }
+    if options.market_seed == "none" {
+        command.push_str(" -SkipMarket");
+    } else {
+        command.push_str(" -MarketSeed ");
+        command.push_str(&ps_quote(&options.market_seed));
+    }
+    // 脚本自己会 exit；这里兜底「正常返回但没有 exit」的情况，保持与原 -File 一致的退出码语义。
+    command.push_str(
+        "; if ($LASTEXITCODE -ne $null) { exit $LASTEXITCODE } elseif ($?) { exit 0 } else { exit 1 }",
+    );
+    command
+}
+
 fn setup_arguments(
     root: &Path,
     options: &DeployOptions,
     cancel_file: &Path,
 ) -> Vec<std::ffi::OsString> {
-    let script = root.join("tools").join("Setup").join("Setup-EvEJS.ps1");
-    let mut args: Vec<std::ffi::OsString> = vec![
+    vec![
         "-NoLogo".into(),
         "-NoProfile".into(),
         "-ExecutionPolicy".into(),
         "Bypass".into(),
         "-NonInteractive".into(),
-        "-File".into(),
-        script.into_os_string(),
-        "-Mode".into(),
-        "native".into(),
-        "-NonInteractive".into(),
-        "-EventStream".into(),
-        "-CancelFile".into(),
-        cancel_file.as_os_str().to_os_string(),
-    ];
-    if options.check_only {
-        args.push("-Preflight".into());
+        "-Command".into(),
+        setup_command(root, options, cancel_file).into(),
+    ]
+}
+
+/// 读一行原始字节并按 UTF-8 **容错**解码。
+///
+/// 安装向导可能调用 cmd/node/python，某些本地化错误会按 OEM 代码页（中文系统 CP936）
+/// 直接写进 stdout。不能用 `.lines()`：它按严格 UTF-8 解码，遇到 GBK 会返回
+/// `InvalidData`，启动器只能杀掉安装进程。这里先读原始字节，再 `from_utf8_lossy`，
+/// 保证部署能继续，坏字节最多显示成替换符，不会中断整个流程。
+async fn read_console_line<R: tokio::io::AsyncBufRead + Unpin>(
+    reader: &mut R,
+    buffer: &mut Vec<u8>,
+) -> std::io::Result<Option<String>> {
+    buffer.clear();
+    let read = reader.read_until(b'\n', buffer).await?;
+    if read == 0 {
+        return Ok(None);
     }
-    if options.purpose == "server" {
-        args.push("-SkipClient".into());
-    } else {
-        args.push("-ClientPath".into());
-        args.push(options.client_path.trim().into());
-        if options.install_firewall {
-            args.push("-InstallFirewall".into());
+    if buffer.ends_with(b"\n") {
+        buffer.pop();
+        if buffer.ends_with(b"\r") {
+            buffer.pop();
         }
     }
-    if options.market_seed == "none" {
-        args.push("-SkipMarket".into());
-    } else {
-        args.push("-MarketSeed".into());
-        args.push(options.market_seed.clone().into());
-    }
-    args
+    Ok(Some(String::from_utf8_lossy(buffer).into_owned()))
 }
 
 fn parse_event(line: &str) -> Option<Value> {
@@ -371,7 +416,8 @@ async fn run_setup(
 
     let log_for_stderr = log_path.to_path_buf();
     let stderr_task = tokio::spawn(async move {
-        let mut lines = AsyncBufReader::new(stderr).lines();
+        let mut reader = AsyncBufReader::new(stderr);
+        let mut buffer = Vec::new();
         let mut last = String::new();
         let Ok(mut log) = fs::OpenOptions::new()
             .create(true)
@@ -380,7 +426,7 @@ async fn run_setup(
         else {
             return last;
         };
-        while let Ok(Some(line)) = lines.next_line().await {
+        while let Ok(Some(line)) = read_console_line(&mut reader, &mut buffer).await {
             if !line.trim().is_empty() {
                 last = line.clone();
                 let _ = writeln!(log, "[stderr] {line}");
@@ -394,7 +440,8 @@ async fn run_setup(
         .append(true)
         .open(log_path)
         .map_err(|err| format!("打开部署日志失败：{err}"))?;
-    let mut reader = AsyncBufReader::new(stdout).lines();
+    let mut reader = AsyncBufReader::new(stdout);
+    let mut read_buffer = Vec::new();
     let mut install_started = false;
     let mut completed = 0usize;
     let mut last_error = String::new();
@@ -416,7 +463,11 @@ async fn run_setup(
         } else {
             Duration::from_secs(120)
         };
-        let next = tokio::time::timeout(poll_timeout, reader.next_line()).await;
+        let next = tokio::time::timeout(
+            poll_timeout,
+            read_console_line(&mut reader, &mut read_buffer),
+        )
+        .await;
         let line = match next {
             Ok(Ok(Some(line))) => line,
             Ok(Ok(None)) => break,
@@ -993,6 +1044,9 @@ mod tests {
             .map(|arg| arg.to_string_lossy())
             .collect::<Vec<_>>()
             .join(" ");
+        assert!(text.contains("-Command"));
+        assert!(text.contains("[Console]::OutputEncoding"));
+        assert!(text.contains("Setup-EvEJS.ps1"));
         assert!(text.contains("-Mode native"));
         assert!(text.contains("-SkipClient"));
         assert!(text.contains("-SkipMarket"));
@@ -1007,9 +1061,24 @@ mod tests {
             .map(|arg| arg.to_string_lossy())
             .collect::<Vec<_>>()
             .join(" ");
-        assert!(text.contains("-ClientPath D:\\EVE"));
+        assert!(text.contains("-ClientPath 'D:\\EVE'"));
         assert!(text.contains("-InstallFirewall"));
-        assert!(text.contains("-MarketSeed v4"));
+        assert!(text.contains("-MarketSeed 'v4'"));
+    }
+
+    #[tokio::test]
+    async fn console_reader_does_not_fail_on_gbk_bytes() {
+        // 中文系统下 PowerShell/cmd 在无窗口管道里可能写出 CP936：
+        // D6 D0 CE C4 = “中文”。严格 UTF-8 会报 stream did not contain valid UTF-8；
+        // 容错读行必须继续返回内容（允许出现替换符）。
+        let payload = [0xD6_u8, 0xD0, 0xCE, 0xC4, b'\r', b'\n'];
+        let mut reader = AsyncBufReader::new(&payload[..]);
+        let mut buffer = Vec::new();
+        let line = read_console_line(&mut reader, &mut buffer)
+            .await
+            .expect("GBK 行不应返回 I/O 错误")
+            .expect("应读到一行");
+        assert!(line.contains('\u{FFFD}'), "非法 UTF-8 应按容错方式显示");
     }
 
     #[test]

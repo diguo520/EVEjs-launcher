@@ -38,6 +38,9 @@ const path = require("path");
 
 const AUTHORITY_TABLE = "newEdenStore";
 const RUNTIME_TABLE = "newEdenStoreRuntime";
+const BACKUP_DIRECTORY = "store-backups";
+const BACKUP_FORMAT = 1;
+const BACKUP_RETENTION = 20;
 
 /**
  * 服务端的 logger 是直接往 **stdout** 写的（例如
@@ -269,6 +272,145 @@ function commandSnapshot(root) {
 }
 
 /**
+ * 商城备份只保存 authority 本身。恢复时仍然走 saveEditorAuthority，把同一份权威数据
+ * 交给服务端写回 DB 与静态数据，而不是绕过服务端直接替换 SQLite 文件。
+ */
+function storeBackupRoot(root) {
+  return path.join(path.dirname(storeDataDirectory(root)), BACKUP_DIRECTORY);
+}
+
+function storeDataDirectory(root) {
+  let dataDir = "";
+  try {
+    const dataRoot = require(path.join(root, "server", "src", "config", "dataRoot.js"));
+    dataDir = dataRoot.resolveDataRootPath("gameStore", "data");
+  } catch (error) {
+    dataDir = path.join(root, "_local", "gameStore", "data");
+  }
+  return dataDir;
+}
+
+function storeDataPath(root) {
+  return path.join(storeDataDirectory(root), "newEdenStore", "data.json");
+}
+
+function backupStamp() {
+  const stamp = new Date().toISOString().replace(/[-:.TZ]/g, "");
+  const suffix = Math.random().toString(36).slice(2, 6);
+  return `${stamp}-${suffix}`;
+}
+
+function backupSummary(authority) {
+  return buildSummary(authority || {}, {});
+}
+
+function pruneBackups(root) {
+  const directory = storeBackupRoot(root);
+  if (!fs.existsSync(directory)) {
+    return;
+  }
+  const entries = fs
+    .readdirSync(directory, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => {
+      const fullPath = path.join(directory, entry.name);
+      let createdAt = 0;
+      try {
+        const meta = JSON.parse(fs.readFileSync(path.join(fullPath, "meta.json"), "utf8"));
+        createdAt = Date.parse(meta.createdAt || "") || 0;
+      } catch (error) {
+        createdAt = fs.statSync(fullPath).mtimeMs || 0;
+      }
+      return { name: entry.name, fullPath, createdAt };
+    })
+    .sort((left, right) => right.createdAt - left.createdAt);
+  for (const stale of entries.slice(BACKUP_RETENTION)) {
+    try {
+      fs.rmSync(stale.fullPath, { recursive: true, force: true });
+    } catch (error) {
+      // 备份清理失败不影响当前这次写入；下一次列表时还会再尝试。
+    }
+  }
+}
+
+function createStoreBackup(root, authority, reason) {
+  const directory = storeBackupRoot(root);
+  fs.mkdirSync(directory, { recursive: true });
+  const id = backupStamp();
+  const target = path.join(directory, id);
+  fs.mkdirSync(target, { recursive: true });
+  const createdAt = new Date().toISOString();
+  const meta = {
+    format: BACKUP_FORMAT,
+    id,
+    createdAt,
+    reason: String(reason || "before-save"),
+    source: "EvEJS Launcher",
+  };
+  fs.writeFileSync(path.join(target, "authority.json"), `${JSON.stringify(authority, null, 2)}\n`);
+  fs.writeFileSync(path.join(target, "meta.json"), `${JSON.stringify(meta, null, 2)}\n`);
+
+  // 静态数据文件也留一份原样副本，方便在服务端自身读取失败时人工排查。
+  const dataPath = storeDataPath(root);
+  if (fs.existsSync(dataPath)) {
+    try {
+      fs.copyFileSync(dataPath, path.join(target, "data.json"));
+    } catch (error) {
+      // authority.json 已经是恢复所需的权威副本，静态文件复制失败不应阻断保存。
+    }
+  }
+  pruneBackups(root);
+  return { id, createdAt, reason: meta.reason, path: target };
+}
+
+function commandBackups(root) {
+  const directory = storeBackupRoot(root);
+  fs.mkdirSync(directory, { recursive: true });
+  const backups = [];
+  for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+    if (!entry.isDirectory()) {
+      continue;
+    }
+    const target = path.join(directory, entry.name);
+    try {
+      const meta = JSON.parse(fs.readFileSync(path.join(target, "meta.json"), "utf8"));
+      if (Number(meta.format) !== BACKUP_FORMAT) {
+        continue;
+      }
+      const authority = JSON.parse(fs.readFileSync(path.join(target, "authority.json"), "utf8"));
+      backups.push({
+        id: String(meta.id || entry.name),
+        createdAt: String(meta.createdAt || ""),
+        reason: String(meta.reason || "before-save"),
+        seedProfile: String((authority.meta && authority.meta.seedProfile) || ""),
+        summary: backupSummary(authority),
+      });
+    } catch (error) {
+      // 不完整备份不提供给界面恢复，避免把半份数据写回商城。
+    }
+  }
+  backups.sort((left, right) => String(right.createdAt).localeCompare(String(left.createdAt)));
+  emit({ ok: true, supported: true, directory, backups });
+}
+
+function readBackup(root, id) {
+  const safeID = String(id || "").trim();
+  if (!/^[a-zA-Z0-9._-]+$/.test(safeID)) {
+    throw new Error("备份 id 非法");
+  }
+  const directory = storeBackupRoot(root);
+  const target = path.resolve(directory, safeID);
+  if (!target.startsWith(`${path.resolve(directory)}${path.sep}`)) {
+    throw new Error("备份 id 越界");
+  }
+  const authorityPath = path.join(target, "authority.json");
+  if (!fs.existsSync(authorityPath)) {
+    throw new Error(`找不到商城备份 ${safeID}`);
+  }
+  return JSON.parse(fs.readFileSync(authorityPath, "utf8"));
+}
+
+/**
  * 交还 owner 租约：把脏表刷盘、停掉持久化 worker、释放租约。
  * 释放失败不该把「已经写成功」报成失败 —— 租约到期会自然回收。
  */
@@ -285,11 +427,15 @@ async function releaseOwnerLease(root) {
   return false;
 }
 
-async function commandSave(root, rawStdin) {
-  // 必须赶在 loadStoreState 之前：gameStore 在模块加载时就把角色固化了
+function ensureMaintenanceRole() {
+  // 必须赶在 loadStoreState 之前：gameStore 在模块加载时就把角色固化了。
   if (!process.env.EVEJS_GAMESTORE_OWNER_ROLE) {
     process.env.EVEJS_GAMESTORE_OWNER_ROLE = "maintenance";
   }
+}
+
+async function commandSave(root, rawStdin) {
+  ensureMaintenanceRole();
   const loaded = loadStoreState(root);
   if (loaded.missing) {
     return unsupported(`这个服务端没有 ${path.relative(root, loaded.missing)}，写不了商城目录`);
@@ -317,7 +463,10 @@ async function commandSave(root, rawStdin) {
   }
 
   let result = null;
+  let backup = null;
   try {
+    const current = loaded.state.getEditorSnapshot();
+    backup = createStoreBackup(root, current.authority, "before-save");
     result = loaded.state.saveEditorAuthority(authority);
   } catch (error) {
     fail(`写商城失败：${(error && error.message) || error}`);
@@ -329,6 +478,155 @@ async function commandSave(root, rawStdin) {
     supported: true,
     savedAt: new Date().toISOString(),
     ownerLeaseReleased,
+    config: loaded.state.getStoreConfig ? loaded.state.getStoreConfig() : null,
+    backup,
+    summary: buildSummary(result.authority, result.runtime),
+    authority: result.authority,
+  });
+}
+
+async function commandRestore(root, rawStdin) {
+  ensureMaintenanceRole();
+  const loaded = loadStoreState(root);
+  if (loaded.missing) {
+    return unsupported(`这个服务端没有 ${path.relative(root, loaded.missing)}，恢复不了商城目录`);
+  }
+  if (loaded.error) {
+    return fail(loaded.error);
+  }
+
+  let payload = null;
+  try {
+    payload = JSON.parse(rawStdin || "");
+  } catch (error) {
+    return fail(`stdin 不是合法 JSON：${(error && error.message) || error}`);
+  }
+
+  let authority = null;
+  try {
+    authority = readBackup(root, payload && payload.id);
+  } catch (error) {
+    return fail((error && error.message) || error);
+  }
+
+  let result = null;
+  let backup = null;
+  try {
+    const current = loaded.state.getEditorSnapshot();
+    backup = createStoreBackup(root, current.authority, "before-restore");
+    result = loaded.state.saveEditorAuthority(authority);
+  } catch (error) {
+    fail(`恢复商城失败：${(error && error.message) || error}`);
+    return;
+  }
+  const ownerLeaseReleased = await releaseOwnerLease(root);
+  emit({
+    ok: true,
+    supported: true,
+    restoredFrom: String(payload && payload.id),
+    restoredAt: new Date().toISOString(),
+    ownerLeaseReleased,
+    config: loaded.state.getStoreConfig ? loaded.state.getStoreConfig() : null,
+    backup,
+    summary: buildSummary(result.authority, result.runtime),
+    authority: result.authority,
+  });
+}
+
+async function commandRestoreOfficial(root, rawStdin) {
+  ensureMaintenanceRole();
+  const loaded = loadStoreState(root);
+  if (loaded.missing) {
+    return unsupported(`这个服务端没有 ${path.relative(root, loaded.missing)}，恢复不了商城目录`);
+  }
+  if (loaded.error) {
+    return fail(loaded.error);
+  }
+
+  let payload = {};
+  try {
+    payload = JSON.parse(rawStdin || "{}");
+  } catch (error) {
+    return fail(`stdin 不是合法 JSON：${(error && error.message) || error}`);
+  }
+
+  let current = null;
+  try {
+    current = loaded.state.getEditorSnapshot();
+  } catch (error) {
+    return fail(`读当前商城失败：${(error && error.message) || error}`);
+  }
+  const currentSummary = buildSummary(current.authority, current.runtime);
+  const isEmpty =
+    currentSummary.publicOffers === 0 &&
+    currentSummary.legacyOffers === 0 &&
+    currentSummary.fastCheckoutOffers === 0;
+  if (!isEmpty && payload.force !== true) {
+    return fail("当前商城不是空目录；如确认要覆盖，请传入 force:true");
+  }
+
+  const builderPath = path.join(root, "tools", "NewEdenStoreEditor", "build_seed_authority.js");
+  if (!fs.existsSync(builderPath)) {
+    return unsupported(`这个服务端没有 ${path.relative(root, builderPath)}，无法生成官方商城种子`);
+  }
+
+  let nextAuthority = null;
+  try {
+    const builder = require(builderPath);
+    if (typeof builder.buildSeedAuthority !== "function") {
+      return unsupported("服务端商城种子生成器没有导出 buildSeedAuthority()");
+    }
+    nextAuthority = builder.buildSeedAuthority();
+  } catch (error) {
+    return fail(`生成官方商城种子失败：${(error && error.message) || error}`);
+  }
+
+  if (!nextAuthority || !nextAuthority.stores || !nextAuthority.publicOffers) {
+    return fail("官方商城种子生成器返回的数据不完整，拒绝写入");
+  }
+
+  // 服务端生成器会从静态 data.json 读取旧配置；DB 里的配置才是当前权威值，覆盖回去。
+  const currentTokens =
+    current.authority &&
+    current.authority.fastCheckout &&
+    current.authority.fastCheckout.tokensByID;
+  nextAuthority = {
+    ...nextAuthority,
+    config: {
+      ...(nextAuthority.config || {}),
+      ...((current.authority && current.authority.config) || {}),
+    },
+    fastCheckout: {
+      ...(nextAuthority.fastCheckout || {}),
+      tokensByID:
+        (currentTokens && Object.keys(currentTokens).length > 0 ? currentTokens : null) ||
+        (nextAuthority.fastCheckout && nextAuthority.fastCheckout.tokensByID) ||
+        {},
+    },
+  };
+  const seedSummary = buildSummary(nextAuthority, current.runtime);
+  if (seedSummary.legacyOffers === 0 || seedSummary.publicOffers === 0) {
+    return fail("官方商城种子生成结果仍为空，已取消写入");
+  }
+
+  let result = null;
+  let backup = null;
+  try {
+    backup = createStoreBackup(root, current.authority, "before-official-seed");
+    result = loaded.state.saveEditorAuthority(nextAuthority);
+  } catch (error) {
+    fail(`写入官方商城种子失败：${(error && error.message) || error}`);
+    return;
+  }
+  const ownerLeaseReleased = await releaseOwnerLease(root);
+  emit({
+    ok: true,
+    supported: true,
+    restoredAt: new Date().toISOString(),
+    seedProfile: String((result.authority.meta && result.authority.meta.seedProfile) || ""),
+    ownerLeaseReleased,
+    config: loaded.state.getStoreConfig ? loaded.state.getStoreConfig() : null,
+    backup,
     summary: buildSummary(result.authority, result.runtime),
     authority: result.authority,
   });
@@ -346,9 +644,20 @@ async function main() {
     case "item-lookup":
       commandItemLookup(args.root, readStdin());
       break;
+    case "backups":
+      commandBackups(args.root);
+      break;
+    case "restore":
+      await commandRestore(args.root, readStdin());
+      break;
+    case "restore-official":
+      await commandRestoreOfficial(args.root, readStdin());
+      break;
     default:
       // 用法错误是「这个侧车不支持」，不是「服务端不支持」—— 但两者都要 ok:false
-      fail(`未知命令：${args.command || "(空)"}；可用：snapshot / save / item-lookup`);
+      fail(
+        `未知命令：${args.command || "(空)"}；可用：snapshot / save / item-lookup / backups / restore / restore-official`,
+      );
       break;
   }
 }

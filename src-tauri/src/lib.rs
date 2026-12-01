@@ -32,6 +32,7 @@ pub mod metrics;
 pub mod mods;
 pub mod net;
 pub mod oscrypt;
+pub mod piloteditor;
 pub mod process;
 pub mod pty;
 pub mod runtime;

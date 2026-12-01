@@ -27,6 +27,8 @@ const STORE_SNAPSHOT_TIMEOUT: Duration = Duration::from_secs(30);
 const STORE_SAVE_TIMEOUT: Duration = Duration::from_secs(60);
 /// 查物品：要现读数据根下 22 MB 的 itemTypes + itemIcons，耗时以解析为主
 const STORE_ITEM_LOOKUP_TIMEOUT: Duration = Duration::from_secs(60);
+/// 官方种子要读 22 MB 物品库并构建整套商城目录，比普通保存慢一档。
+const STORE_SEED_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// 调一次商城侧车（A7，2026-10-29）：与 gameconfig 逐字相同的流程已收在 `sidecar`，
 /// 超时仍按各自的 SLA 传进来。
@@ -91,6 +93,54 @@ pub async fn item_lookup(root: &Path, type_ids: &[Value]) -> Value {
     .await
 }
 
+/// 列出启动器保存的商城目录备份。纯读，服务运行中也能查看。
+pub async fn backups(root: &Path) -> Value {
+    call(
+        root,
+        vec![
+            "backups".to_string(),
+            "--root".to_string(),
+            root.to_string_lossy().to_string(),
+        ],
+        None,
+        STORE_SNAPSHOT_TIMEOUT,
+    )
+    .await
+}
+
+/// 把某一份商城目录备份通过服务端公开写入接口恢复回来。
+pub async fn restore(root: &Path, id: &str) -> Value {
+    let payload = json!({ "id": id }).to_string();
+    call(
+        root,
+        vec![
+            "restore".to_string(),
+            "--root".to_string(),
+            root.to_string_lossy().to_string(),
+        ],
+        Some(&payload),
+        STORE_SAVE_TIMEOUT,
+    )
+    .await
+}
+
+/// 调用服务端自带的 `buildSeedAuthority()` 生成官方商城目录，再走公开写入接口保存。
+/// 只调用服务端已导出的生成函数，不执行会写静态文件的脚本入口。
+pub async fn restore_official(root: &Path, force: bool) -> Value {
+    let payload = json!({ "force": force }).to_string();
+    call(
+        root,
+        vec![
+            "restore-official".to_string(),
+            "--root".to_string(),
+            root.to_string_lossy().to_string(),
+        ],
+        Some(&payload),
+        STORE_SEED_TIMEOUT,
+    )
+    .await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -115,6 +165,10 @@ mod tests {
             text.contains("authority.meta") && text.contains("authority.stores")
                 || text.contains("`authority.${key}"),
             "侧车必须自检 authority.meta / authority.stores 再整棵覆盖"
+        );
+        assert!(
+            text.contains("buildSeedAuthority") && text.contains("createStoreBackup"),
+            "恢复官方商城必须复用服务端生成器，并在写入前保存可恢复备份"
         );
     }
 }

@@ -1,13 +1,13 @@
 {
   "generatedFrom": "E:\\Games\\EveJS-v0.12.8\\launcher\\launcher",
-  "generatedAt": "2026-11-27T21:17:25.746Z",
+  "generatedAt": "2026-12-01T06:34:22.052Z",
   "counts": {
-    "invoke": 133,
+    "invoke": 142,
     "send": 8,
     "events": 13,
-    "requests": 141,
+    "requests": 150,
     "registered": 84,
-    "apiTotal": 154
+    "apiTotal": 163
   },
   "invoke": [
     {
@@ -941,6 +941,62 @@
       ]
     },
     {
+      "api": "pilotEditorCatalog",
+      "channel": "pilotEditor:catalog",
+      "kind": "invoke",
+      "signature": "locale?: string",
+      "params": [
+        "locale"
+      ]
+    },
+    {
+      "api": "pilotEditorList",
+      "channel": "pilotEditor:list",
+      "kind": "invoke",
+      "signature": "",
+      "params": []
+    },
+    {
+      "api": "pilotEditorPortrait",
+      "channel": "pilotEditor:portrait",
+      "kind": "invoke",
+      "signature": "characterId: string, size?: number",
+      "params": [
+        "characterId",
+        "size"
+      ]
+    },
+    {
+      "api": "pilotEditorRead",
+      "channel": "pilotEditor:read",
+      "kind": "invoke",
+      "signature": "characterId: string, locale?: string",
+      "params": [
+        "characterId",
+        "locale"
+      ]
+    },
+    {
+      "api": "pilotEditorSave",
+      "channel": "pilotEditor:save",
+      "kind": "invoke",
+      "signature": "payload: Record<string, unknown>",
+      "params": [
+        "payload"
+      ]
+    },
+    {
+      "api": "pilotEditorSearch",
+      "channel": "pilotEditor:search",
+      "kind": "invoke",
+      "signature": "kind: string, query: string, locale?: string",
+      "params": [
+        "kind",
+        "query",
+        "locale"
+      ]
+    },
+    {
       "api": "readServerLog",
       "channel": "log:read",
       "kind": "invoke",
@@ -1069,6 +1125,13 @@
       ]
     },
     {
+      "api": "storeEditorBackups",
+      "channel": "storeEditor:backups",
+      "kind": "invoke",
+      "signature": "",
+      "params": []
+    },
+    {
       "api": "storeEditorItemLookup",
       "channel": "storeEditor:itemLookup",
       "kind": "invoke",
@@ -1083,6 +1146,24 @@
       "kind": "invoke",
       "signature": "",
       "params": []
+    },
+    {
+      "api": "storeEditorRestore",
+      "channel": "storeEditor:restore",
+      "kind": "invoke",
+      "signature": "id: string",
+      "params": [
+        "id"
+      ]
+    },
+    {
+      "api": "storeEditorRestoreOfficial",
+      "channel": "storeEditor:restoreOfficial",
+      "kind": "invoke",
+      "signature": "force?: boolean",
+      "params": [
+        "force"
+      ]
     },
     {
       "api": "storeEditorSave",
@@ -1302,6 +1383,12 @@
       "mods:reviews",
       "mods:starSet",
       "mods:updateMeta",
+      "pilotEditor:catalog",
+      "pilotEditor:list",
+      "pilotEditor:portrait",
+      "pilotEditor:read",
+      "pilotEditor:save",
+      "pilotEditor:search",
       "server:deploy",
       "server:deployCancel",
       "server:deployOpenLog",
@@ -1310,8 +1397,11 @@
       "server:updateCheck",
       "server:updateDownload",
       "sponsors:snapshot",
+      "storeEditor:backups",
       "storeEditor:itemLookup",
       "storeEditor:read",
+      "storeEditor:restore",
+      "storeEditor:restoreOfficial",
       "storeEditor:save"
     ],
     "send": [
