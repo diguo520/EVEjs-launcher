@@ -1,0 +1,25 @@
+{
+  "version": "0.8.6",
+  "changelog": {
+    "zh": [
+      { "type": "new", "text": "新增客户端增强：支持 DLSS5 神经渲染与 ReShade 的安装、更新、验证、修复和卸载，并提供分阶段进度提示。" },
+      { "type": "new", "text": "新增按账号保存的神经渲染开关；未单独配置的账号自动使用默认配置。" },
+      { "type": "new", "text": "物品市场列表、详情和悬停卡片现已显示真实 EVE 物品图标。" },
+      { "type": "opt", "text": "角色资产管理机库改为图标卡片布局，舰船与物品支持数量、位置编辑、单项删除和一键清空。" },
+      { "type": "opt", "text": "机库舰船和物品悬停详情复用市场详情卡片，显示描述、加成、属性与体积，不再显示虚假市场价格。" },
+      { "type": "opt", "text": "舰船与物品添加器支持图标和本地化名称，并优化大量物品下的分类浏览与搜索。" },
+      { "type": "opt", "text": "设置中的「启动时自动连接集群」已替换为「启动器启动动画」开关。" },
+      { "type": "fix", "text": "修复机库卡片布局、数量编辑、悬停触发区域和客户端增强状态显示等界面问题。" }
+    ],
+    "en": [
+      { "type": "new", "text": "Added Client Enhancement support for installing, updating, verifying, repairing and removing DLSS5 neural rendering and ReShade, with staged progress feedback." },
+      { "type": "new", "text": "Added a per-account neural rendering toggle. Accounts without a custom profile automatically use the default profile." },
+      { "type": "new", "text": "Item market lists, details and hover cards now display real EVE item icons." },
+      { "type": "opt", "text": "Character asset hangars now use icon cards, with editable quantities and locations, per-item removal and one-click clearing for ships and items." },
+      { "type": "opt", "text": "Hangar ship and item hover details now reuse the market detail card, showing descriptions, bonuses, attributes and volume without fake market prices." },
+      { "type": "opt", "text": "The ship and item picker now shows icons and localized names, with improved category browsing and search for large inventories." },
+      { "type": "opt", "text": "Replaced the “Connect to the cluster automatically on launch” setting with a Launcher startup animation toggle." },
+      { "type": "fix", "text": "Fixed hangar card layout, quantity editing, hover hit areas and client enhancement status presentation." }
+    ]
+  }
+}

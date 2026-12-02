@@ -13,6 +13,7 @@ pub mod window;
 use crate::accounts;
 use crate::alliance_logo;
 use crate::author;
+use crate::client_enhancements;
 use crate::config;
 use crate::danger;
 use crate::db;
@@ -231,6 +232,41 @@ async fn dispatch(
         // 客户端证书信任（本工程扩展，契约见 contract/extensions.json）：
         // 没装过就装、装过就覆盖；脚本前置（安装根 node-forge）缺了会先补一次 npm ci。
         "cert:ensure" => Ok(crate::clientcert::ensure_from_config(&root).await),
+
+        /* --------------------------- 客户端增强（内置组件） --------------------------- */
+        // 不走模组体系：安装 / 验证 / 更新 / 修复 / 卸载 + 神经渲染开关
+        "enhancement:status" => Ok(client_enhancements::status(&root, &state.runtime)),
+        "enhancement:install" | "enhancement:update" => {
+            let repo = root.clone();
+            let runtime = state.runtime.clone();
+            let app = app.clone();
+            Ok(
+                client_enhancements::install(&repo, &runtime, move |phase, percent, message| {
+                    let _ = app.emit(
+                        "enhancement:progress",
+                        json!([{ "phase": phase, "percent": percent, "message": message }]),
+                    );
+                })
+                .await,
+            )
+        }
+        "enhancement:verify" => Ok(client_enhancements::verify(&root, &state.runtime).await),
+        "enhancement:remove" => Ok(client_enhancements::remove(&root, &state.runtime).await),
+        "enhancement:recover" => Ok(client_enhancements::recover(&root, &state.runtime).await),
+        "enhancement:refresh" => {
+            let runtime = state.runtime.clone();
+            let root = root.clone();
+            Ok(blocking(move || client_enhancements::refresh(&root, &runtime)).await?)
+        }
+        "enhancement:settingsGet" => Ok(client_enhancements::settings_get(
+            &state.runtime,
+            &arg_str(args, 0),
+        )),
+        "enhancement:settingsSave" => {
+            let account = arg_str(args, 0);
+            let neural = args.get(1).and_then(Value::as_bool).unwrap_or(true);
+            Ok(client_enhancements::settings_save(&root, &state.runtime, &account, neural).await)
+        }
 
         /* -------------------------- 游戏世界参数 --------------------------- */
         // 规则不在这里：条目定义 / 范围校验 / 原子写全部复用服务端的配置管理器，

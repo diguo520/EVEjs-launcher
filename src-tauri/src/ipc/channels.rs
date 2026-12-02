@@ -18,8 +18,8 @@ pub struct ChannelSpec {
     pub kind: ChannelKind,
 }
 
-pub const REQUEST_COUNT: usize = 158;
-pub const EVENT_COUNT: usize = 13;
+pub const REQUEST_COUNT: usize = 167;
+pub const EVENT_COUNT: usize = 14;
 
 #[rustfmt::skip]
 pub const CHANNELS: &[ChannelSpec] = &[
@@ -67,6 +67,15 @@ pub const CHANNELS: &[ChannelSpec] = &[
     ChannelSpec { channel: "download:saveAs", api: "downloadSaveAs", kind: ChannelKind::Invoke },
     ChannelSpec { channel: "engage:start", api: "engageStart", kind: ChannelKind::Invoke },
     ChannelSpec { channel: "engage:stop", api: "engageStop", kind: ChannelKind::Invoke },
+    ChannelSpec { channel: "enhancement:install", api: "enhancementInstall", kind: ChannelKind::Invoke },
+    ChannelSpec { channel: "enhancement:recover", api: "enhancementRecover", kind: ChannelKind::Invoke },
+    ChannelSpec { channel: "enhancement:refresh", api: "enhancementRefresh", kind: ChannelKind::Invoke },
+    ChannelSpec { channel: "enhancement:remove", api: "enhancementRemove", kind: ChannelKind::Invoke },
+    ChannelSpec { channel: "enhancement:settingsGet", api: "enhancementSettingsGet", kind: ChannelKind::Invoke },
+    ChannelSpec { channel: "enhancement:settingsSave", api: "enhancementSettingsSave", kind: ChannelKind::Invoke },
+    ChannelSpec { channel: "enhancement:status", api: "enhancementStatus", kind: ChannelKind::Invoke },
+    ChannelSpec { channel: "enhancement:update", api: "enhancementUpdate", kind: ChannelKind::Invoke },
+    ChannelSpec { channel: "enhancement:verify", api: "enhancementVerify", kind: ChannelKind::Invoke },
     ChannelSpec { channel: "env:check", api: "envCheck", kind: ChannelKind::Invoke },
     ChannelSpec { channel: "faction:action", api: "factionAction", kind: ChannelKind::Invoke },
     ChannelSpec { channel: "faction:api", api: "factionApi", kind: ChannelKind::Invoke },
@@ -183,6 +192,7 @@ pub const CHANNELS: &[ChannelSpec] = &[
     ChannelSpec { channel: "window:toggleMaximize", api: "windowToggleMaximize", kind: ChannelKind::Send },
     ChannelSpec { channel: "app:closeRequested", api: "onAppCloseRequested", kind: ChannelKind::Event },
     ChannelSpec { channel: "download:progress", api: "onDownloadProgress", kind: ChannelKind::Event },
+    ChannelSpec { channel: "enhancement:progress", api: "onEnhancementProgress", kind: ChannelKind::Event },
     ChannelSpec { channel: "faction:event", api: "onFactionEvent", kind: ChannelKind::Event },
     ChannelSpec { channel: "faction:streamState", api: "onFactionStreamState", kind: ChannelKind::Event },
     ChannelSpec { channel: "init:changed", api: "onInitChanged", kind: ChannelKind::Event },

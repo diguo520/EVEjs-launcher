@@ -9,6 +9,7 @@
 pub mod accounts;
 pub mod alliance_logo;
 pub mod author;
+pub mod client_enhancements;
 pub mod clientcert;
 pub mod config;
 pub mod danger;

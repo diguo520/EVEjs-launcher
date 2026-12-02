@@ -5,14 +5,23 @@ import App from './App'
 import { clearStartupOverlay } from './boot/init'
 import { LocaleProvider } from './components/shell/locale-provider'
 import { FALLBACK_LOCALE, loadCatalog, readStoredLocale } from './lib/i18n'
+import { readSplashEnabled } from './lib/splash-setting'
 
 async function bootstrap() {
-  // 启动动画（自运行 IIFE）先接管首屏；加载失败也要继续渲染主界面
-  try {
-    await import('./boot/dsh-splash.js')
-  } catch (err) {
-    console.warn('[boot] splash module failed to load, continuing to main UI', err)
+  const splashEnabled = readSplashEnabled()
+  if (splashEnabled) {
+    // 启动动画（自运行 IIFE）先接管首屏；加载失败也要继续渲染主界面
+    try {
+      await import('./boot/dsh-splash.js')
+    } catch (err) {
+      console.warn('[boot] splash module failed to load, continuing to main UI', err)
+      clearStartupOverlay()
+    }
+  } else {
+    // 设置里关掉了「启动器启动动画」：不导入 splash，直接出主界面
     clearStartupOverlay()
+    // 没有 dsh-startup:done 事件，App 不能一直等它
+    ;(window as unknown as Record<string, unknown>).__EVEJS_SPLASH_SKIPPED__ = true
   }
 
   let locale = readStoredLocale()

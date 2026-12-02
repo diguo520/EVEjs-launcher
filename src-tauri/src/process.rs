@@ -1619,10 +1619,13 @@ pub(crate) fn civil_from_days(days: i64) -> (i64, u32, u32) {
 
 /// 客户端直连启动（对齐现役版 startClient）：/noconsole + /login: + /autoSelectCharacter: + /port:
 pub async fn start_client(app: &AppHandle, login: Option<ClientLogin>) -> Result<Value, String> {
-    let Some((root, logs_dir)) = app
-        .try_state::<AppState>()
-        .map(|state| (state.repo_root(), state.runtime.logs.clone()))
-    else {
+    let Some((root, logs_dir, runtime_paths)) = app.try_state::<AppState>().map(|state| {
+        (
+            state.repo_root(),
+            state.runtime.logs.clone(),
+            state.runtime.clone(),
+        )
+    }) else {
         return Err("应用状态不可用".to_string());
     };
 
@@ -1712,6 +1715,8 @@ pub async fn start_client(app: &AppHandle, login: Option<ClientLogin>) -> Result
     if let Some(res_files) = resolve_client_res_files(&client.client_path) {
         env.insert("EO_REMOTEFILECACHEFOLDER".to_string(), res_files);
     }
+    // 客户端增强（内置组件）：已安装 DLSS5 时强制 DX12，并接上私有 ReShade 配置
+    crate::client_enhancements::launch_env(&mut env, &runtime_paths, &account);
 
     await_client_prepare(&root, &client).await;
 

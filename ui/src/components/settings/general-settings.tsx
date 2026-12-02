@@ -9,10 +9,11 @@ import { GUIDE_ENABLED_KEY, readGuideEnabled, writeGuideEnabled } from "@/lib/gu
 import { t } from "@/lib/i18n"
 import { callOr, hasIpc } from "@/lib/ipc"
 import type { RawAck, RawSettings } from "@/lib/ipc"
+import { SPLASH_ENABLED_KEY, readSplashEnabled, writeSplashEnabled } from "@/lib/splash-setting"
 
 type SettingKey =
   | "startMarket"
-  | "autoConnect"
+  | "splash"
   | "autoRestart"
   | "autoBackup"
   | "experimental"
@@ -38,11 +39,12 @@ const SETTINGS: SettingDef[] = [
     wired: true,
   },
   {
-    key: "autoConnect",
-    label: "启动时自动连接集群",
-    hint: "启动器打开后自动握手",
+    key: "splash",
+    label: "启动器启动动画",
+    hint: "打开启动器时播放开屏动画；关掉后直接进入主界面",
     def: true,
     wired: false,
+    localKey: SPLASH_ENABLED_KEY,
   },
   {
     key: "autoRestart",
@@ -91,7 +93,8 @@ export function GeneralSettings() {
   const ipc = hasIpc()
   const [values, setValues] = useState<Record<SettingKey, boolean>>(() => ({
     ...DEFAULTS,
-    // 启动器引导的初始值直接读本地存储（没存过 = 默认开启）
+    // 两个本地开关的初始值直接读本地存储（没存过 = 默认开启）
+    splash: readSplashEnabled(),
     experimental: readGuideEnabled(),
   }))
 
@@ -112,9 +115,10 @@ export function GeneralSettings() {
   async function toggle(item: SettingDef, next: boolean) {
     if (!item.wired && !item.localKey) return
     setValues((prev) => ({ ...prev, [item.key]: next }))
-    // 本地开关（启动器引导）直接写 localStorage，不碰后端
+    // 本地开关（启动动画 / 启动器引导）直接写 localStorage，不碰后端
     if (item.localKey) {
-      writeGuideEnabled(next)
+      if (item.key === "splash") writeSplashEnabled(next)
+      else writeGuideEnabled(next)
       toast.success(next ? t("已开启：{label}", { label: item.label }) : t("已关闭：{label}", { label: item.label }), {
         description: next ? item.hint : "该项设置已停用，可随时重新开启。",
       })

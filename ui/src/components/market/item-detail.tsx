@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { CopyButton, EmptyHint, LoadingHint } from "@/components/commands/command-shared"
+import { ItemIcon } from "@/components/market/item-icon"
 import { StockEditDialog } from "@/components/market/stock-edit-dialog"
 import { BestPriceDialog } from "@/components/market/best-price-dialog"
 import { AttributeEditDialog } from "@/components/market/attribute-edit-dialog"
@@ -125,6 +126,12 @@ export function ItemDetail({
     <div className={cn("flex min-h-0 flex-col", className)}>
       <div className="shrink-0 border-b border-input px-3 py-2.5">
         <div className="flex items-start gap-2">
+          <ItemIcon
+            typeId={type.typeId}
+            categoryId={type.catId}
+            size={42}
+            className="mt-0.5"
+          />
           <div className="min-w-0 flex-1">
             <div data-i18n-skip className="truncate text-[13px] font-semibold text-foreground">
               {pair.main}

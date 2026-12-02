@@ -34,6 +34,18 @@ pub const HANDLED: &[&str] = &[
     // 客户端证书信任（本工程扩展，契约见 contract/extensions.json）：
     // 没装过就装、装过就覆盖；脚本前置（安装根 node-forge）缺了会自动补 npm ci。
     "cert:ensure",
+    // 客户端增强（内置组件，本工程扩展，契约见 contract/extensions.json）：
+    // status=只读状态；install/update/recover/verify/remove 调上游固定 helper；
+    // settingsGet/settingsSave=神经渲染开关（写私有 ReShade.ini）
+    "enhancement:status",
+    "enhancement:install",
+    "enhancement:update",
+    "enhancement:recover",
+    "enhancement:refresh",
+    "enhancement:verify",
+    "enhancement:remove",
+    "enhancement:settingsGet",
+    "enhancement:settingsSave",
     "config:get",
     "config:repairClientDisplay",
     "config:setClient",

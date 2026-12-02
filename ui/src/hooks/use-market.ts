@@ -19,6 +19,47 @@ import { EMPTY_CATALOG, toCatalog, type MarketCatalog } from "@/lib/market-logic
 /** 成交流水一次拉多少条：够证明「库在动」就行，再多是白占内存 */
 const TRADE_LIMIT = 60
 
+/**
+ * typeInfo 与市场库无关，只依赖服务端 SDE；市场页和角色机库共用这一份缓存。
+ * 机库不该为了悬停详情去启动整个市场页的数据链（overview / catalog / trades）。
+ */
+const TYPE_INFO_CACHE = new Map<string, Map<number, RawMarketTypeInfo>>()
+const TYPE_INFO_PENDING = new Map<string, Map<number, Promise<RawMarketTypeInfo | null>>>()
+
+export function loadSharedTypeInfo(
+  typeId: number,
+  locale: LocaleCode,
+): Promise<RawMarketTypeInfo | null> {
+  if (!Number.isFinite(typeId) || typeId < 0) return Promise.resolve(null)
+  let cache = TYPE_INFO_CACHE.get(locale)
+  if (!cache) {
+    cache = new Map()
+    TYPE_INFO_CACHE.set(locale, cache)
+  }
+  if (typeId !== 0) {
+    const cached = cache.get(typeId)
+    if (cached) return Promise.resolve(cached)
+  }
+  let pending = TYPE_INFO_PENDING.get(locale)
+  if (!pending) {
+    pending = new Map()
+    TYPE_INFO_PENDING.set(locale, pending)
+  }
+  const inflight = pending.get(typeId)
+  if (inflight) return inflight
+
+  const task = callOr<RawMarketTypeInfo>("marketTypeInfo", null, typeId, locale)
+    .then((reply) => {
+      if (reply?.ok === true && typeId !== 0) cache.set(typeId, reply)
+      return reply
+    })
+    .finally(() => {
+      pending.delete(typeId)
+    })
+  pending.set(typeId, task)
+  return task
+}
+
 export interface MarketStore {
   ipc: boolean
   loading: boolean
@@ -82,10 +123,6 @@ export function useMarket(locale: LocaleCode): MarketStore {
   // 详情是「点谁拉谁」：慢请求回来时用户可能已经点了别的物品，
   // 用序号把过期回包丢掉，免得详情面板显示上一个物品的数据
   const bookSeq = useRef(0)
-  // 简介 / 属性索引是「一次拉全量、之后内存查表」（见 ipc.ts 的 RawMarketTypeInfo）
-  const infoCache = useRef(new Map<number, RawMarketTypeInfo>())
-  const infoLang = useRef("")
-
   const loadTrades = useCallback(async () => {
     if (!ipc) return
     setTradesLoading(true)
@@ -142,20 +179,9 @@ export function useMarket(locale: LocaleCode): MarketStore {
   const loadTypeInfo = useCallback(
     async (typeId: number, force = false) => {
       if (!ipc) return null
-      const lang = locale
-      if (infoLang.current !== lang) {
-        infoLang.current = lang
-        infoCache.current.clear()
-      }
-      if (typeId !== 0) {
-        // force：改完属性要拿新值，把这一条的回包缓存丢掉重拉（索引本身在 Rust 侧已更新）
-        if (force) infoCache.current.delete(typeId)
-        const cached = infoCache.current.get(typeId)
-        if (cached) return cached
-      }
-      const reply = await callOr<RawMarketTypeInfo>("marketTypeInfo", null, typeId, lang)
-      if (reply && reply.ok === true && typeId !== 0) infoCache.current.set(typeId, reply)
-      return reply
+      // force：改完属性要拿新值（索引本身在 Rust 侧已更新），只丢掉这一条缓存。
+      if (force && typeId !== 0) TYPE_INFO_CACHE.get(locale)?.delete(typeId)
+      return await loadSharedTypeInfo(typeId, locale)
     },
     // locale 是依赖：换语言要换一份缓存与一次预热。**清单那条链路（load → refresh）
     // 不依赖它**，所以换语言不会重拉 2.3 MB 的清单（清单与界面语言无关）

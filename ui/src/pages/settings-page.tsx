@@ -1,5 +1,6 @@
 import { SectionHeading } from "@/components/common/panel"
 import { GeneralSettings } from "@/components/settings/general-settings"
+import { ClientEnhancementsPanel } from "@/components/settings/client-enhancements-panel"
 import { DangerZone } from "@/components/settings/danger-zone"
 import { AboutPanel } from "@/components/settings/about-panel"
 import { LegacyPanel } from "@/components/settings/legacy-panel"
@@ -20,18 +21,20 @@ export function SettingsPage() {
           }
         />
 
-        {/* 两列排：常规设置 | 关于；危险操作单独整行，避免误触 */}
+        {/* 两列排：常规设置 | 关于 */}
         <div className="grid items-start gap-4 md:grid-cols-[1.35fr_1fr]">
-          <div className="flex flex-col gap-4">
-            <GeneralSettings />
-          </div>
+          <GeneralSettings />
           <AboutPanel />
         </div>
 
         {/* 老用户最关心的一块：身份 key 与 GitHub 令牌有没有接过来 */}
         <LegacyPanel />
 
-        <DangerZone />
+        {/* 客户端增强 / 危险操作：两列并排 */}
+        <div className="grid items-start gap-4 md:grid-cols-2">
+          <ClientEnhancementsPanel />
+          <DangerZone />
+        </div>
       </div>
 
       {/* 最底下一块：赞助人「补给线」。它吃掉剩余高度，所以整页正好一屏、不用往下滚 */}

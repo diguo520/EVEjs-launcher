@@ -2,12 +2,12 @@
   "generatedFrom": "E:\\Games\\EveJS-v0.12.8\\launcher\\launcher",
   "generatedAt": "2026-12-01T06:34:22.052Z",
   "counts": {
-    "invoke": 150,
+    "invoke": 159,
     "send": 8,
-    "events": 13,
-    "requests": 158,
+    "events": 14,
+    "requests": 167,
     "registered": 84,
-    "apiTotal": 171
+    "apiTotal": 181
   },
   "invoke": [
     {
@@ -357,6 +357,74 @@
     {
       "api": "engageStop",
       "channel": "engage:stop",
+      "kind": "invoke",
+      "signature": "",
+      "params": []
+    },
+    {
+      "api": "enhancementInstall",
+      "channel": "enhancement:install",
+      "kind": "invoke",
+      "signature": "",
+      "params": []
+    },
+    {
+      "api": "enhancementRecover",
+      "channel": "enhancement:recover",
+      "kind": "invoke",
+      "signature": "",
+      "params": []
+    },
+    {
+      "api": "enhancementRefresh",
+      "channel": "enhancement:refresh",
+      "kind": "invoke",
+      "signature": "",
+      "params": []
+    },
+    {
+      "api": "enhancementRemove",
+      "channel": "enhancement:remove",
+      "kind": "invoke",
+      "signature": "",
+      "params": []
+    },
+    {
+      "api": "enhancementSettingsGet",
+      "channel": "enhancement:settingsGet",
+      "kind": "invoke",
+      "signature": "account: string",
+      "params": [
+        "account"
+      ]
+    },
+    {
+      "api": "enhancementSettingsSave",
+      "channel": "enhancement:settingsSave",
+      "kind": "invoke",
+      "signature": "account: string, neural: boolean",
+      "params": [
+        "account",
+        "neural"
+      ]
+    },
+    {
+      "api": "enhancementStatus",
+      "channel": "enhancement:status",
+      "kind": "invoke",
+      "signature": "",
+      "params": []
+    },
+    {
+      "api": "enhancementUpdate",
+      "channel": "enhancement:update",
+      "kind": "invoke",
+      "signature": "",
+      "params": []
+    },
+    {
+      "api": "enhancementVerify",
+      "channel": "enhancement:verify",
       "kind": "invoke",
       "signature": "",
       "params": []
@@ -1349,6 +1417,10 @@
       "channel": "download:progress"
     },
     {
+      "api": "onEnhancementProgress",
+      "channel": "enhancement:progress"
+    },
+    {
       "api": "onFactionEvent",
       "channel": "faction:event"
     },
@@ -1423,6 +1495,15 @@
       "download:clientIndex",
       "download:index",
       "download:saveAs",
+      "enhancement:install",
+      "enhancement:recover",
+      "enhancement:refresh",
+      "enhancement:remove",
+      "enhancement:settingsGet",
+      "enhancement:settingsSave",
+      "enhancement:status",
+      "enhancement:update",
+      "enhancement:verify",
       "faction:action",
       "faction:api",
       "faction:sovereignty",

@@ -18,6 +18,7 @@ import {
   removeSkill,
   renamePilotShip,
   setItemQuantity,
+  setShipQuantity,
   setSkillLevel,
   spForLevel,
   type PilotDetail,
@@ -197,6 +198,26 @@ describe("机库与物品", () => {
     const removed = removePilotItem(withItem, ship)
     expect(pilotShips(removed)).toHaveLength(0)
     expect(pilotGoods(removed)).toHaveLength(0)
+  })
+
+  it("舰船支持堆叠数量：多艘走打包语义，改回 1 艘恢复单例", () => {
+    const draft = draftOfPilot(detailOf())
+    const station = pilotLocationOptions(draft)[0]
+    const stacked = addShip(
+      draft,
+      { ...shipCatalog, typeID: 588, name: "Rupture" },
+      "",
+      station,
+      5,
+    )
+    const ship = pilotShips(stacked).find((item) => Number(item.typeID) === 588)!
+    expect(ship.quantity).toBe(5)
+    expect(ship.singleton).toBe(0)
+
+    const single = setShipQuantity(stacked, ship, 1)
+    const back = pilotShips(single).find((item) => Number(item.typeID) === 588)!
+    expect(back.quantity).toBe(-1)
+    expect(back.singleton).toBe(1)
   })
 
   it("移动、改数量、改船名都返回新工作副本", () => {

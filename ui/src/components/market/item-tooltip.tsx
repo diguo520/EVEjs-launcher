@@ -41,6 +41,7 @@ import {
 } from "lucide-react"
 
 import { EmptyHint } from "@/components/commands/command-shared"
+import { ItemIcon } from "@/components/market/item-icon"
 import { useLocale } from "@/components/shell/locale-provider"
 import type { RawMarketTypeInfo, RawMarketTypeInfoAttr } from "@/lib/ipc"
 import {
@@ -187,8 +188,8 @@ export function ItemTooltip({
   name: string
   /** 副行：另一个语言的名字（同名或没有时为空） */
   sub: string
-  /** 最优卖价（与清单那一列同一份数据） */
-  price: string
+  /** 最优卖价；机库这类没有盘口数据的场景不传，卡片会隐藏价格区 */
+  price?: string
   /** 体积（SDE） */
   volume: number
   /** SDE 物品类别 id：只用来给缩略图挑图标 */
@@ -361,7 +362,13 @@ export function ItemTooltip({
                   title={group || undefined}
                   className="grid size-12 shrink-0 place-items-center rounded-sm border border-input/70 bg-black/30 text-tertiary"
                 >
-                  <Glyph className="size-6" />
+                  <ItemIcon
+                    typeId={typeId}
+                    categoryId={catId}
+                    size={48}
+                    className="border-0 bg-transparent"
+                    fallback={<Glyph className="size-6" />}
+                  />
                 </span>
                 <span className="min-w-0 flex-1">
                   <span
@@ -373,16 +380,29 @@ export function ItemTooltip({
                   <span data-i18n-skip className="tabular block truncate text-[10px] text-tertiary">
                     {sub ? typeId + " · " + sub : typeId}
                   </span>
-                  <span className="mt-0.5 block truncate">
-                    <span data-i18n-skip className="tabular font-semibold text-success">
-                      {price}
+                  {price || volume > 0 ? (
+                    <span className="mt-0.5 block truncate">
+                      {price ? (
+                        <>
+                          <span data-i18n-skip className="tabular font-semibold text-success">
+                            {price}
+                          </span>
+                          <span className="ml-1 text-[10px] text-tertiary">{t("最优卖价")}</span>
+                        </>
+                      ) : null}
+                      {volume > 0 ? (
+                        <>
+                          <span className="ml-2 text-[10px] text-tertiary">{t("体积")}</span>
+                          <span
+                            data-i18n-skip
+                            className="tabular ml-1 text-[10px] text-foreground"
+                          >
+                            {volume.toLocaleString("en-US")}
+                          </span>
+                        </>
+                      ) : null}
                     </span>
-                    <span className="ml-1 text-[10px] text-tertiary">{t("最优卖价")}</span>
-                    <span className="ml-2 text-[10px] text-tertiary">{t("体积")}</span>
-                    <span data-i18n-skip className="tabular ml-1 text-[10px] text-foreground">
-                      {volume.toLocaleString("en-US")}
-                    </span>
-                  </span>
+                  ) : null}
                 </span>
               </div>
 

@@ -484,19 +484,24 @@ export function addShip(
   type: PilotShipCatalogEntry,
   name: string,
   location: PilotLocationOption,
+  quantity = 1,
 ): PilotDraftData {
   const minted = mintItemID(draft)
   const itemID = minted.itemID
   const label = String(name || "").trim() || type.name
+  const amount = Math.max(1, Math.round(Number(quantity) || 1))
+  const stacked = amount > 1
   const ship: PilotItem = {
     itemID,
     typeID: Number(type.typeID),
     ownerID: Number(draft.characterId),
     locationID: location.locationID,
     flagID: location.flagID,
-    quantity: -1,
+    // 单艘仍是装配好的单例（quantity -1 / singleton 1）；多艘走打包堆叠
+    // （quantity=N / singleton 0），与游戏里同一舰船可堆叠的表现一致。
+    quantity: stacked ? amount : -1,
     stacksize: 1,
-    singleton: 1,
+    singleton: stacked ? 0 : 1,
     groupID: type.groupID ?? null,
     categoryID: CATEGORY_SHIP,
     customInfo: "",
@@ -598,6 +603,25 @@ export function setItemQuantity(
     items: {
       ...draft.items,
       [String(item.itemID)]: { ...item, quantity: amount, stacksize: amount },
+    },
+  }
+}
+
+/** 舰船数量：1 艘回到单例语义（quantity -1 / singleton 1），多艘走打包堆叠。 */
+export function setShipQuantity(
+  draft: PilotDraftData,
+  item: PilotItem,
+  quantity: number,
+): PilotDraftData {
+  const amount = Math.max(1, Math.round(Number(quantity) || 1))
+  return {
+    ...draft,
+    items: {
+      ...draft.items,
+      [String(item.itemID)]:
+        amount > 1
+          ? { ...item, quantity: amount, stacksize: 1, singleton: 0 }
+          : { ...item, quantity: -1, stacksize: 1, singleton: 1 },
     },
   }
 }

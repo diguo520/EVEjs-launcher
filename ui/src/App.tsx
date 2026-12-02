@@ -25,6 +25,7 @@ import { useEnvCheck } from "@/hooks/use-env-check"
 import { useInstalledMods } from "@/hooks/use-installed-mods"
 import { hasUnsaved } from "@/lib/unsaved"
 import { markLegalNoticeSeen, needsLegalNotice } from "@/lib/legal-notice"
+import { readSplashEnabled } from "@/lib/splash-setting"
 import { DashboardPage } from "@/pages/dashboard-page"
 import { ConsolePage } from "@/pages/console-page"
 import { ClosePrompt } from "@/components/shell/close-prompt"
@@ -72,12 +73,18 @@ export function App() {
     [accounts.accounts.length, installedMods]
   )
 
-  /** 开机画面由 dsh 启动动画独立覆盖（见 boot/init.ts），收掉时派发 dsh-startup:done */
-  const [splashMounted, setSplashMounted] = useState(true)
+  /**
+   * 开机画面由 dsh 启动动画独立覆盖（见 boot/init.ts），收掉时派发 dsh-startup:done。
+   * 设置里关掉启动动画后不播放：一开始就当作已收掉，避免主界面一直等事件。
+   */
+  const [splashMounted, setSplashMounted] = useState(() => readSplashEnabled())
 
   useEffect(() => {
     const onDone = () => setSplashMounted(false)
     window.addEventListener("dsh-startup:done", onDone)
+    // 动画模块被关掉 / 没跑起来时也要放行（否则法律声明与引导永远等不到事件）
+    const skipped = (window as unknown as Record<string, unknown>).__EVEJS_SPLASH_SKIPPED__
+    if (skipped || !readSplashEnabled()) setSplashMounted(false)
     return () => window.removeEventListener("dsh-startup:done", onDone)
   }, [])
 

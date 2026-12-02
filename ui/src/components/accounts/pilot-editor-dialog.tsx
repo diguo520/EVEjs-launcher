@@ -20,6 +20,9 @@ import {
 import { toast } from "sonner"
 
 import { useLocale } from "@/components/shell/locale-provider"
+import { CategoryTree } from "@/components/market/category-tree"
+import { ItemIcon } from "@/components/market/item-icon"
+import { ItemTooltip } from "@/components/market/item-tooltip"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -36,8 +39,18 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
+import { useManualData } from "@/hooks/use-manual-data"
 import { usePilotEditor } from "@/hooks/use-pilot-editor"
-import { t } from "@/lib/i18n"
+import { loadSharedTypeInfo } from "@/hooks/use-market"
+import { t, type LocaleCode } from "@/lib/i18n"
+import { callOr } from "@/lib/ipc"
+import type { RawMarketCatalog, RawMarketTypeInfo } from "@/lib/ipc"
+import {
+  filterTypeRows,
+  namePair,
+  toCatalog,
+  type MarketCatalog,
+} from "@/lib/market-logic"
 import {
   MAX_WALLET,
   addItem,
@@ -55,6 +68,7 @@ import {
   removeSkill,
   renamePilotShip,
   setItemQuantity,
+  setShipQuantity,
   setSkillLevel,
   type PilotDetail,
   type PilotDraftData,
@@ -562,6 +576,7 @@ function PilotHangarTab({
   onPick: (kind: "item" | "ship") => void
 }) {
   const { t: tr, locale } = useLocale()
+  const loadTypeInfo = usePilotTypeInfo(locale)
   const collator = locale === "zh" ? "zh-CN" : locale
   const ships = pilotShips(draft).sort((left, right) =>
     pilotItemDisplayName(draft, left).localeCompare(
@@ -575,6 +590,31 @@ function PilotHangarTab({
       collator,
     ),
   )
+  // 正在驾驶的舰船删不掉（服务端也要它），清空舰船时保留它。
+  const activeShipId = String(draft.character.shipID ?? "")
+  const removableShipCount = ships.filter((ship) => String(ship.itemID) !== activeShipId).length
+
+  function clearShips() {
+    if (removableShipCount === 0) return
+    if (!window.confirm(tr("确定清空全部舰船？正在驾驶的舰船会保留。"))) return
+    editor.update((current) => {
+      let next = current
+      for (const ship of pilotShips(current)) {
+        if (!pilotIsActiveShip(current, ship)) next = removePilotItem(next, ship)
+      }
+      return next
+    })
+  }
+
+  function clearGoods() {
+    if (goods.length === 0) return
+    if (!window.confirm(tr("确定清空全部物品？"))) return
+    editor.update((current) => {
+      let next = current
+      for (const item of pilotGoods(next)) next = removePilotItem(next, item)
+      return next
+    })
+  }
 
   return (
     <ScrollArea className="h-[62vh] pr-3">
@@ -584,131 +624,195 @@ function PilotHangarTab({
           title={tr("舰船")}
           count={ships.length}
           action={
-            <Button size="sm" onClick={() => onPick("ship")}>
-              <Plus /> {tr("添加舰船")}
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button
+                size="sm"
+                variant="ghost"
+                className="text-destructive"
+                disabled={removableShipCount === 0}
+                title={tr("清空舰船")}
+                onClick={clearShips}
+              >
+                <Trash2 /> {tr("清空舰船")}
+              </Button>
+              <Button size="sm" onClick={() => onPick("ship")}>
+                <Plus /> {tr("添加舰船")}
+              </Button>
+            </div>
           }
         />
-        <div className="grid gap-3 lg:grid-cols-2">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(148px,1fr))] gap-2">
           {ships.map((ship) => (
-            <ShipCard
+            <ShipRow
               key={ship.itemID}
               ship={ship}
               detail={detail}
               draft={draft}
               editor={editor}
+              loadTypeInfo={loadTypeInfo}
             />
           ))}
-          {ships.length === 0 ? <Empty text={tr("这个角色没有舰船")} /> : null}
         </div>
+        {ships.length === 0 ? <Empty text={tr("这个角色没有舰船")} /> : null}
         <SectionHeader
           icon={Boxes}
           title={tr("物品")}
           count={goods.length}
           action={
-            <Button size="sm" onClick={() => onPick("item")}>
-              <Plus /> {tr("添加物品")}
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button
+                size="sm"
+                variant="ghost"
+                className="text-destructive"
+                disabled={goods.length === 0}
+                title={tr("清空物品")}
+                onClick={clearGoods}
+              >
+                <Trash2 /> {tr("清空物品")}
+              </Button>
+              <Button size="sm" onClick={() => onPick("item")}>
+                <Plus /> {tr("添加物品")}
+              </Button>
+            </div>
           }
         />
-        <div className="overflow-hidden rounded-lg border border-input/60">
-          <div className="grid grid-cols-[minmax(0,1fr)_120px_180px_40px] gap-2 border-b border-border/60 bg-muted/25 px-3 py-2 text-[10px] text-tertiary">
-            <span>{tr("物品")}</span>
-            <span>{tr("数量")}</span>
-            <span>{tr("位置")}</span>
-            <span />
-          </div>
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(148px,1fr))] gap-2">
           {goods.map((item) => (
             <ItemRow
               key={item.itemID}
               item={item}
               draft={draft}
               editor={editor}
+              loadTypeInfo={loadTypeInfo}
             />
           ))}
-          {goods.length === 0 ? <Empty text={tr("这个角色没有物品")} /> : null}
         </div>
+        {goods.length === 0 ? <Empty text={tr("这个角色没有物品")} /> : null}
       </div>
     </ScrollArea>
   )
 }
 
-function ShipCard({
+function ShipRow({
   ship,
   detail,
   draft,
   editor,
+  loadTypeInfo,
 }: {
   ship: PilotItem
   detail: PilotDetail
   draft: PilotDraftData
   editor: PilotEditor
+  loadTypeInfo: (typeId: number) => Promise<RawMarketTypeInfo | null>
 }) {
   const { t: tr } = useLocale()
   const active = pilotIsActiveShip(draft, ship)
   const options = pilotLocationOptions(draft, { forShip: true, item: ship })
   const location = pilotCurrentLocationValue(ship, options)
   const contents = pilotContentsOf(draft, ship)
+  // 单艘（quantity -1 / 1）显示 1；打包堆叠显示实际数量。
+  const quantity = Number(ship.quantity) > 0 ? Number(ship.quantity) : 1
+  const displayName = pilotItemDisplayName(draft, ship)
+  const itemName = String(ship.itemName ?? "").trim()
+  const sub = itemName && itemName !== displayName ? itemName : ""
   return (
-    <div className={cn("rounded-xl border p-3", active ? "border-primary/45 bg-primary/5" : "border-input/60 bg-background/30")}>
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0 flex-1">
-          <Input
-            value={pilotItemDisplayName(draft, ship)}
-            onChange={(event) => {
-              const name = event.target.value
-              editor.update((current) => {
-                if (name.trim()) return renamePilotShip(current, ship, name)
-                return {
-                  ...current,
-                  character:
-                    String(current.character.shipID) === String(ship.itemID)
-                      ? { ...current.character, shipName: "" }
-                      : current.character,
-                  items: {
-                    ...current.items,
-                    [String(ship.itemID)]: { ...ship, shipName: "", itemName: "" },
-                  },
-                }
-              })
-            }}
-            className="h-8 text-[12px]"
-          />
-          <div className="mt-1 flex flex-wrap gap-x-2 text-[10px] text-tertiary">
-            <span>{tr("Type {id}", { id: ship.typeID ?? "—" })}</span>
-            {active ? <span className="text-primary">{tr("正在驾驶")}</span> : null}
-            {contents.length > 0 ? <span>{tr("货舱 {count} 项", { count: contents.length })}</span> : null}
+    <div
+      className={cn(
+        "relative flex min-w-0 flex-col gap-2 rounded-lg border border-input/60 bg-background/30 p-2.5",
+        active && "border-primary/45 bg-primary/5",
+      )}
+    >
+      <Button
+        size="icon-sm"
+        variant="ghost"
+        className="absolute right-1 top-1 z-10 size-6 text-destructive"
+        disabled={active}
+        title={active ? tr("不能删除正在驾驶的舰船") : tr("删除舰船")}
+        onClick={() => {
+          if (window.confirm(tr("删除舰船及其货舱内容？"))) {
+            editor.update((current) => removePilotItem(current, ship))
+          }
+        }}
+      >
+        <Trash2 className="size-3" />
+      </Button>
+      <ItemTooltip
+        typeId={Number(ship.typeID ?? 0)}
+        name={displayName}
+        sub={sub}
+        volume={Number(ship.volume ?? 0)}
+        catId={6}
+        group={draft.localizedTypes[String(ship.typeID)]?.groupName ?? ""}
+        load={loadTypeInfo}
+      >
+        <div className="flex min-w-0 items-center gap-2 pr-5">
+          <ItemIcon typeId={ship.typeID} kind="ship" size={46} />
+          <div className="min-w-0 flex-1">
+            <Input
+              value={displayName}
+              onChange={(event) => {
+                const name = event.target.value
+                editor.update((current) => {
+                  if (name.trim()) return renamePilotShip(current, ship, name)
+                  return {
+                    ...current,
+                    character:
+                      String(current.character.shipID) === String(ship.itemID)
+                        ? { ...current.character, shipName: "" }
+                        : current.character,
+                    items: {
+                      ...current.items,
+                      [String(ship.itemID)]: { ...ship, shipName: "", itemName: "" },
+                    },
+                  }
+                })
+              }}
+              className="h-6 border-transparent bg-transparent px-0 text-[11px] font-medium hover:border-input/60 focus-visible:border-primary/60"
+            />
+            <div className="mt-0.5 flex flex-wrap gap-x-1.5 text-[9px] text-tertiary">
+              <span>{tr("Type {id}", { id: ship.typeID ?? "—" })}</span>
+              {active ? <span className="text-primary">{tr("正在驾驶")}</span> : null}
+              {contents.length > 0 ? (
+                <span>{tr("货舱 {count} 项", { count: contents.length })}</span>
+              ) : null}
+            </div>
           </div>
         </div>
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          className="size-7 text-destructive"
+      </ItemTooltip>
+      <div className="grid grid-cols-[64px_minmax(0,1fr)] items-center gap-1.5">
+        <span className="text-[9px] text-tertiary">{tr("数量")}</span>
+        <Input
+          type="number"
+          min={1}
           disabled={active}
-          title={active ? tr("不能删除正在驾驶的舰船") : tr("删除舰船")}
-          onClick={() => {
-            if (window.confirm(tr("删除舰船及其货舱内容？"))) {
-              editor.update((current) => removePilotItem(current, ship))
-            }
-          }}
-        >
-          <Trash2 />
-        </Button>
-      </div>
-      {!active && options.length > 0 ? (
-        <LocationSelect
-          value={location}
-          options={options}
-          onChange={(next) =>
-            editor.update((current) => movePilotItem(current, ship, next))
+          value={quantity}
+          onChange={(event) =>
+            editor.update((current) =>
+              setShipQuantity(current, ship, Number(event.target.value)),
+            )
           }
+          className="h-6 text-[10px]"
         />
-      ) : (
-        <p className="mt-2 flex items-center gap-1 text-[10px] text-tertiary">
-          <MapPin className="size-3" />
-          {active ? tr("位置跟随角色") : detail.summary.stationName}
-        </p>
-      )}
+        <span className="text-[9px] text-tertiary">{tr("位置")}</span>
+        {active ? (
+          <span className="flex items-center gap-1 truncate text-[9px] text-primary">
+            <MapPin className="size-3 shrink-0" />
+            {tr("位置跟随角色")}
+          </span>
+        ) : options.length > 0 ? (
+          <LocationSelect
+            value={location}
+            options={options}
+            compact
+            onChange={(next) =>
+              editor.update((current) => movePilotItem(current, ship, next))
+            }
+          />
+        ) : (
+          <span className="truncate text-[9px] text-tertiary">{detail.summary.stationName}</span>
+        )}
+      </div>
     </div>
   )
 }
@@ -717,51 +821,81 @@ function ItemRow({
   item,
   draft,
   editor,
+  loadTypeInfo,
 }: {
   item: PilotItem
   draft: PilotDraftData
   editor: PilotEditor
+  loadTypeInfo: (typeId: number) => Promise<RawMarketTypeInfo | null>
 }) {
   const { t: tr } = useLocale()
   const options = pilotLocationOptions(draft, { item })
+  const displayName = pilotItemDisplayName(draft, item)
+  const itemName = String(item.itemName ?? "").trim()
+  const sub = itemName && itemName !== displayName ? itemName : ""
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)_120px_180px_40px] items-center gap-2 border-b border-border/60 px-3 py-2 last:border-b-0">
-      <div className="min-w-0">
-        <p className="truncate text-[11px] font-medium">
-          {pilotItemDisplayName(draft, item)}
-        </p>
-        <p className="text-[9px] text-tertiary">
-          Type {item.typeID ?? "—"} · #{item.itemID}
-        </p>
-      </div>
-      <Input
-        type="number"
-        min={1}
-        value={Number(item.quantity) > 0 ? Number(item.quantity) : 1}
-        onChange={(event) =>
-          editor.update((current) => setItemQuantity(current, item, Number(event.target.value)))
-        }
-        className="h-7 text-[11px]"
-      />
-      <LocationSelect
-        value={pilotCurrentLocationValue(item, options)}
-        options={options}
-        compact
-        onChange={(next) =>
-          editor.update((current) => movePilotItem(current, item, next))
-        }
-      />
+    <div className="relative flex min-w-0 flex-col gap-2 rounded-lg border border-input/60 bg-background/30 p-2.5">
       <Button
         size="icon-sm"
         variant="ghost"
-        className="size-7 text-destructive"
+        className="absolute right-1 top-1 z-10 size-6 text-destructive"
         title={tr("删除物品")}
         onClick={() => editor.update((current) => removePilotItem(current, item))}
       >
-        <Trash2 />
+        <Trash2 className="size-3" />
       </Button>
+      <ItemTooltip
+        typeId={Number(item.typeID ?? 0)}
+        name={displayName}
+        sub={sub}
+        volume={Number(item.volume ?? 0)}
+        catId={Number(item.categoryID ?? 0)}
+        group={draft.localizedTypes[String(item.typeID)]?.groupName ?? ""}
+        load={loadTypeInfo}
+      >
+        <div className="flex min-w-0 items-center gap-2 pr-5">
+          <ItemIcon typeId={item.typeID} categoryId={item.categoryID} size={46} />
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-[11px] font-medium">{displayName}</p>
+            <p className="text-[9px] text-tertiary">
+              Type {item.typeID ?? "—"} · #{item.itemID}
+            </p>
+          </div>
+        </div>
+      </ItemTooltip>
+      <div className="grid grid-cols-[64px_minmax(0,1fr)] items-center gap-1.5">
+        <span className="text-[9px] text-tertiary">{tr("数量")}</span>
+        <Input
+          type="number"
+          min={1}
+          value={Number(item.quantity) > 0 ? Number(item.quantity) : 1}
+          onChange={(event) =>
+            editor.update((current) =>
+              setItemQuantity(current, item, Number(event.target.value)),
+            )
+          }
+          className="h-6 text-[10px]"
+        />
+        <span className="text-[9px] text-tertiary">{tr("位置")}</span>
+        <LocationSelect
+          value={pilotCurrentLocationValue(item, options)}
+          options={options}
+          compact
+          onChange={(next) =>
+            editor.update((current) => movePilotItem(current, item, next))
+          }
+        />
+      </div>
     </div>
   )
+}
+
+function usePilotTypeInfo(locale: LocaleCode) {
+  useEffect(() => {
+    void loadSharedTypeInfo(0, locale)
+  }, [locale])
+
+  return (typeId: number) => loadSharedTypeInfo(typeId, locale)
 }
 
 function LocationSelect({
@@ -837,6 +971,29 @@ function PilotAdvancedTab({ draft, editor }: { draft: PilotDraftData; editor: Pi
   )
 }
 
+/** 打开一次「添加物品/舰船」后缓存的市场目录：2.3 MB，别再重复拉。 */
+let PICKER_CATALOG_CACHE: MarketCatalog | null = null
+const PICKER_BROWSE_LIMIT = 400
+
+/** 找出「某类物品（SDE categoryID，舰船=6）数量最多」的根分类，用于打开舰船选择时自动定位。 */
+function pickRootForCategory(catalog: MarketCatalog, categoryId: number): number | null {
+  const table = catalog.types
+  let bestId: number | null = null
+  let bestCount = 0
+  for (const root of catalog.roots) {
+    const ids = new Set(catalog.idsUnder.get(root.id) ?? [])
+    let count = 0
+    for (let i = 0; i < table.length; i += 1) {
+      if (table.catId[i] === categoryId && ids.has(table.mgId[i])) count += 1
+    }
+    if (count > bestCount) {
+      bestCount = count
+      bestId = root.id
+    }
+  }
+  return bestId
+}
+
 function PilotTypePicker({
   kind,
   draft,
@@ -848,17 +1005,67 @@ function PilotTypePicker({
   editor: PilotEditor
   onClose: () => void
 }) {
-  const { t: tr } = useLocale()
+  const { t: tr, locale } = useLocale()
   const [query, setQuery] = useState("")
   const [rows, setRows] = useState<PilotTypeSearchEntry[]>([])
   const [selected, setSelected] = useState<PilotTypeSearchEntry | null>(null)
   const [loading, setLoading] = useState(false)
   const [quantity, setQuantity] = useState(1)
   const [shipName, setShipName] = useState("")
+  const [catalog, setCatalog] = useState<MarketCatalog | null>(PICKER_CATALOG_CACHE)
+  const [catalogLoading, setCatalogLoading] = useState(!PICKER_CATALOG_CACHE)
+  const [nodeId, setNodeId] = useState<number | null>(null)
+  const [resolving, setResolving] = useState(false)
   const options = pilotLocationOptions(draft, { forShip: kind === "ship" })
   const [locationValue, setLocationValue] = useState(options[0]?.value ?? "")
   const searchTypes = editor.searchTypes
+  const ships = editor.catalog?.ships ?? []
+  const shipByType = useMemo(
+    () => new Map(ships.map((ship) => [ship.typeID, ship])),
+    [ships],
+  )
+  const treeReady = Boolean(catalog?.sde && catalog.types.length > 0)
+  // 物品名复用「物品市场」那一份中文对照表（ui/src/data/items.json）：和 market-page 走
+  // 同一个 namePair 口径 —— 中文界面「中文名 / 英文名」两行，其它语言「英文名 / 中文名」。
+  // 这样添加物品时看到的名称与市场页完全一致，不会退回到裸 SDE 英文名。
+  const { rows: itemRows } = useManualData("items", kind === "item")
+  const cnNames = useMemo(
+    () => new Map(itemRows.map((row) => [row.typeID, row.nameCn] as const)),
+    [itemRows],
+  )
+  /** 物品：拿到本地化主名（中文界面优先中文）。舰船沿用后端已本地化的 displayName。 */
+  const localizedName = (typeId: number, english: string, fallback?: string) =>
+    fallback ?? namePair(cnNames.get(typeId), english, locale).main
 
+  // 复用「物品市场」的分类树：打开时就近拉一次市场目录（模块级缓存，只拉一次）。
+  useEffect(() => {
+    if (PICKER_CATALOG_CACHE) {
+      setCatalog(PICKER_CATALOG_CACHE)
+      setCatalogLoading(false)
+      return
+    }
+    let alive = true
+    setCatalogLoading(true)
+    void callOr<RawMarketCatalog>("marketCatalog", null).then((raw) => {
+      if (!alive) return
+      const next = toCatalog(raw)
+      PICKER_CATALOG_CACHE = next
+      setCatalog(next)
+      setCatalogLoading(false)
+    })
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  // 添加舰船时默认跳到舰船所在的根分类，省得用户自己翻。
+  useEffect(() => {
+    if (!treeReady || catalog == null || kind !== "ship" || nodeId != null) return
+    const root = pickRootForCategory(catalog, 6)
+    if (root != null) setNodeId(root)
+  }, [treeReady, catalog, kind, nodeId])
+
+  // 名称搜索（保留原有本地化搜索路径）。
   useEffect(() => {
     let alive = true
     if (!query.trim()) {
@@ -888,6 +1095,59 @@ function PilotTypePicker({
     }
   }, [query, kind, searchTypes])
 
+  // 分类浏览：所选分类节点下、与当前 kind 匹配的类型（按名称排序，渲染时再截断）。
+  const browseIndices = useMemo(() => {
+    if (!treeReady || catalog == null || nodeId == null || query.trim()) return []
+    const table = catalog.types
+    const out = filterTypeRows(catalog, { nodeId, query: "" }).filter((index) =>
+      kind === "ship" ? table.catId[index] === 6 : table.catId[index] !== 6,
+    )
+    out.sort(
+      (a, b) => table.name[a].localeCompare(table.name[b]) || table.typeId[a] - table.typeId[b],
+    )
+    return out
+  }, [treeReady, catalog, nodeId, query, kind])
+  const browseShown = browseIndices.slice(0, PICKER_BROWSE_LIMIT)
+
+  /** 从分类列表里选中一条：舰船走已加载的舰船目录，物品用原搜索补齐本地化名与元数据。 */
+  async function pickBrowse(index: number) {
+    if (!catalog || resolving) return
+    const table = catalog.types
+    const typeId = table.typeId[index]
+    const englishName = table.name[index]
+    setResolving(true)
+    try {
+      if (kind === "ship") {
+        const found = shipByType.get(typeId)
+        if (found) {
+          setSelected(found as unknown as PilotTypeSearchEntry)
+          setShipName(found.displayName ?? found.name)
+          return
+        }
+      }
+      const remote = await searchTypes(kind, englishName)
+      const hit = remote.find((row) => row.typeID === typeId)
+      if (hit) {
+        setSelected(hit)
+        if (kind === "ship") setShipName(hit.displayName ?? hit.name)
+        return
+      }
+      // 兜底：市场目录自带字段（物品足够；舰船缺 mass/capacity/radius 时退回 0）。
+      setSelected({
+        typeID: typeId,
+        name: englishName,
+        groupName: "",
+        groupID: table.groupId[index],
+        categoryID: table.catId[index],
+        volume: table.volume[index],
+        portionSize: table.portionSize[index],
+      })
+      if (kind === "ship") setShipName(englishName)
+    } finally {
+      setResolving(false)
+    }
+  }
+
   const location = options.find((option) => option.value === locationValue)
 
   function add() {
@@ -904,7 +1164,7 @@ function PilotTypePicker({
           volume: selected.volume ?? 0,
           capacity: selected.capacity ?? 0,
           radius: selected.radius ?? 0,
-        }, shipName, location),
+        }, shipName, location, quantity),
       )
     } else {
       editor.update((current) => addItem(current, selected, quantity, location))
@@ -914,7 +1174,7 @@ function PilotTypePicker({
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-4xl">
+      <DialogContent className="max-w-6xl">
         <DialogHeader>
           <DialogTitle>
             {kind === "ship" ? tr("添加舰船") : tr("添加物品")}
@@ -933,60 +1193,182 @@ function PilotTypePicker({
             autoFocus
           />
         </div>
-        <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_260px]">
-          <ScrollArea className="h-[380px] rounded-lg border border-input/60">
-            {loading ? (
+        <div
+          className={cn(
+            "grid gap-3",
+            treeReady
+              ? "md:grid-cols-[220px_minmax(0,1fr)_260px]"
+              : "md:grid-cols-[minmax(0,1fr)_260px]",
+          )}
+        >
+          {treeReady ? (
+            <div className="h-[460px] overflow-hidden rounded-lg border border-input/60">
+              <CategoryTree
+                catalog={catalog as MarketCatalog}
+                activeId={nodeId}
+                onSelect={(id) => {
+                  setNodeId(id)
+                  setQuery("")
+                }}
+                locale={locale}
+                className="h-full"
+              />
+            </div>
+          ) : null}
+
+          <ScrollArea className="h-[460px] rounded-lg border border-input/60">
+            {query.trim() ? (
+              loading ? (
+                <div className="flex h-40 items-center justify-center gap-2 text-[11px] text-tertiary">
+                  <Loader2 className="size-4 animate-spin" /> {tr("搜索中…")}
+                </div>
+              ) : rows.length === 0 ? (
+                <div className="p-6 text-center text-[11px] text-tertiary">
+                  {tr("没有匹配结果")}
+                </div>
+              ) : (
+                <ul className="divide-y divide-border/60">
+                  {rows.map((row) => (
+                    <li key={row.typeID}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelected(row)
+                          if (kind === "ship") setShipName(row.displayName ?? row.name)
+                        }}
+                        className={cn(
+                          "flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-primary/5",
+                          selected?.typeID === row.typeID && "bg-primary/10",
+                        )}
+                      >
+                        <ItemIcon
+                          typeId={row.typeID}
+                          categoryId={row.categoryID}
+                          kind={kind}
+                          size={28}
+                          className="rounded-sm"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-[11px] font-medium">
+                            {row.displayName ?? row.name}
+                          </p>
+                          <p className="text-[9px] text-tertiary">
+                            {row.displayGroupName ?? row.groupName} · Type {row.typeID}
+                          </p>
+                        </div>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )
+            ) : catalogLoading ? (
               <div className="flex h-40 items-center justify-center gap-2 text-[11px] text-tertiary">
-                <Loader2 className="size-4 animate-spin" /> {tr("搜索中…")}
+                <Loader2 className="size-4 animate-spin" /> {tr("正在加载分类…")}
               </div>
-            ) : rows.length === 0 ? (
+            ) : !treeReady ? (
               <div className="p-6 text-center text-[11px] text-tertiary">
-                {query ? tr("没有匹配结果") : tr("输入名称开始搜索")}
+                {tr("输入名称开始搜索")}
+              </div>
+            ) : nodeId == null ? (
+              <div className="p-6 text-center text-[11px] text-tertiary">
+                {tr("在左侧选择分类，或输入名称搜索")}
+              </div>
+            ) : browseShown.length === 0 ? (
+              <div className="p-6 text-center text-[11px] text-tertiary">
+                {tr("该分类下没有匹配项")}
               </div>
             ) : (
-              <ul className="divide-y divide-border/60">
-                {rows.map((row) => (
-                  <li key={row.typeID}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelected(row)
-                        if (kind === "ship") setShipName(row.displayName ?? row.name)
-                      }}
-                      className={cn(
-                        "flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-primary/5",
-                        selected?.typeID === row.typeID && "bg-primary/10",
-                      )}
-                    >
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-[11px] font-medium">
-                          {row.displayName ?? row.name}
-                        </p>
-                        <p className="text-[9px] text-tertiary">
-                          {row.displayGroupName ?? row.groupName} · Type {row.typeID}
-                        </p>
-                      </div>
-                    </button>
-                  </li>
-                ))}
-              </ul>
+              <>
+                <ul className="divide-y divide-border/60">
+                  {browseShown.map((index) => {
+                    const table = (catalog as MarketCatalog).types
+                    const typeId = table.typeId[index]
+                    const shipMeta = kind === "ship" ? shipByType.get(typeId) : undefined
+                    // 物品按 namePair 出「主名 + 副名」，与物品市场列表同一口径；
+                    // 舰船沿用后端已本地化的 displayName + 群组名。
+                    const pair =
+                      kind === "ship"
+                        ? { main: shipMeta?.displayName ?? table.name[index], sub: "" }
+                        : namePair(cnNames.get(typeId), table.name[index], locale)
+                    const label = pair.main
+                    const sub = kind === "ship" ? (shipMeta?.displayGroupName ?? "") : pair.sub
+                    return (
+                      <li key={typeId}>
+                        <button
+                          type="button"
+                          onClick={() => void pickBrowse(index)}
+                          disabled={resolving}
+                          className={cn(
+                            "flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-primary/5",
+                            selected?.typeID === typeId && "bg-primary/10",
+                          )}
+                        >
+                          <ItemIcon
+                            typeId={typeId}
+                            categoryId={table.catId[index]}
+                            kind={kind}
+                            size={28}
+                            className="rounded-sm"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-[11px] font-medium">{label}</p>
+                            <p className="text-[9px] text-tertiary">
+                              {sub ? `${sub} · ` : ""}Type {typeId}
+                            </p>
+                          </div>
+                        </button>
+                      </li>
+                    )
+                  })}
+                </ul>
+                {browseIndices.length > PICKER_BROWSE_LIMIT ? (
+                  <p className="border-t border-border/60 px-3 py-2 text-[10px] text-tertiary">
+                    {tr("显示前 {shown} 条，输入关键词缩小范围", { shown: PICKER_BROWSE_LIMIT })}
+                  </p>
+                ) : null}
+              </>
             )}
           </ScrollArea>
-          <div className="space-y-3 rounded-lg border border-input/60 p-3">
-            {selected ? (
+
+          <div className="h-[460px] space-y-3 overflow-y-auto rounded-lg border border-input/60 p-3">
+            {resolving ? (
+              <div className="flex h-full min-h-48 items-center justify-center gap-2 text-[11px] text-tertiary">
+                <Loader2 className="size-4 animate-spin" /> {tr("搜索中…")}
+              </div>
+            ) : selected ? (
               <>
-                <div>
-                  <p className="text-[12px] font-medium">
-                    {selected.displayName ?? selected.name}
-                  </p>
-                  <p className="text-[10px] text-tertiary">
-                    {selected.displayGroupName ?? selected.groupName}
-                  </p>
+                <div className="flex items-center gap-2">
+                  <ItemIcon
+                    typeId={selected.typeID}
+                    categoryId={selected.categoryID}
+                    kind={kind}
+                    size={48}
+                  />
+                  <div className="min-w-0">
+                    <p className="truncate text-[12px] font-medium">
+                      {kind === "item"
+                        ? localizedName(selected.typeID, selected.name, selected.displayName)
+                        : (selected.displayName ?? selected.name)}
+                    </p>
+                    <p className="truncate text-[10px] text-tertiary">
+                      {selected.displayGroupName ?? selected.groupName}
+                    </p>
+                  </div>
                 </div>
                 {kind === "ship" ? (
-                  <Field label={tr("舰船名")}>
-                    <Input value={shipName} onChange={(event) => setShipName(event.target.value)} />
-                  </Field>
+                  <>
+                    <Field label={tr("舰船名")}>
+                      <Input value={shipName} onChange={(event) => setShipName(event.target.value)} />
+                    </Field>
+                    <Field label={tr("数量")}>
+                      <Input
+                        type="number"
+                        min={1}
+                        value={quantity}
+                        onChange={(event) => setQuantity(Math.max(1, Number(event.target.value) || 1))}
+                      />
+                    </Field>
+                  </>
                 ) : (
                   <Field label={tr("数量")}>
                     <Input

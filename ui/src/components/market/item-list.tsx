@@ -1,7 +1,8 @@
-import { ArrowDown, ArrowUp, Package } from "lucide-react"
+import { ArrowDown, ArrowUp } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 import { EmptyHint, LoadingHint, Pagination, SearchInput } from "@/components/commands/command-shared"
+import { ItemIcon } from "@/components/market/item-icon"
 import { ItemTooltip } from "@/components/market/item-tooltip"
 import type { RawMarketTypeInfo } from "@/lib/ipc"
 import {
@@ -195,7 +196,12 @@ export function ItemList({
                     active ? "bg-accent/60" : "hover:bg-accent/40"
                   )}
                 >
-                  <Package className="size-3.5 shrink-0 text-tertiary" />
+                  <ItemIcon
+                    typeId={row.typeId}
+                    categoryId={catalog.types.catId[index]}
+                    size={30}
+                    className="rounded-sm"
+                  />
                   <span className="min-w-0 flex-1">
                     <span data-i18n-skip className="block truncate text-[12px] leading-tight text-foreground">
                       {row.main}

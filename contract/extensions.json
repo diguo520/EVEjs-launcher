@@ -595,6 +595,83 @@
       "why": "2026-11-01 报障：覆盖式重新部署服务端之后，「重新给客户端打证书」打不上 —— 服务端自带的 Install-EvEJSCerts.ps1 卡在它自己的 node-forge 门上（它在**仓库根**做 require，而根 node_modules 是空的：启动器原来的「主服务器依赖」任务只跑 cd server && npm ci）。这条通道把整条链接进启动器：先自愈前置（安装根缺 node-forge 就补一次 npm ci），再跑同一个服务端脚本（脚本本身幂等：没装过就装、装过就按当前 CA/叶子覆盖两份 cacert.pem 并更新 CurrentUser\\Root），最后读盘复检把结论回给界面。"
     },
     {
+      "api": "enhancementStatus",
+      "channel": "enhancement:status",
+      "kind": "invoke",
+      "signature": "",
+      "params": [],
+      "why": "客户端增强（内置组件）状态。DLSS5 不走模组体系：不进入模组列表 / 市场 / 排序，而是启动器设置页里的一个内置组件。读取安装日志（客户端旁 _evejs/dlss5/install/active-install.json）与启动器状态，返回 未安装 / 已安装 / 有更新 / 需修复。只读，不联网、不启动 PowerShell。"
+    },
+    {
+      "api": "enhancementInstall",
+      "channel": "enhancement:install",
+      "kind": "invoke",
+      "signature": "",
+      "params": [],
+      "why": "安装内置 DLSS5 组件：只下载固定 URL + 固定 SHA-256 的包，解压到 _launcher/client-enhancements/dlss5/packages/<version>，再调包内固定 helper（Invoke-LauncherMod.ps1）的 install。安装是对物理客户端全局的；要求 EvEJSConfig.bat 已存在，避免 helper 反向写服务端配置。"
+    },
+    {
+      "api": "enhancementVerify",
+      "channel": "enhancement:verify",
+      "kind": "invoke",
+      "signature": "",
+      "params": [],
+      "why": "验证已安装的 DLSS5 载荷哈希与 helper 安装日志（helper verify），用于「看起来装了但不确定是否完整」的场景。"
+    },
+    {
+      "api": "enhancementUpdate",
+      "channel": "enhancement:update",
+      "kind": "invoke",
+      "signature": "",
+      "params": [],
+      "why": "升级内置 DLSS5 到当前启动器内置的最新受控版本。组件升级走启动器内置清单（固定 URL/SHA），不跟随上游 latest；与 install 复用同一套下载解压 + helper Ensure 流程。"
+    },
+    {
+      "api": "enhancementRemove",
+      "channel": "enhancement:remove",
+      "kind": "invoke",
+      "signature": "",
+      "params": [],
+      "why": "卸载内置 DLSS5：调 helper 的 prepare_remove 还原客户端原始文件，再清掉启动器状态与已解压的包。绝不删服务端文件。"
+    },
+    {
+      "api": "enhancementRecover",
+      "channel": "enhancement:recover",
+      "kind": "invoke",
+      "signature": "",
+      "params": [],
+      "why": "DLSS5 安装中断 / 客户端文件被改动后的恢复：调 helper 的 recover，按安装日志恢复或重新对齐载荷。"
+    },
+    {
+      "api": "enhancementRefresh",
+      "channel": "enhancement:refresh",
+      "kind": "invoke",
+      "signature": "",
+      "params": [],
+      "why": "强制拉一次远端组件清单（R2 `down/dlss5.json`，带缓存破坏参数）并刷新状态。免发版更新靠它：上游 DLSS5 更新后，我们测试并镜像到 R2、改清单，用户点刷新（或安装/更新）即可看到新版本，无需换启动器。拉取失败时静默沿用内置/缓存清单。"
+    },
+    {
+      "api": "enhancementSettingsGet",
+      "channel": "enhancement:settingsGet",
+      "kind": "invoke",
+      "signature": "account: string",
+      "params": [
+        "account"
+      ],
+      "why": "读某个账号档案的神经渲染（DLSS-NR）开关：该账号私有 ReShade.ini 里 [RenoDX.DLSS5] NeuralUplift。只读文件，不启动 helper。账号 key 会经稳定清洗（含短哈希）映射到 `_launcher/client-enhancements/dlss5/profiles/<key>`，不同账号各自独立。"
+    },
+    {
+      "api": "enhancementSettingsSave",
+      "channel": "enhancement:settingsSave",
+      "kind": "invoke",
+      "signature": "account: string, neural: boolean",
+      "params": [
+        "account",
+        "neural"
+      ],
+      "why": "写某个账号档案的神经渲染开关：首次保存该账号时调 helper prepare_profile 生成它自己的私有 ReShade.ini（AddonPath / LoadFromDllMain / NRToggleKey 等都来自 helper），再把 NeuralUplift 覆盖为用户选择。启动该账号的客户端时用 RESHADE_BASE_PATH_OVERRIDE 接上这份私有配置，实现按账号独立。"
+    },
+    {
       "api": "downloadCancel",
       "channel": "download:cancel",
       "kind": "invoke",
@@ -747,6 +824,11 @@
       "api": "onServerUpdateProgress",
       "channel": "server:updateProgress",
       "why": "服务端在线升级的事件流：`{phase, percent, message}`。phase 取 stopping/files/setup/save/data/starting/done/setup-pending/blocked；percent 是升级阶段本地 0–100，渲染层按下载 0–60、升级 60–100 合成总进度。save 阶段可能持续 15 分钟，界面必须显示「正在升级存档，请勿关闭」而不是假进度。"
+    },
+    {
+      "api": "onEnhancementProgress",
+      "channel": "enhancement:progress",
+      "why": "客户端增强（DLSS5）安装的进阶式进度：{phase, percent, message}。phase 取 download / verify / extract / install / profile / done。下载阶段按 received/total 折算 0–70，校验与解压 70–80，helper 安装 80–95，档案准备与收尾 95–100；渲染层只画一条总进度条并显示阶段文案，避免 110 MB 下载期间只有一个转圈。"
     }
   ]
 }
