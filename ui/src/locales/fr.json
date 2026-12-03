@@ -4131,5 +4131,10 @@
   "解压组件包": "Extraction du paquet",
   "安装到客户端": "Installation dans le client",
   "准备配置档案": "Préparation du profil",
-  "安装完成": "Installation terminée"
+  "安装完成": "Installation terminée",
+  "搜索整张表…": "Rechercher dans toute la table…",
+  "搜索整张表": "Rechercher dans toute la table",
+  "第 {current} / {pageCount} 页": "Page {current} / {pageCount}",
+  "当前页 {loaded} / 共 {rows} 行": "Page actuelle {loaded} / {rows} lignes au total",
+  "· 本页 {loaded} / {rows} 行": " · {loaded} / {rows} lignes sur cette page"
 }

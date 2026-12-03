@@ -43,7 +43,7 @@ pub async fn overview(repo_root: &Path) -> Value {
     .await
 }
 
-pub async fn table(repo_root: &Path, table: &str, limit: u32, offset: u32) -> Value {
+pub async fn table(repo_root: &Path, table: &str, limit: u32, offset: u32, search: &str) -> Value {
     call(
         repo_root,
         vec![
@@ -52,6 +52,7 @@ pub async fn table(repo_root: &Path, table: &str, limit: u32, offset: u32) -> Va
             arg(table),
             arg(limit.to_string()),
             arg(offset.to_string()),
+            arg(search),
         ],
     )
     .await

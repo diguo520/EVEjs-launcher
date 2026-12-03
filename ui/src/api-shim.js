@@ -83,7 +83,7 @@
     databaseOverview: function () { return request("database:overview", []); },
     databaseRestore: function (name) { return request("database:restore", [name]); },
     databaseSaveRow: function (table, values) { return request("database:save", [table, values]); },
-    databaseTable: function (table, limit, offset) { return request("database:table", [table, limit, offset]); },
+    databaseTable: function (table, limit, offset, search) { return request("database:table", [table, limit, offset, search]); },
     downloadCancel: function () { return request("download:cancel", []); },
     downloadClientIndex: function () { return request("download:clientIndex", []); },
     downloadIndex: function () { return request("download:index", []); },

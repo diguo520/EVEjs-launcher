@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react"
+import { useMemo } from "react"
+import { Loader2 } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -20,64 +21,77 @@ import {
 } from "@/components/ui/table"
 import { DbValueText } from "@/components/database/value-text"
 import type { DbTableModel } from "@/components/database/db-model"
+import { useLocale } from "@/components/shell/locale-provider"
 
-const PAGE_SIZES = ["25", "50", "100"]
+const PAGE_SIZES = [25, 50, 100, 200]
 
-/** 中栏「数据」页签：筛选 + 分页 + 可点选的数据表 */
+/** 中栏「数据」页签：整表搜索 + 真分页 + 可点选的数据表 */
 export function DataGrid({
   table,
   selectedKey,
   onSelect,
+  page,
+  pageSize,
+  search,
+  loading = false,
+  onSearchChange,
+  onPageChange,
+  onPageSizeChange,
 }: {
   table: DbTableModel
   selectedKey: string | null
   onSelect: (key: string | null) => void
+  page: number
+  pageSize: number
+  search: string
+  loading?: boolean
+  onSearchChange: (value: string) => void
+  onPageChange: (page: number) => void
+  onPageSizeChange: (size: number) => void
 }) {
-  const [filter, setFilter] = useState("")
-  const [pageSize, setPageSize] = useState("50")
-  const [page, setPage] = useState(1)
-
-  useEffect(() => {
-    setPage(1)
-  }, [table.name, filter, pageSize])
-
-  const size = Number(pageSize)
-
+  const { t } = useLocale()
+  const localPreview = table.loaded === undefined
   const filtered = useMemo(() => {
-    const q = filter.trim().toLowerCase()
-    if (!q) return table.data
+    const query = search.trim().toLowerCase()
+    if (!localPreview || !query) return table.data
     return table.data.filter((row) =>
       table.columns.some((column) =>
         String(row.values[column.name] ?? "")
           .toLowerCase()
-          .includes(q)
+          .includes(query)
       )
     )
-  }, [table, filter])
+  }, [localPreview, search, table])
 
-  const pageCount = Math.max(1, Math.ceil(filtered.length / size))
+  const totalRows = localPreview ? filtered.length : table.rows
+  const pageCount = Math.max(1, Math.ceil(totalRows / pageSize))
   const current = Math.min(page, pageCount)
-  const rows = filtered.slice((current - 1) * size, current * size)
+  const rows = localPreview
+    ? filtered.slice((current - 1) * pageSize, current * pageSize)
+    : table.data
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="flex min-h-0 flex-1 flex-col" aria-busy={loading}>
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-input px-3 py-2">
         <Input
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-          placeholder="筛选当前页数据…"
+          value={search}
+          onChange={(e) => onSearchChange(e.target.value)}
+          placeholder={t("搜索整张表…")}
           className="h-8 max-w-[240px] text-[12px]"
-          aria-label="筛选当前页数据"
+          aria-label={t("搜索整张表")}
         />
 
-        <Select value={pageSize} onValueChange={setPageSize}>
+        <Select
+          value={String(pageSize)}
+          onValueChange={(value) => onPageSizeChange(Number(value))}
+        >
           <SelectTrigger className="h-8 w-[112px] text-[12px]" aria-label="每页行数">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {PAGE_SIZES.map((v) => (
-              <SelectItem key={v} value={v}>
-                {v} 行 / 页
+            {PAGE_SIZES.map((value) => (
+              <SelectItem key={value} value={String(value)}>
+                {value} {t("行 / 页")}
               </SelectItem>
             ))}
           </SelectContent>
@@ -86,24 +100,27 @@ export function DataGrid({
         <div className="min-w-2 flex-1" />
 
         <span className="tabular text-[11px] text-muted-foreground">
-          第 {current} / {pageCount} 页
+          {t("第 {current} / {pageCount} 页", { current, pageCount })}
         </span>
         <Button
           size="sm"
           variant="outline"
-          disabled={current <= 1}
-          onClick={() => setPage(current - 1)}
+          disabled={loading || current <= 1}
+          onClick={() => onPageChange(current - 1)}
         >
-          上一页
+          {t("上一页")}
         </Button>
         <Button
           size="sm"
           variant="outline"
-          disabled={current >= pageCount}
-          onClick={() => setPage(current + 1)}
+          disabled={loading || current >= pageCount}
+          onClick={() => onPageChange(current + 1)}
         >
-          下一页
+          {t("下一页")}
         </Button>
+        {loading ? (
+          <Loader2 className="size-3.5 animate-spin text-primary" aria-hidden="true" />
+        ) : null}
       </div>
 
       <div className="min-h-0 flex-1 overflow-auto">
@@ -128,7 +145,7 @@ export function DataGrid({
                   colSpan={Math.max(1, table.columns.length)}
                   className="py-8 text-center text-[12px] text-tertiary"
                 >
-                  没有匹配的行
+                  {t("没有匹配的行")}
                 </TableCell>
               </TableRow>
             ) : null}
@@ -155,8 +172,10 @@ export function DataGrid({
       </div>
 
       <div className="tabular shrink-0 border-t border-input px-3 py-1.5 text-[11px] text-tertiary">
-        已加载 {filtered.length.toLocaleString("en-US")} 行 · 表内共{" "}
-        {table.rows.toLocaleString("en-US")} 行
+        {t("当前页 {loaded} / 共 {rows} 行", {
+          loaded: rows.length.toLocaleString("en-US"),
+          rows: totalRows.toLocaleString("en-US"),
+        })}
       </div>
     </div>
   )

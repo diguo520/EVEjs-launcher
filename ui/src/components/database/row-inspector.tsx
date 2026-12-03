@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/alert-dialog"
 import { DbValueText } from "@/components/database/value-text"
 import { primaryKeyLabel, type DbRow, type DbTableModel } from "@/components/database/db-model"
+import { useLocale } from "@/components/shell/locale-provider"
 
 /** 右栏：选中行的逐字段详情 + 删除 / 保存 */
 export function RowInspector({
@@ -32,12 +33,13 @@ export function RowInspector({
   onRefresh?: () => void
   className?: string
 }) {
+  const { t } = useLocale()
   return (
     <div className={cn("flex min-h-0 flex-col", className)}>
       <div className="flex shrink-0 items-center justify-between gap-2 px-3 pb-2 pt-2.5">
-        <span className="panel-label">行详情</span>
+        <span className="panel-label">{t("行详情")}</span>
         <span className="tabular truncate text-[10px] text-tertiary">
-          {row ? primaryKeyLabel(table, row) : "未选择"}
+          {row ? primaryKeyLabel(table, row) : t("未选择")}
         </span>
       </div>
 
@@ -57,7 +59,7 @@ export function RowInspector({
           </dl>
         ) : (
           <div className="grid h-full min-h-[160px] place-items-center">
-            <span className="text-[12px] text-tertiary">选择一行查看字段</span>
+            <span className="text-[12px] text-tertiary">{t("选择一行查看字段")}</span>
           </div>
         )}
       </div>

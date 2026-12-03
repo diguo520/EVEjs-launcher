@@ -20,6 +20,12 @@ export function TableBrowser({
   onInsert,
   loading,
   extra,
+  page,
+  pageSize,
+  search,
+  onSearchChange,
+  onPageChange,
+  onPageSizeChange,
   className,
 }: {
   table: DbTableModel
@@ -37,6 +43,12 @@ export function TableBrowser({
   loading?: boolean
   /** 额外读数（比如真实列数），拼在「N 列 · M 行」后面 */
   extra?: string
+  page: number
+  pageSize: number
+  search: string
+  onSearchChange: (value: string) => void
+  onPageChange: (page: number) => void
+  onPageSizeChange: (size: number) => void
   className?: string
 }) {
   const [tab, setTab] = useState("data")
@@ -51,12 +63,6 @@ export function TableBrowser({
           <div className="tabular mt-0.5 text-[11px] text-tertiary">
             {table.columns.length > 0 ? table.columns.length : extra ?? 0} 列 ·{" "}
             {table.rows.toLocaleString("en-US")} 行
-            {table.loaded !== undefined ? (
-              <span className="text-tertiary/70">
-                {" "}
-                · 已载入 {table.loaded.toLocaleString("en-US")} 行
-              </span>
-            ) : null}
           </div>
         </div>
 
@@ -109,7 +115,18 @@ export function TableBrowser({
         </TabsList>
 
         <TabsContent value="data" className="flex min-h-0 flex-1 flex-col">
-          <DataGrid table={table} selectedKey={selectedKey} onSelect={onSelectRow} />
+          <DataGrid
+            table={table}
+            selectedKey={selectedKey}
+            onSelect={onSelectRow}
+            page={page}
+            pageSize={pageSize}
+            search={search}
+            loading={loading}
+            onSearchChange={onSearchChange}
+            onPageChange={onPageChange}
+            onPageSizeChange={onPageSizeChange}
+          />
         </TabsContent>
 
         <TabsContent value="schema" className="flex min-h-0 flex-1 flex-col">

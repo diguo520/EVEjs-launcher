@@ -139,6 +139,21 @@ const extensions = fs.existsSync(EXTENSIONS_FILE)
 const extendedInvoke = [...calls.filter((c) => c.kind === "invoke")];
 const extendedSend = [...calls.filter((c) => c.kind === "send")];
 const extendedEvents = [...events];
+// 现役版已有通道的参数扩展（只改签名，不新增通道）。源工程重抽后仍按这里的签名生成 shim，
+// 否则 database:table 会退回三参数，界面传的 search 被 shim 丢掉。
+for (const item of extensions.overrides ?? []) {
+  const target = item.kind === "send" ? extendedSend : extendedInvoke;
+  const index = target.findIndex((entry) => entry.channel === item.channel);
+  if (index < 0) {
+    console.error("扩展覆盖找不到现役版通道，已中止：" + item.channel);
+    process.exit(1);
+  }
+  target[index] = {
+    ...target[index],
+    signature: item.signature ?? target[index].signature,
+    params: item.params ?? target[index].params
+  };
+}
 for (const item of extensions.invoke ?? []) {
   if (apiChannels.has(item.channel)) {
     console.error("扩展通道与现役版重名，已中止：" + item.channel);

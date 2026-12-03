@@ -309,11 +309,12 @@
       "api": "databaseTable",
       "channel": "database:table",
       "kind": "invoke",
-      "signature": "table: string, limit = 100, offset = 0",
+      "signature": "table: string, limit = 100, offset = 0, search = \"\"",
       "params": [
         "table",
         "limit",
-        "offset"
+        "offset",
+        "search"
       ]
     },
     {

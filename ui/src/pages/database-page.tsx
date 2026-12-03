@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
-import { FolderOpen } from "lucide-react"
+import { ChevronDown, ChevronRight, FolderOpen } from "lucide-react"
 
 import { formatBytes, toMB } from "@/lib/format"
 
 import { Panel, SectionHeading, StatTile } from "@/components/common/panel"
 import { Button } from "@/components/ui/button"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { TableList } from "@/components/database/table-list"
 import { TableBrowser } from "@/components/database/table-browser"
 import { RowInspector } from "@/components/database/row-inspector"
@@ -22,9 +23,9 @@ import { callOr, hasIpc } from "@/lib/ipc"
 import type { RawAck, RawDbBackups, RawDbOverview, RawDbTable } from "@/lib/ipc"
 import { DB_META, DB_TABLES } from "@/lib/mock"
 import { useLocale } from "@/components/shell/locale-provider"
+import { useMediaQuery } from "@/hooks/use-media-query"
 
-/** 单次载入的行数：SQLite 表可能几十万行，页面只拉前这么多，其余由总量读数交代 */
-const PAGE_ROWS = 200
+const WIDE_QUERY = "(min-width: 1024px)"
 
 const EMPTY_TABLE: DbTableModel = { name: "", rows: 0, columns: [], data: [] }
 
@@ -53,6 +54,14 @@ export function DatabasePage() {
   const [tableLoading, setTableLoading] = useState(false)
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
   const [backups, setBackups] = useState<RawDbBackups | null>(null)
+  const [backupOpen, setBackupOpen] = useState(false)
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(50)
+  const [searchInput, setSearchInput] = useState("")
+  const [search, setSearch] = useState("")
+  const [mobileTab, setMobileTab] = useState("tables")
+  const tableRequest = useRef(0)
+  const wide = useMediaQuery(WIDE_QUERY)
 
   /* ---------------- 读：概览 → 表清单 ---------------- */
 
@@ -80,13 +89,23 @@ export function DatabasePage() {
     void loadBackups()
   }, [loadOverview, loadBackups])
 
-  /* ---------------- 读：当前表（按需载入前若干行） ---------------- */
+  /* ---------------- 读：当前表（整表分页） ---------------- */
 
   const loadTable = useCallback(
-    async (name: string) => {
+    async (name: string, nextPage = page, nextPageSize = pageSize, nextSearch = search) => {
       if (!ipc || !name) return
+      const request = ++tableRequest.current
       setTableLoading(true)
-      const reply = await callOr<RawDbTable>("databaseTable", null, name, PAGE_ROWS, 0)
+      const offset = (Math.max(1, nextPage) - 1) * nextPageSize
+      const reply = await callOr<RawDbTable>(
+        "databaseTable",
+        null,
+        name,
+        nextPageSize,
+        offset,
+        nextSearch.trim()
+      )
+      if (request !== tableRequest.current) return
       setTableLoading(false)
       if (!reply?.ok) {
         toast.error(t("读表 {name} 失败", { name }), {
@@ -97,14 +116,22 @@ export function DatabasePage() {
       setLoaded(tableFromRaw(reply))
       setSelectedKey(null)
     },
-    [ipc]
+    [ipc, page, pageSize, search, t]
   )
 
   useEffect(() => {
     if (!ipc || !activeName) return
     setSelectedKey(null)
-    void loadTable(activeName)
-  }, [ipc, activeName, loadTable])
+    void loadTable(activeName, page, pageSize, search)
+  }, [ipc, activeName, page, pageSize, search, loadTable])
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setPage(1)
+      setSearch(searchInput.trim())
+    }, 250)
+    return () => window.clearTimeout(timer)
+  }, [searchInput])
 
   /* ---------------- 视图模型 ---------------- */
 
@@ -130,6 +157,26 @@ export function DatabasePage() {
 
   /* ---------------- 写 ---------------- */
 
+  function selectTable(name: string) {
+    setActiveName(name)
+    setPage(1)
+    setSearchInput("")
+    setSearch("")
+    setSelectedKey(null)
+    setMobileTab("data")
+  }
+
+  function changePageSize(size: number) {
+    setPageSize(size)
+    setPage(1)
+    setSelectedKey(null)
+  }
+
+  function changePage(nextPage: number) {
+    setPage(Math.max(1, nextPage))
+    setSelectedKey(null)
+  }
+
   async function deleteRow(key: string) {
     const row = activeTable.data.find((r) => r.key === key)
     if (!row) return
@@ -145,7 +192,7 @@ export function DatabasePage() {
     }
     setSelectedKey(null)
     toast.success("已删除 1 行")
-    await loadTable(activeTable.name)
+    await loadTable(activeTable.name, page, pageSize, search)
     await loadOverview()
   }
 
@@ -186,7 +233,7 @@ export function DatabasePage() {
     }
     toast.success(t("已从 {name} 恢复", { name: newest.name }))
     await loadOverview()
-    await loadTable(activeName)
+    await loadTable(activeName, page, pageSize, search)
   }
 
   /** 打开 `_local/gameStore`：主库、WAL 与服务端 schema 升级自动备份都在这里 */
@@ -222,13 +269,14 @@ export function DatabasePage() {
       return
     }
     toast.success("已新增 1 行（各列为空，请在表结构里补值）")
-    await loadTable(activeTable.name)
+    await loadTable(activeTable.name, page, pageSize, search)
     await loadOverview()
   }
 
   return (
-    <div className="space-y-4">
+    <div className="flex h-full min-h-0 flex-col gap-3">
       <SectionHeading
+        className="shrink-0"
         title="数据库"
         sub="// PERSISTENCE LAYER"
         actions={
@@ -238,7 +286,7 @@ export function DatabasePage() {
         }
       />
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="grid shrink-0 gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <StatTile
           label="DB SIZE"
           value={ipc ? toMB(overview?.sizeBytes) : DB_META.sizeMB}
@@ -281,13 +329,24 @@ export function DatabasePage() {
             : undefined
         }
         actions={
-          <Button size="sm" variant="ghost" onClick={() => void openGameStore()} disabled={!ipc}>
-            <FolderOpen />
-            {t("打开目录")}
-          </Button>
+          <div className="flex items-center gap-1">
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => setBackupOpen((open) => !open)}
+              aria-expanded={backupOpen}
+            >
+              {backupOpen ? <ChevronDown /> : <ChevronRight />}
+              {backupOpen ? t("收起") : t("展开")}
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => void openGameStore()} disabled={!ipc}>
+              <FolderOpen />
+              {t("打开目录")}
+            </Button>
+          </div>
         }
       >
-        {ipc ? (
+        {!backupOpen ? null : ipc ? (
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px]">
               <span className="tabular text-tertiary">
@@ -338,14 +397,14 @@ export function DatabasePage() {
       <Panel
         flush
         tag="// WORKBENCH"
-        title="数据浏览器"
+        title={t("数据浏览器")}
         meta={
           ipc
             ? t("{count} 张表已挂载{extra}", {
                 count: tables.length,
                 extra:
                   activeTable.loaded !== undefined
-                    ? t(" · 本表载入 {loaded} / {rows} 行", {
+                    ? t(" · 本页 {loaded} / {rows} 行", {
                         loaded: activeTable.loaded.toLocaleString("en-US"),
                         rows: activeTable.rows.toLocaleString("en-US"),
                       })
@@ -353,52 +412,110 @@ export function DatabasePage() {
               })
             : t("{count} 张表已挂载", { count: tables.length })
         }
-        className="min-h-[520px]"
-        bodyClassName="flex min-h-0"
+        className="min-h-0 flex-1"
+        bodyClassName="flex min-h-0 flex-1"
       >
-        <div className="grid min-h-0 w-full flex-1 grid-rows-[auto_auto_auto] lg:grid-rows-1 lg:grid-cols-[180px_1fr_220px]">
-          <TableList
-            tables={tables}
-            activeName={activeTable.name}
-            onSelect={(name) => {
-              setActiveName(name)
-              setSelectedKey(null)
-            }}
-            className="border-b border-input lg:border-b-0 lg:border-r"
-          />
-          <TableBrowser
-            table={activeTable}
-            selectedKey={selectedKey}
-            onSelectRow={setSelectedKey}
-            onBackup={() => void backup()}
-            onRestore={() => void restore()}
-            onRefresh={() => {
-              void loadOverview()
-              void loadTable(activeTable.name)
-            }}
-            onInsert={() => void insertRow()}
-            loading={tableLoading}
-            extra={t("{count} 列", { count: activeColumns })}
-            /* min-w-0：格子里是宽表格，不给它收缩的余地就会把整个网格撑出横向滚动 */
-            className="min-w-0 border-b border-input lg:border-b-0 lg:border-r"
-          />
-          <RowInspector
-            table={activeTable}
-            row={selectedRow}
-            onDelete={(key) => void deleteRow(key)}
-            onRefresh={() => void loadTable(activeTable.name)}
-          />
-        </div>
+        {wide ? (
+          <div className="grid min-h-0 w-full flex-1 grid-cols-[180px_minmax(0,1fr)_220px]">
+            <TableList
+              tables={tables}
+              activeName={activeTable.name}
+              onSelect={selectTable}
+              className="min-h-0 overflow-hidden border-r border-input"
+            />
+            <TableBrowser
+              table={activeTable}
+              selectedKey={selectedKey}
+              onSelectRow={setSelectedKey}
+              onBackup={() => void backup()}
+              onRestore={() => void restore()}
+              onRefresh={() => {
+                void loadOverview()
+                void loadTable(activeTable.name, page, pageSize, search)
+              }}
+              onInsert={() => void insertRow()}
+              loading={tableLoading}
+              extra={t("{count} 列", { count: activeColumns })}
+              page={page}
+              pageSize={pageSize}
+              search={searchInput}
+              onSearchChange={setSearchInput}
+              onPageChange={changePage}
+              onPageSizeChange={changePageSize}
+              className="min-h-0 min-w-0 overflow-hidden border-r border-input"
+            />
+            <RowInspector
+              table={activeTable}
+              row={selectedRow}
+              onDelete={(key) => void deleteRow(key)}
+              onRefresh={() => void loadTable(activeTable.name, page, pageSize, search)}
+              className="min-h-0 overflow-hidden"
+            />
+          </div>
+        ) : (
+          <Tabs
+            value={mobileTab}
+            onValueChange={setMobileTab}
+            className="flex min-h-0 w-full flex-1 flex-col"
+          >
+            <TabsList className="shrink-0 px-3">
+              <TabsTrigger value="tables">{t("数据表")}</TabsTrigger>
+              <TabsTrigger value="data">{t("数据")}</TabsTrigger>
+              <TabsTrigger value="row">{t("行详情")}</TabsTrigger>
+            </TabsList>
+            <TabsContent value="tables" className="flex min-h-0 flex-1 flex-col">
+              <TableList
+                tables={tables}
+                activeName={activeTable.name}
+                onSelect={selectTable}
+                className="min-h-0 flex-1 overflow-hidden"
+              />
+            </TabsContent>
+            <TabsContent value="data" className="flex min-h-0 flex-1 flex-col">
+              <TableBrowser
+                table={activeTable}
+                selectedKey={selectedKey}
+                onSelectRow={setSelectedKey}
+                onBackup={() => void backup()}
+                onRestore={() => void restore()}
+                onRefresh={() => {
+                  void loadOverview()
+                  void loadTable(activeTable.name, page, pageSize, search)
+                }}
+                onInsert={() => void insertRow()}
+                loading={tableLoading}
+                extra={t("{count} 列", { count: activeColumns })}
+                page={page}
+                pageSize={pageSize}
+                search={searchInput}
+                onSearchChange={setSearchInput}
+                onPageChange={changePage}
+                onPageSizeChange={changePageSize}
+                className="min-h-0 min-w-0 overflow-hidden"
+              />
+            </TabsContent>
+            <TabsContent value="row" className="flex min-h-0 flex-1 flex-col">
+              <RowInspector
+                table={activeTable}
+                row={selectedRow}
+                onDelete={(key) => void deleteRow(key)}
+                onRefresh={() => void loadTable(activeTable.name, page, pageSize, search)}
+                className="min-h-0 flex-1 overflow-hidden"
+              />
+            </TabsContent>
+          </Tabs>
+        )}
       </Panel>
 
       <DbPathBar
         path={ipc ? overview?.path ?? "" : DB_META.path}
         backupDir={backups?.directory ?? ""}
         backupCount={backups?.backups?.length ?? 0}
+        className="shrink-0"
         onRefresh={() => {
           void loadOverview()
           void loadBackups()
-          void loadTable(activeTable.name)
+          void loadTable(activeTable.name, page, pageSize, search)
         }}
       />
     </div>

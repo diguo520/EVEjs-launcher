@@ -72,7 +72,7 @@ export const api = {
   databaseOverview: (): Promise<unknown> => request("database:overview", []),
   databaseRestore: (name: string): Promise<unknown> => request("database:restore", [name]),
   databaseSaveRow: (table: string, values: Record<string, unknown>): Promise<unknown> => request("database:save", [table, values]),
-  databaseTable: (table: string, limit = 100, offset = 0): Promise<unknown> => request("database:table", [table, limit, offset]),
+  databaseTable: (table: string, limit = 100, offset = 0, search = ""): Promise<unknown> => request("database:table", [table, limit, offset, search]),
   downloadCancel: (): Promise<unknown> => request("download:cancel", []),
   downloadClientIndex: (): Promise<unknown> => request("download:clientIndex", []),
   downloadIndex: (): Promise<unknown> => request("download:index", []),

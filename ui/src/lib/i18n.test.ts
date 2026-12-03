@@ -173,7 +173,10 @@ describe("i18n", () => {
       "[启动器] 已加载模组: 共 {total} 个 · 启用 {enabled} · 禁用 {disabled}{conflicts}",
       // 图2/图3/图5 状态行
       "{count} 张表已挂载{extra}",
-      " · 本表载入 {loaded} / {rows} 行",
+      " · 本页 {loaded} / {rows} 行",
+      "搜索整张表…",
+      "第 {current} / {pageCount} 页",
+      "当前页 {loaded} / 共 {rows} 行",
       "{count} 个文件 · 约 {size}",
       "{count} 行 · 自动滚动",
       // 图4 服务卡片

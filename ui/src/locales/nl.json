@@ -4131,5 +4131,10 @@
   "解压组件包": "Pakket uitpakken",
   "安装到客户端": "Installeren in client",
   "准备配置档案": "Profiel voorbereiden",
-  "安装完成": "Installatie voltooid"
+  "安装完成": "Installatie voltooid",
+  "搜索整张表…": "Hele tabel doorzoeken…",
+  "搜索整张表": "Hele tabel doorzoeken",
+  "第 {current} / {pageCount} 页": "Pagina {current} / {pageCount}",
+  "当前页 {loaded} / 共 {rows} 行": "Huidige pagina {loaded} / {rows} rijen totaal",
+  "· 本页 {loaded} / {rows} 行": " · {loaded} / {rows} rijen op deze pagina"
 }

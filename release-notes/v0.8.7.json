@@ -1,0 +1,17 @@
+{
+  "version": "0.8.7",
+  "changelog": {
+    "zh": [
+      { "type": "opt", "text": "数据库浏览器改为固定高度工作台，数据表、数据和行详情分别滚动；窄窗口下改用三个页签，不再把页面无限拉长。" },
+      { "type": "opt", "text": "数据库浏览器支持整表搜索和 25 / 50 / 100 / 200 行真分页，翻页会查询整张表，不再只在前 200 行内筛选。" },
+      { "type": "opt", "text": "存档与备份区域默认折叠，减少数据库页首屏占用；备份目录和统计操作保持可直接访问。" },
+      { "type": "fix", "text": "修复物品与舰船图片请求使用非官方尺寸时返回 400、导致图标不显示的问题。" }
+    ],
+    "en": [
+      { "type": "opt", "text": "The database browser now uses a fixed-height workbench with independent scrolling for tables, data and row details; narrow windows switch to three tabs instead of stretching the page." },
+      { "type": "opt", "text": "The database browser now supports whole-table search and true pagination with 25 / 50 / 100 / 200 rows per page, querying the full table instead of filtering only the first 200 rows." },
+      { "type": "opt", "text": "The save and backup section is collapsed by default to reduce first-screen height, while backup folder and refresh actions remain directly accessible." },
+      { "type": "fix", "text": "Fixed item and ship icons failing to load when image requests used unsupported sizes and the EVE image service returned HTTP 400." }
+    ]
+  }
+}

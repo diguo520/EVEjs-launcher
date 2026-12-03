@@ -784,6 +784,21 @@
       "why": "数据库页的「打开目录」按钮。世界存档、WAL 与服务端 schema 升级自动备份（backup-<date>-pre-schema-<n>）都在 _local/gameStore；现役版没有打开这个目录的入口，用户只能照着界面上的只读路径手抄到资源管理器。这里复用 Tauri opener 打开目录，不改任何文件。"
     }
   ],
+  "overrides": [
+    {
+      "api": "databaseTable",
+      "channel": "database:table",
+      "kind": "invoke",
+      "signature": "table: string, limit = 100, offset = 0, search = \"\"",
+      "params": [
+        "table",
+        "limit",
+        "offset",
+        "search"
+      ],
+      "why": "数据库浏览器按整张表分页与搜索。现役版只接受 table/limit/offset，页面因此只能拉前 200 行再做本地翻页；这里扩展同一只读通道的参数，不新增 IPC 通道。database-cli.js 用参数化 LIKE 对全部列做 CAST(... AS TEXT) 搜索，并按主键（无主键时 rowid）稳定排序，避免翻页时行跳动。"
+    }
+  ],
   "send": [
     {
       "api": "windowHideToTray",

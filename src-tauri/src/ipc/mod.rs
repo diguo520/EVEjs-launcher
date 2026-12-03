@@ -545,6 +545,7 @@ async fn dispatch(
             &arg_str(args, 0),
             arg_u32(args, 1, 100),
             arg_u32(args, 2, 0),
+            &arg_str(args, 3),
         )
         .await),
         "database:backup" => Ok(db::backup(&root).await),

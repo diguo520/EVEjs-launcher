@@ -12,7 +12,7 @@ export interface DbRow {
 
 export interface DbTableModel {
   name: string
-  /** 表内总行数（页面只载入前若干行，见 loaded） */
+  /** 当前查询条件下的行数（没有搜索时就是表内总行数） */
   rows: number
   columns: DbColumn[]
   data: DbRow[]
@@ -64,8 +64,9 @@ export function tableFromRaw(raw: RawDbTable): DbTableModel {
     else if (entry && typeof entry.name === "string") keys.add(entry.name)
   }
   const columns = (raw.columns ?? []).map((column) => columnFromRaw(column, keys.has(column.name)))
+  const offset = typeof raw.offset === "number" ? raw.offset : 0
   const data = (raw.rows ?? []).map((row, index) => ({
-    key: rowKey(columns, raw.table, row as Record<string, DbValue>, index),
+    key: rowKey(columns, raw.table, row as Record<string, DbValue>, offset + index),
     values: row as Record<string, DbValue>,
   }))
   return {

@@ -1,5 +1,6 @@
 import { RefreshCw } from "lucide-react"
 
+import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 
 /** 底部：世界存档落地路径 + 备份目录 + 统计刷新 */
@@ -7,16 +8,23 @@ export function DbPathBar({
   path,
   backupDir,
   backupCount,
+  className,
   onRefresh,
 }: {
   path: string
   /** 备份目录（database:backups.directory） */
   backupDir: string
   backupCount: number
+  className?: string
   onRefresh: () => void
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-input bg-card/60 px-3 py-2">
+    <div
+      className={cn(
+        "flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-input bg-card/60 px-3 py-2",
+        className
+      )}
+    >
       <span className="panel-label shrink-0">DATABASE</span>
       <code className="tabular min-w-0 flex-1 truncate text-[12px] text-primary">
         {path || "—"}

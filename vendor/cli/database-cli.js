@@ -93,7 +93,11 @@ function databaseOverview(root) {
   }
 }
 
-function tableRows(root, table, limit = 100, offset = 0) {
+function escapeLike(value) {
+  return String(value).replace(/!/g, "!!").replace(/%/g, "!%").replace(/_/g, "!_");
+}
+
+function tableRows(root, table, limit = 100, offset = 0, search = "") {
   const Database = betterSqlite(root);
   const db = new Database(dbOf(root), { readonly: true });
   try {
@@ -102,9 +106,44 @@ function tableRows(root, table, limit = 100, offset = 0) {
     const primaryKeys = primaryKeyColumns(columns);
     const safeLimit = Math.max(1, Math.min(500, Number(limit) || 100));
     const safeOffset = Math.max(0, Number(offset) || 0);
-    const rows = db.prepare(`SELECT * FROM ${quoteIdentifier(name)} LIMIT ? OFFSET ?`).all(safeLimit, safeOffset);
-    const total = Number(db.prepare(`SELECT COUNT(*) AS count FROM ${quoteIdentifier(name)}`).get().count) || 0;
-    return { ok: true, table: name, columns, primaryKeys, rows, total, limit: safeLimit, offset: safeOffset };
+    const query = String(search || "").trim();
+    const where = query
+      ? ` WHERE (${columns
+          .map((column) => `CAST(${quoteIdentifier(column.name)} AS TEXT) LIKE ? ESCAPE '!'`)
+          .join(" OR ")})`
+      : "";
+    const params = query
+      ? columns.map(() => `%${escapeLike(query)}%`)
+      : [];
+    let orderBy = primaryKeys.length
+      ? ` ORDER BY ${primaryKeys.map((column) => quoteIdentifier(column.name)).join(", ")}`
+      : "";
+    if (!primaryKeys.length) {
+      const schema = db
+        .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?")
+        .get(name);
+      if (schema?.sql && !/\bWITHOUT\s+ROWID\b/i.test(schema.sql)) orderBy = " ORDER BY rowid";
+    }
+    const rows = db
+      .prepare(`SELECT * FROM ${quoteIdentifier(name)}${where}${orderBy} LIMIT ? OFFSET ?`)
+      .all(...params, safeLimit, safeOffset);
+    const total =
+      Number(
+        db
+          .prepare(`SELECT COUNT(*) AS count FROM ${quoteIdentifier(name)}${where}`)
+          .get(...params).count
+      ) || 0;
+    return {
+      ok: true,
+      table: name,
+      columns,
+      primaryKeys,
+      rows,
+      total,
+      limit: safeLimit,
+      offset: safeOffset,
+      search: query
+    };
   } finally {
     db.close();
   }
@@ -325,7 +364,12 @@ async function restoreBackup(root, name) {
 (async () => {
   const root = rootOf(repoRoot);
   if (cmd === "overview") console.log(JSON.stringify(databaseOverview(root)));
-  else if (cmd === "table") console.log(JSON.stringify(tableRows(root, arg1, arg2 || 100, process.argv[6] || 0)));
+  else if (cmd === "table")
+    console.log(
+      JSON.stringify(
+        tableRows(root, arg1, arg2 || 100, process.argv[6] || 0, process.argv[7] || "")
+      )
+    );
   else if (cmd === "save") {
     const values = JSON.parse(arg2 || "{}");
     console.log(JSON.stringify(writeRow(root, arg1, values, true)));
