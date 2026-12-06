@@ -312,8 +312,8 @@ export function diskVolumesFrom(
  * 真实自检项 → 原型自检项。
  *
  * 「修复」按钮只在后端真的有初始化动作时才给：init:run 支持 deps / db / market / client / ca
- * （见 src-tauri/src/init.rs 的 label_of）。其余项（Node、工具链）只能人工装，
- * 所以只给结论不给按钮 —— 原型里那套「点一下就变绿」的假修复不接。
+ * 以及官方安装器 node / rust / vsBuildTools（见 src-tauri/src/init.rs 的 label_of）。
+ * 没有后台动作的项只给结论，原型里那套「点一下就变绿」的假修复不接。
  */
 /**
  * 这些项的「修复」走**自动证书通道**（cert:ensure）：启动器自己补前置依赖再跑服务端证书脚本，
@@ -322,6 +322,9 @@ export function diskVolumesFrom(
 export const CERT_FIX_IDS = new Set(["caCert"])
 
 const INIT_KEY: Record<string, string> = {
+  node: "node",
+  rust: "rust",
+  vsBuildTools: "vsBuildTools",
   serverDeps: "deps",
   localDb: "db",
   market: "market",
@@ -356,7 +359,9 @@ export function envItemsFrom(report: RawEnvReport | null): CheckItem[] {
               hint: check.message,
               action: CERT_FIX_IDS.has(check.key)
                 ? t("重新为客户端安装证书")
-                : t("执行「{name}」初始化", { name: check.label }),
+                : ["node", "rust", "vsBuildTools"].includes(check.key)
+                  ? t("自动安装 {name}", { name: check.label })
+                  : t("执行「{name}」初始化", { name: check.label }),
               okDetail: check.message,
               done: t("{name} 初始化已执行，重新自检确认结果。", { name: check.label }),
             }

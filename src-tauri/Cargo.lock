@@ -1089,9 +1089,10 @@ dependencies = [
 
 [[package]]
 name = "evejs-launcher"
-version = "0.8.7"
+version = "0.8.8"
 dependencies = [
  "ed25519-dalek",
+ "flate2",
  "getrandom 0.4.3",
  "portable-pty",
  "serde",

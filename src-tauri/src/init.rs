@@ -25,7 +25,16 @@ use std::os::windows::process::CommandExt;
 use crate::win32::CREATE_NO_WINDOW;
 
 /// 初始化任务键（顺序即 UI 展示顺序）
-pub const KEYS: [&str; 5] = ["deps", "db", "market", "client", "ca"];
+pub const KEYS: [&str; 8] = [
+    "deps",
+    "db",
+    "market",
+    "client",
+    "ca",
+    "node",
+    "rust",
+    "vsBuildTools",
+];
 
 /// 客户端路径探测候选（EVE 常见安装位置，含 exefile.exe 判定）。
 ///
@@ -55,6 +64,9 @@ pub fn label_of(key: &str) -> &'static str {
         "market" => "市场服务二进制",
         "client" => "客户端路径",
         "ca" => "客户端证书 CA",
+        "node" => "Node.js 运行时",
+        "rust" => "Rust / Cargo 工具链",
+        "vsBuildTools" => "VS C++ 构建工具",
         _ => "",
     }
 }
@@ -166,12 +178,19 @@ fn join_bat(lines: Vec<String>) -> String {
     lines.join("\r\n")
 }
 
+/// 自动安装完 Node / Rust 后，当前进程和临时 cmd 的 PATH 都还是旧环境；
+/// 初始化 bat 显式把这些默认安装位置排到前面，避免“装好了但 npm/cargo 找不到”。
+fn toolchain_path_line() -> String {
+    r#"set "PATH=%ProgramFiles%\nodejs;%USERPROFILE%\.cargo\bin;%PATH%""#.to_string()
+}
+
 /// bat 任务定义：返回临时 bat 内容；None 表示缺少前置条件（如未装 MSVC）
 fn build_bat(key: &str, root: &Path) -> Option<String> {
     match key {
         "deps" => Some(join_bat(vec![
             "@echo off".to_string(),
             "chcp 65001 >nul 2>&1".to_string(),
+            toolchain_path_line(),
             format!("cd /d \"{}\"", root.join("server").to_string_lossy()),
             "call npm ci --no-audit --no-fund".to_string(),
             "exit /b %errorlevel%".to_string(),
@@ -182,6 +201,7 @@ fn build_bat(key: &str, root: &Path) -> Option<String> {
         "db" => Some(join_bat(vec![
             "@echo off".to_string(),
             "chcp 65001 >nul 2>&1".to_string(),
+            toolchain_path_line(),
             format!(
                 "call \"{}\" /force",
                 root.join("tools")
@@ -203,6 +223,7 @@ fn build_bat(key: &str, root: &Path) -> Option<String> {
             Some(join_bat(vec![
                 "@echo off".to_string(),
                 "chcp 65001 >nul 2>&1".to_string(),
+                toolchain_path_line(),
                 format!("call \"{}\" >nul 2>&1", vcvars.to_string_lossy()),
                 "if errorlevel 1 (echo MSVC env init failed & exit /b 1)".to_string(),
                 format!(
@@ -226,6 +247,7 @@ fn build_bat(key: &str, root: &Path) -> Option<String> {
             Some(join_bat(vec![
                 "@echo off".to_string(),
                 "chcp 65001 >nul 2>&1".to_string(),
+                toolchain_path_line(),
                 format!("call \"{}\"", setup.to_string_lossy()),
                 "exit /b %errorlevel%".to_string(),
             ]))
@@ -318,6 +340,18 @@ pub fn run_init(app: &AppHandle, key: &str) -> Value {
     );
     if key == "ca" {
         push_colored(app, "36", &format!("[初始化] {CA_PRE_NOTE}"));
+    }
+
+    if crate::env_install::is_supported(key) {
+        if let Some(reason) = crate::danger::blocked_by_services(&state) {
+            return json!({ "ok": false, "reason": reason });
+        }
+        state.init.begin(key, Some(0));
+        emit_init(app);
+        let app_task = app.clone();
+        let key_owned = key.to_string();
+        std::thread::spawn(move || run_official_install(&app_task, &key_owned));
+        return json!({ "ok": true });
     }
 
     if key == "client" {
@@ -428,6 +462,44 @@ pub fn run_init(app: &AppHandle, key: &str) -> Value {
     json!({ "ok": true })
 }
 
+/// 官方工具链安装：下载 → 校验 → 安装。Node 和 VS 的 UAC 由安装器自己弹。
+fn run_official_install(app: &AppHandle, key: &str) {
+    let Some(state) = app.try_state::<AppState>() else {
+        return;
+    };
+    let work_dir = state.runtime.temp.join("env-install");
+    let label = label_of(key);
+    let app_progress = app.clone();
+    let key_progress = key.to_string();
+    let mut last_progress = u32::MAX;
+    let result = crate::env_install::install(
+        key,
+        &work_dir,
+        |pct, stage| {
+            if pct == last_progress {
+                return;
+            }
+            last_progress = pct;
+            if let Some(state) = app_progress.try_state::<AppState>() {
+                state.init.set_progress(&key_progress, pct);
+            }
+            emit_init(&app_progress);
+            if matches!(pct, 5 | 80 | 85 | 100) {
+                push(&app_progress, &format!("[环境安装] {stage}"));
+            }
+        },
+        |line| push(app, line),
+    );
+    match result {
+        Ok(()) => push_colored(app, "32", &format!("════ [环境安装] {label} 完成 ✓")),
+        Err(err) => push_colored(app, "31", &format!("════ [环境安装] {label} 失败：{err}")),
+    }
+    if let Some(state) = app.try_state::<AppState>() {
+        state.init.finish(key);
+    }
+    emit_init(app);
+}
+
 /// 逐块读子进程输出 → 推送到 system 页签，并把输出事件数换算成进度（+2/次，上限 90）
 fn spawn_pump<R: Read + Send + 'static>(
     app: &AppHandle,
@@ -529,6 +601,17 @@ mod tests {
             assert!(!label_of(key).is_empty(), "{key} 缺少中文标签");
         }
         assert_eq!(label_of("nope"), "");
+    }
+
+    #[test]
+    fn official_toolchain_keys_are_installable_init_tasks() {
+        for key in ["node", "rust", "vsBuildTools"] {
+            assert!(KEYS.contains(&key), "{key} 必须是 init:run 的可执行任务");
+            assert!(
+                crate::env_install::is_supported(key),
+                "{key} 必须映射到官方安装器"
+            );
+        }
     }
 
     #[test]

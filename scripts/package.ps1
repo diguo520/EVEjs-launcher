@@ -111,7 +111,7 @@ EvEJS 启动器（Tauri 2 便携版）v$version
 - 需要 Microsoft Edge WebView2 运行时（Win11 与较新的 Win10 已内置）。
   若提示缺少 WebView2：启动器会弹出中文指引，联网时点「是」打开官方下载页；
   离线时请先在别的机器下载 MicrosoftEdgeWebview2Setup.exe 拷过来安装。
-- 服务端功能需要系统已装 Node.js（与现役 Electron 版一致）。
+- 服务端需要 Node.js；环境自检里缺 Node.js / Rust / VS Build Tools 时，可直接点「自动安装」从官方源下载安装。
 
 体积与安全
 ----------

@@ -96,6 +96,14 @@ pub const HANDLED: &[&str] = &[
     "server:updateApply",
     "server:updateCheck",
     "server:updateDownload",
+    // 远程 Linux 服务端部署（本工程扩展，契约见 contract/extensions.json）：
+    // Windows 自带 OpenSSH 连远端，在远端用发布包自带的 Docker Compose 部署。
+    "remote:linuxTest",
+    "remote:linuxCheck",
+    "remote:linuxDeploy",
+    "remote:linuxAction",
+    "remote:linuxLogs",
+    "remote:linuxCancel",
     "engage:start",
     "engage:stop",
     "env:check",

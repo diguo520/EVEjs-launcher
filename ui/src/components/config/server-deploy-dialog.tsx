@@ -1,5 +1,15 @@
 import * as React from "react"
-import { CheckCircle2, FolderOpen, Loader2, Rocket, ShieldCheck } from "lucide-react"
+import {
+  AlertTriangle,
+  CheckCircle2,
+  FolderOpen,
+  KeyRound,
+  Loader2,
+  Rocket,
+  Server,
+  ShieldCheck,
+  Terminal,
+} from "lucide-react"
 import { toast } from "sonner"
 
 import { callOr, hasIpc, subscribe } from "@/lib/ipc"
@@ -29,6 +39,8 @@ import { Switch } from "@/components/ui/switch"
 type DeployPurpose = "server" | "play"
 type MarketSeed = "none" | "v1" | "v2" | "v3" | "v4"
 type DeployPhase = "idle" | "checked" | "running" | "done" | "error" | "canceled"
+type DeployMode = "local" | "remote"
+type AuthMode = "key" | "agent" | "pass"
 
 interface RemoteServer {
   ok?: boolean
@@ -68,6 +80,46 @@ interface ResultRow {
   label: string
   title: string
   detail: string
+}
+
+interface RemoteCheck {
+  id?: string
+  label?: string
+  status?: "ok" | "warn" | "fail" | string
+  detail?: string
+}
+
+interface RemoteTestResult {
+  ok?: boolean
+  needsTrust?: boolean
+  fingerprint?: string
+  hostKey?: string
+  host?: string
+  port?: number
+  user?: string
+  system?: string
+  reason?: string
+}
+
+/** 发布包版本号以文件名为准（清单里偶尔把 `261130.2` 写成 `261130.`）。 */
+function releaseVersion(remote: RemoteServer | null): string {
+  if (!remote) return ""
+  const version = remote.latestVersion || ""
+  if (version.endsWith(".")) {
+    const match = remote.file?.match(/^EveJS-(.+)\.zip$/i)
+    if (match?.[1]) return match[1]
+  }
+  return version
+}
+
+function remoteRow(check: RemoteCheck): ResultRow {
+  const label =
+    check.status === "fail" ? "[FAIL]" : check.status === "warn" ? "[warn]" : "[ok]"
+  return {
+    label,
+    title: check.label || check.id || "",
+    detail: check.detail || "",
+  }
 }
 
 const PHASE_TITLES: Record<string, string> = {
@@ -173,11 +225,65 @@ export function ServerDeployDialog({
   const [logPath, setLogPath] = React.useState("")
   const [deployedRoot, setDeployedRoot] = React.useState("")
 
+  // 远程 Linux 模式
+  const [mode, setMode] = React.useState<DeployMode>("local")
+  const [host, setHost] = React.useState("")
+  const [sshPort, setSshPort] = React.useState("22")
+  const [sshUser, setSshUser] = React.useState("")
+  const [authMode, setAuthMode] = React.useState<AuthMode>("key")
+  const [keyPath, setKeyPath] = React.useState("")
+  const [sshPassword, setSshPassword] = React.useState("")
+  const [rememberPassword, setRememberPassword] = React.useState(true)
+  const [remoteDir, setRemoteDir] = React.useState("/srv/evejs")
+  const [remoteAutoStart, setRemoteAutoStart] = React.useState(true)
+  const [remoteTrusted, setRemoteTrusted] = React.useState(false)
+  const [pendingTrust, setPendingTrust] = React.useState<{
+    fingerprint: string
+    hostKey: string
+  } | null>(null)
+  const [remoteChecked, setRemoteChecked] = React.useState(false)
+
   const busy = phase === "running"
   const canRun =
     Boolean(target.trim()) &&
     Boolean(latest?.file) &&
     (purpose === "server" || Boolean(clientPath.trim()))
+  const remoteReady =
+    Boolean(host.trim()) &&
+    Boolean(sshUser.trim()) &&
+    Boolean(latest?.file) &&
+    (authMode === "agent" || authMode === "pass" || Boolean(keyPath.trim()))
+
+  const remoteOptions = React.useCallback(
+    (extra?: Record<string, unknown>) => ({
+      host: host.trim(),
+      port: Number(sshPort) || 22,
+      user: sshUser.trim(),
+      auth: authMode,
+      keyPath: keyPath.trim(),
+      sshPassword: authMode === "pass" ? sshPassword : "",
+      rememberPassword: authMode === "pass" ? rememberPassword : false,
+      remoteDir: remoteDir.trim(),
+      marketSeed,
+      autoStart: remoteAutoStart,
+      file: latest?.file ?? "",
+      version: releaseVersion(latest),
+      ...extra,
+    }),
+    [
+      host,
+      sshPort,
+      sshUser,
+      authMode,
+      keyPath,
+      sshPassword,
+      rememberPassword,
+      remoteDir,
+      marketSeed,
+      remoteAutoStart,
+      latest,
+    ]
+  )
 
   const invalidateCheck = React.useCallback(() => {
     if (busy) return
@@ -386,7 +492,7 @@ export function ServerDeployDialog({
     if (!hasIpc()) return
     setStopping(true)
     const result = await callOr<{ ok?: boolean; reason?: string }>(
-      "serverDeployCancel",
+      mode === "remote" ? "remoteLinuxCancel" : "serverDeployCancel",
       null
     )
     if (!result?.ok) {
@@ -397,12 +503,207 @@ export function ServerDeployDialog({
 
   async function openLog() {
     if (!hasIpc()) return
+    if (mode === "remote") {
+      setStopping(false)
+      const result = await callOr<{ ok?: boolean; reason?: string; lines?: string[] }>(
+        "remoteLinuxLogs",
+        null,
+        remoteOptions({ trust: true })
+      )
+      if (result?.ok && result.lines) {
+        setLogLines(result.lines.slice(-240))
+      } else {
+        toast.error(result?.reason || t("部署失败"))
+      }
+      return
+    }
     const result = await callOr<{ ok?: boolean; reason?: string }>(
       "serverDeployOpenLog",
       null
     )
     if (!result?.ok) {
       toast.error(result?.reason || t("部署失败"))
+    }
+  }
+
+  async function testRemote(trust?: { fingerprint: string; hostKey: string }) {
+    if (!hasIpc()) {
+      setError(t("请在启动器中使用此功能"))
+      return
+    }
+    if (!host.trim() || !sshUser.trim()) {
+      setError(t("请填写远程主机与用户名"))
+      return
+    }
+    if (authMode === "key" && !keyPath.trim()) {
+      setError(t("请选择 SSH 私钥文件"))
+      return
+    }
+    setPhase("running")
+    setBusyAction("check")
+    setLastAction("check")
+    setError("")
+    setProgress(10)
+    setMessage(t("正在测试 SSH 连接…"))
+    const result = await callOr<RemoteTestResult>(
+      "remoteLinuxTest",
+      null,
+      remoteOptions({
+        trust: Boolean(trust),
+        fingerprint: trust?.fingerprint ?? "",
+      })
+    )
+    if (!result) {
+      setPhase("error")
+      setBusyAction(null)
+      setError(t("部署失败"))
+      return
+    }
+    if (result.needsTrust) {
+      setPendingTrust({
+        fingerprint: result.fingerprint || "",
+        hostKey: result.hostKey || "",
+      })
+      setPhase("idle")
+      setBusyAction(null)
+      setProgress(0)
+      setMessage(t("首次连接：请确认主机指纹"))
+      return
+    }
+    if (!result.ok) {
+      setPhase("error")
+      setBusyAction(null)
+      setError(result.reason || t("SSH 连接失败"))
+      return
+    }
+    setRemoteTrusted(true)
+    setPendingTrust(null)
+    setPhase("idle")
+    setBusyAction(null)
+    setProgress(100)
+    setMessage(
+      `${result.user || sshUser}@${result.host || host}${
+        result.system ? ` · ${result.system}` : ""
+      }`
+    )
+    toast.success(t("SSH 连接成功"))
+  }
+
+  async function checkRemote() {
+    if (!hasIpc()) {
+      setError(t("请在启动器中使用此功能"))
+      return
+    }
+    if (!remoteTrusted) {
+      setError(t("请先测试并信任 SSH 主机"))
+      return
+    }
+    setPhase("running")
+    setBusyAction("check")
+    setLastAction("check")
+    setError("")
+    setResults([])
+    setProgress(15)
+    setMessage(t("正在检查远程环境…"))
+    const result = await callOr<{ ok?: boolean; checks?: RemoteCheck[]; reason?: string }>(
+      "remoteLinuxCheck",
+      null,
+      remoteOptions({ trust: true })
+    )
+    setBusyAction(null)
+    if (!result) {
+      setPhase("error")
+      setError(t("部署失败"))
+      return
+    }
+    setResults((result.checks ?? []).map(remoteRow))
+    if (result.ok) {
+      setPhase("checked")
+      setRemoteChecked(true)
+      setProgress(100)
+      setMessage(t("远程环境检查通过"))
+      toast.success(t("环境检查通过"))
+    } else {
+      setPhase("error")
+      setProgress(0)
+      setError(result.reason || t("环境检查未通过"))
+    }
+  }
+
+  async function deployRemote() {
+    if (!hasIpc()) {
+      setError(t("请在启动器中使用此功能"))
+      return
+    }
+    if (!remoteTrusted) {
+      setError(t("请先测试并信任 SSH 主机"))
+      return
+    }
+    if (!remoteChecked) {
+      setError(t("请先通过远程环境检查"))
+      return
+    }
+    if (!latest?.file) {
+      setError(t("部署失败"))
+      return
+    }
+    if (marketSeed === "none" && remoteAutoStart) {
+      setError(t("未生成市场数据库时服务无法正常启动；请选择一种市场种子，或关闭自动启动。"))
+      return
+    }
+    setPhase("running")
+    setBusyAction("install")
+    setLastAction("install")
+    setStopping(false)
+    setError("")
+    setResults([])
+    setLogLines([])
+    setProgress(2)
+    setMessage(t("正在远程部署…"))
+    const result = await callOr<DeployResult>(
+      "remoteLinuxDeploy",
+      null,
+      remoteOptions({ trust: true })
+    )
+    if (!result) {
+      setPhase("error")
+      setBusyAction(null)
+      setError(t("部署失败"))
+      return
+    }
+    if (result.canceled) {
+      setPhase("canceled")
+      setBusyAction(null)
+      setMessage(result.reason || t("远程部署已停止"))
+      return
+    }
+    if (!result.ok) {
+      setPhase("error")
+      setBusyAction(null)
+      setError(result.reason || t("远程部署失败"))
+      return
+    }
+    setPhase("done")
+    setBusyAction(null)
+    setProgress(100)
+    setMessage(t("远程部署完成"))
+    setDeployedRoot(result.root || `${sshUser}@${host}:${remoteDir}`)
+    toast.success(t("部署完成"))
+  }
+
+  async function remoteAction(action: "start" | "stop" | "restart" | "status") {
+    if (!hasIpc()) return
+    const result = await callOr<{ ok?: boolean; reason?: string; output?: string }>(
+      "remoteLinuxAction",
+      null,
+      remoteOptions({ trust: true }),
+      action
+    )
+    if (result?.ok) {
+      if (result.output) setLogLines(result.output.split(/\r?\n/).slice(-240))
+      toast.success(t("远程操作完成"))
+    } else {
+      toast.error(result?.reason || t("远程操作失败"))
     }
   }
 
@@ -438,12 +739,42 @@ export function ServerDeployDialog({
             {t("完整部署服务端")}
           </DialogTitle>
           <DialogDescription>
-            {t("使用服务端发布包自带的完整安装向导；先检查环境，再安装依赖、数据库、证书与可选组件。")}
+            {mode === "remote"
+              ? t("通过 SSH 在远程 Linux 上用发布包自带的 Docker Compose 部署；先测试连接、检查环境，再开始部署。")
+              : t("使用服务端发布包自带的完整安装向导；先检查环境，再安装依赖、数据库、证书与可选组件。")}
           </DialogDescription>
         </DialogHeader>
 
         <div className="grid gap-4 md:grid-cols-[285px_minmax(0,1fr)]">
           <div className="space-y-4 rounded-lg border border-border bg-secondary/25 p-3">
+            <div className="grid grid-cols-2 gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant={mode === "local" ? "default" : "outline"}
+                onClick={() => setMode("local")}
+                disabled={busy}
+              >
+                <Server className="mr-1 size-3.5" />
+                {t("Windows 本机")}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={mode === "remote" ? "default" : "outline"}
+                onClick={() => {
+                  setMode("remote")
+                  // 远端 compose 的 market 服务启动前必须已有市场库，切到远程时默认给一个可用种子
+                  if (marketSeed === "none") setMarketSeed("v1")
+                }}
+                disabled={busy}
+              >
+                <Terminal className="mr-1 size-3.5" />
+                {t("远程 Linux")}
+              </Button>
+            </div>
+            {mode === "local" ? (
+              <>
             <div className="space-y-2">
               <div className="text-[11px] font-medium text-muted-foreground">
                 {t("部署目录")}
@@ -609,6 +940,273 @@ export function ServerDeployDialog({
                 <span className="text-foreground">{t("原生 Windows")}</span>
               </div>
             </div>
+              </>
+            ) : (
+              <>
+            <div className="space-y-2">
+              <div className="text-[11px] font-medium text-muted-foreground">
+                {t("主机地址")}
+              </div>
+              <div className="flex gap-2">
+                <Input
+                  value={host}
+                  onChange={(event) => {
+                    setHost(event.target.value)
+                    setRemoteTrusted(false)
+                    setRemoteChecked(false)
+                  }}
+                  placeholder="192.168.1.10"
+                  disabled={busy}
+                />
+                <Input
+                  className="w-20"
+                  value={sshPort}
+                  onChange={(event) => {
+                    setSshPort(event.target.value)
+                    setRemoteTrusted(false)
+                    setRemoteChecked(false)
+                  }}
+                  placeholder="22"
+                  disabled={busy}
+                />
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <div className="text-[11px] font-medium text-muted-foreground">
+                {t("SSH 用户名")}
+              </div>
+              <Input
+                value={sshUser}
+                onChange={(event) => {
+                  setSshUser(event.target.value)
+                  setRemoteTrusted(false)
+                  setRemoteChecked(false)
+                }}
+                placeholder="ubuntu"
+                disabled={busy}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <div className="text-[11px] font-medium text-muted-foreground">
+                {t("认证方式")}
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={authMode === "key" ? "default" : "outline"}
+                  onClick={() => {
+                    setAuthMode("key")
+                    setRemoteTrusted(false)
+                    setRemoteChecked(false)
+                  }}
+                  disabled={busy}
+                >
+                  <KeyRound className="mr-1 size-3.5" />
+                  {t("私钥")}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={authMode === "agent" ? "default" : "outline"}
+                  onClick={() => {
+                    setAuthMode("agent")
+                    setRemoteTrusted(false)
+                    setRemoteChecked(false)
+                  }}
+                  disabled={busy}
+                >
+                  {t("ssh-agent")}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={authMode === "pass" ? "default" : "outline"}
+                  onClick={() => {
+                    setAuthMode("pass")
+                    setRemoteTrusted(false)
+                    setRemoteChecked(false)
+                  }}
+                  disabled={busy}
+                >
+                  {t("密码")}
+                </Button>
+              </div>
+              {authMode === "key" ? (
+                <Input
+                  value={keyPath}
+                  onChange={(event) => {
+                    setKeyPath(event.target.value)
+                    setRemoteTrusted(false)
+                    setRemoteChecked(false)
+                  }}
+                  placeholder={"D:\\keys\\id_ed25519"}
+                  disabled={busy}
+                />
+              ) : authMode === "agent" ? (
+                <p className="text-[10px] leading-relaxed text-muted-foreground">
+                  {t("使用 Windows 上已启动的 OpenSSH Authentication Agent 里的密钥。")}
+                </p>
+              ) : (
+                <>
+                  <Input
+                    type="password"
+                    value={sshPassword}
+                    onChange={(event) => {
+                      setSshPassword(event.target.value)
+                      setRemoteTrusted(false)
+                      setRemoteChecked(false)
+                    }}
+                    placeholder={t("留空则使用已保存的密码")}
+                    disabled={busy}
+                  />
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-[10px] text-muted-foreground">
+                      {t("记住密码（DPAPI 加密保存）")}
+                    </span>
+                    <Switch
+                      checked={rememberPassword}
+                      onCheckedChange={setRememberPassword}
+                      disabled={busy}
+                    />
+                  </div>
+                </>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              <div className="text-[11px] font-medium text-muted-foreground">
+                {t("远程目录")}
+              </div>
+              <Input
+                value={remoteDir}
+                onChange={(event) => {
+                  setRemoteDir(event.target.value)
+                  setRemoteTrusted(false)
+                  setRemoteChecked(false)
+                }}
+                placeholder="/srv/evejs"
+                disabled={busy}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <div className="text-[11px] font-medium text-muted-foreground">
+                {t("市场种子")}
+              </div>
+              <Select
+                value={marketSeed}
+                onValueChange={(value) => {
+                  setMarketSeed(value as MarketSeed)
+                  setRemoteChecked(false)
+                }}
+                disabled={busy}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">{t("无独立市场")}</SelectItem>
+                  <SelectItem value="v1">{t("v1 合成起步市场")}</SelectItem>
+                  <SelectItem value="v2">{t("v2 静寂星域快照")}</SelectItem>
+                  <SelectItem value="v3">{t("v3 Jita 成本定价")}</SelectItem>
+                  <SelectItem value="v4">{t("v4 钢铁侠")}</SelectItem>
+                </SelectContent>
+              </Select>
+              <p className="text-[10px] leading-relaxed text-muted-foreground">
+                {t(MARKET_HELP[marketSeed])}
+              </p>
+              {marketSeed === "none" && remoteAutoStart ? (
+                <p className="text-[10px] leading-relaxed text-warning">
+                  {t("未生成市场数据库时服务无法正常启动；请选择一种市场种子，或关闭自动启动。")}
+                </p>
+              ) : null}
+            </div>
+
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-[11px] text-muted-foreground">
+                {t("部署完成后自动启动")}
+              </span>
+              <Switch
+                checked={remoteAutoStart}
+                onCheckedChange={(checked) => {
+                  setRemoteAutoStart(checked)
+                  setRemoteChecked(false)
+                }}
+                disabled={busy}
+              />
+            </div>
+
+            {pendingTrust ? (
+              <div className="rounded-md border border-warning/40 bg-warning/5 p-2.5 text-[10px]">
+                <div className="flex items-center gap-1 font-medium text-warning">
+                  <AlertTriangle className="size-3.5" />
+                  {t("首次连接需确认主机指纹")}
+                </div>
+                <div className="mt-1 break-all font-mono text-foreground">
+                  {pendingTrust.fingerprint}
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  className="mt-2"
+                  onClick={() => void testRemote(pendingTrust)}
+                  disabled={busy}
+                >
+                  {t("信任并继续")}
+                </Button>
+              </div>
+            ) : remoteTrusted ? (
+              <div className="flex items-center gap-1 rounded-md border border-success/40 bg-success/5 p-2.5 text-[10px] text-success">
+                <CheckCircle2 className="size-3.5" />
+                {t("已信任该主机，可检查环境")}
+              </div>
+            ) : null}
+
+            {remoteTrusted ? (
+              <div className="space-y-2">
+                <div className="text-[11px] font-medium text-muted-foreground">
+                  {t("服务控制")}
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void remoteAction("start")}
+                    disabled={busy}
+                  >
+                    {t("启动")}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void remoteAction("restart")}
+                    disabled={busy}
+                  >
+                    {t("重启")}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void remoteAction("stop")}
+                    disabled={busy}
+                  >
+                    {t("停止")}
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+
+            <p className="text-[10px] leading-relaxed text-muted-foreground">
+              {t("远端端口默认只绑定 127.0.0.1；Windows 客户端需通过 SSH 隧道或 VPN 访问。")}
+            </p>
+              </>
+            )}
           </div>
 
           <div className="flex min-h-[430px] flex-col gap-3">
@@ -696,7 +1294,7 @@ export function ServerDeployDialog({
                   variant="ghost"
                   className="h-6 px-2 text-[10px]"
                   onClick={() => void openLog()}
-                  disabled={!logPath}
+                  disabled={mode === "remote" ? !remoteTrusted : !logPath}
                 >
                   {t("打开日志")}
                 </Button>
@@ -713,25 +1311,58 @@ export function ServerDeployDialog({
         <DialogFooter className="gap-2">
           <div className="mr-auto flex flex-wrap gap-2">
             {showActions ? (
-              <>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => void start("check")}
-                  disabled={!canRun || loadingLatest}
-                >
-                  <ShieldCheck />
-                  {checkedOk ? t("重新检查") : t("检查环境")}
-                </Button>
-                <Button
-                  type="button"
-                  onClick={() => void start("install")}
-                  disabled={!canRun || !checkedOk || loadingLatest}
-                >
-                  <Rocket />
-                  {t("开始完整部署")}
-                </Button>
-              </>
+              mode === "remote" ? (
+                <>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => void testRemote()}
+                    disabled={!remoteReady || loadingLatest || Boolean(pendingTrust)}
+                  >
+                    <Terminal />
+                    {remoteTrusted ? t("重新测试连接") : t("测试连接")}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => void checkRemote()}
+                    disabled={!remoteTrusted || !remoteReady || Boolean(pendingTrust)}
+                  >
+                    <ShieldCheck />
+                    {remoteChecked ? t("重新检查") : t("检查环境")}
+                  </Button>
+                  <Button
+                    type="button"
+                    onClick={() => void deployRemote()}
+                    disabled={
+                      !remoteChecked || !remoteReady || Boolean(pendingTrust) || loadingLatest
+                    }
+                  >
+                    <Rocket />
+                    {t("开始远程部署")}
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => void start("check")}
+                    disabled={!canRun || loadingLatest}
+                  >
+                    <ShieldCheck />
+                    {checkedOk ? t("重新检查") : t("检查环境")}
+                  </Button>
+                  <Button
+                    type="button"
+                    onClick={() => void start("install")}
+                    disabled={!canRun || !checkedOk || loadingLatest}
+                  >
+                    <Rocket />
+                    {t("开始完整部署")}
+                  </Button>
+                </>
+              )
             ) : null}
             {busy ? (
               <Button

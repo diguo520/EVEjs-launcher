@@ -1,6 +1,6 @@
 [package]
 name = "evejs-launcher"
-version = "0.8.7"
+version = "0.8.8"
 description = "EvEJS 启动器（Tauri 2 外壳）"
 authors = ["EvEJS"]
 edition = "2021"
@@ -37,6 +37,7 @@ getrandom = "0.4.3"
 sha2 = "0.11.0"
 ureq = { version = "3.4.2", default-features = false, features = ["native-tls", "win-system-proxy", "gzip"] }
 zip = { version = "9.8.2", default-features = false, features = ["deflate-flate2"] }
+flate2 = "1.1.10"
 
 [build-dependencies]
 tauri-build = { version = "2.6.3", features = [] }

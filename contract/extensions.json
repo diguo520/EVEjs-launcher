@@ -776,6 +776,65 @@
       "why": "配置中心「部署服务端」的服务端目录 / 客户端目录选择按钮。目录选择器必须走 Win32 原生对话框，渲染层无法可靠拿到目录的绝对路径；这里复用 dialog.rs 的 getForegroundWindow + 主线程约束，title 由界面传入本地化文案，返回空路径表示用户取消。"
     },
     {
+      "api": "remoteLinuxTest",
+      "channel": "remote:linuxTest",
+      "kind": "invoke",
+      "signature": "options: Record<string, unknown>",
+      "params": [
+        "options"
+      ],
+      "why": "「完整部署服务端」对话框新增的「远程 Linux 服务器」模式：用 Windows 自带 OpenSSH 测试 SSH 连接。首次连接要先 ssh-keyscan 取主机密钥并让用户确认指纹，二次调用带 trust=true 才写入独立 known_hosts；禁止 StrictHostKeyChecking=no，只支持公钥 / ssh-agent（BatchMode=yes），不接受明文密码。"
+    },
+    {
+      "api": "remoteLinuxCheck",
+      "channel": "remote:linuxCheck",
+      "kind": "invoke",
+      "signature": "options: Record<string, unknown>",
+      "params": [
+        "options"
+      ],
+      "why": "远程 Linux 环境检查：通过 SSH 执行白名单脚本，检查系统架构（必须 x86_64）、Docker Engine、Docker Compose v2、docker info、内存、磁盘可用空间和目标端口占用。返回结构化 checks，界面复用现有部署检查列表渲染。"
+    },
+    {
+      "api": "remoteLinuxDeploy",
+      "channel": "remote:linuxDeploy",
+      "kind": "invoke",
+      "signature": "options: Record<string, unknown>",
+      "params": [
+        "options"
+      ],
+      "why": "远程 Linux 完整部署：把发布包下载 / 校验 / 解压到 /srv/evejs/releases/<version>，链接 shared/config 与 shared/certs，执行 docker compose config / build / 市场种子 / up，并等待 healthy。全程只调用发布包自带的 compose.yaml，不重写服务端安装逻辑；进度复用 server:deployProgress 事件并带 target=remote-linux。"
+    },
+    {
+      "api": "remoteLinuxAction",
+      "channel": "remote:linuxAction",
+      "kind": "invoke",
+      "signature": "options: Record<string, unknown>, action: string",
+      "params": [
+        "options",
+        "action"
+      ],
+      "why": "远程 Linux 服务端启停动作：start / stop / restart / down / status，底层固定执行白名单 compose 命令，渲染层不能拼接任意 shell。"
+    },
+    {
+      "api": "remoteLinuxLogs",
+      "channel": "remote:linuxLogs",
+      "kind": "invoke",
+      "signature": "options: Record<string, unknown>",
+      "params": [
+        "options"
+      ],
+      "why": "读取远程 Linux 服务端最近日志（docker compose logs --tail 200 init market server）。首版返回快照而非持续跟随，避免长连进程；界面把行追加到现有部署日志区。"
+    },
+    {
+      "api": "remoteLinuxCancel",
+      "channel": "remote:linuxCancel",
+      "kind": "invoke",
+      "signature": "",
+      "params": [],
+      "why": "取消正在进行的远程部署：置取消标志并结束本地 ssh 进程。远端已开始的 docker 步骤可能仍在收尾，所以提示语明确「远端可能仍在收尾」。"
+    },
+    {
       "api": "databaseOpenFolder",
       "channel": "database:openFolder",
       "kind": "invoke",

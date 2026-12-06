@@ -12,6 +12,7 @@
 //!      `vendor/cli/account-cli.js`），就用 stdin 传密码；只有当所有候选都是老脚本时才退回
 //!      argv（老脚本契约无法绕开），并在 [`CliOutcome::password_via_stdin`] 里如实标注。
 use serde_json::{json, Value};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
@@ -21,8 +22,25 @@ use tokio::process::Command;
 #[cfg(windows)]
 use crate::win32::CREATE_NO_WINDOW;
 
-/// CLI 输出上限，对齐现役版 execFile 的 maxBuffer（8 MB）
+/// 明文 CLI 输出上限，对齐现役版 execFile 的 maxBuffer（8 MB）。
+/// 侧车把 stdout 压成 gzip 后不受这个上限约束：角色资产这类大载荷只用压缩体积传输，
+/// 不再因为解压后的 JSON 超过 8 MB 而打不开。
 const MAX_OUTPUT_BYTES: usize = 8 * 1024 * 1024;
+
+/// Node `zlib.gzipSync` 输出固定以 gzip 魔数开头的两个字节。
+const GZIP_MAGIC: [u8; 2] = [0x1f, 0x8b];
+
+fn is_gzip(stdout: &[u8]) -> bool {
+    stdout.len() >= GZIP_MAGIC.len() && stdout[..2] == GZIP_MAGIC
+}
+
+fn gunzip_stdout(stdout: &[u8], label: &str) -> Result<Vec<u8>, String> {
+    let mut plain = Vec::new();
+    let mut decoder = flate2::read::GzDecoder::new(stdout);
+    Read::read_to_end(&mut decoder, &mut plain)
+        .map_err(|err| format!("解压 {label} 标准输出失败: {err}"))?;
+    Ok(plain)
+}
 
 /// B5：密码走 stdin 的 CLI 约定（由 vendor/cli 脚本实现）
 const PASSWORD_STDIN_FLAG: &str = "--password-stdin";
@@ -160,6 +178,24 @@ pub fn node_executable() -> Result<PathBuf, String> {
         }
         return Err(format!("EVEJS_NODE 指向的文件不存在：{}", path.display()));
     }
+    // 自动安装 Node MSI 后，当前进程的 PATH 还没刷新；默认安装位置要先认。
+    if let Some(program_files) = std::env::var_os("ProgramFiles") {
+        let candidate = PathBuf::from(program_files)
+            .join("nodejs")
+            .join(NODE_EXE_NAMES[0]);
+        if candidate.is_file() {
+            return Ok(candidate);
+        }
+    }
+    if let Some(local_app_data) = std::env::var_os("LOCALAPPDATA") {
+        let candidate = PathBuf::from(local_app_data)
+            .join("Programs")
+            .join("nodejs")
+            .join(NODE_EXE_NAMES[0]);
+        if candidate.is_file() {
+            return Ok(candidate);
+        }
+    }
     if let Some(exe_dir) = std::env::current_exe()
         .ok()
         .and_then(|exe| exe.parent().map(Path::to_path_buf))
@@ -261,9 +297,20 @@ pub async fn run_script(
         Err(_) => return Err(format!("{name} 执行超时（{}s）", timeout.as_secs())),
     };
 
-    let stdout = String::from_utf8_lossy(&output.stdout).to_string();
+    let gzipped = is_gzip(&output.stdout);
+    let stdout_bytes = if gzipped {
+        let label = name.clone();
+        let decompressed =
+            tokio::task::spawn_blocking(move || gunzip_stdout(&output.stdout, &label))
+                .await
+                .map_err(|err| format!("解压 {name} 标准输出失败: {err}"))?;
+        decompressed?
+    } else {
+        output.stdout
+    };
+    let stdout = String::from_utf8_lossy(&stdout_bytes).to_string();
     let stderr = String::from_utf8_lossy(&output.stderr).to_string();
-    if stdout.len() > MAX_OUTPUT_BYTES {
+    if !gzipped && stdout.len() > MAX_OUTPUT_BYTES {
         return Err(format!("{name} 输出过大（超过 8 MB），请缩小查询范围"));
     }
     Ok(CliOutcome {
@@ -490,6 +537,79 @@ mod tests {
                 "错误信息应给出补救办法：{reason}"
             ),
         }
+    }
+
+    /// 角色资产这类大载荷走 gzip 后不应再被 8 MB 上限拦下；但明文大输出仍要保护其它侧车。
+    #[tokio::test]
+    async fn oversized_gzip_stdout_is_accepted() {
+        let dir = temp_dir("oversized-gzip");
+        let script = dir.join("noisy-cli.js");
+        std::fs::write(
+            &script,
+            "const zlib = require('zlib');\nconst size = Number(process.argv[2] || 0);\nprocess.stdout.write(zlib.gzipSync(Buffer.alloc(size, 0x61)));\n",
+        )
+        .expect("应能写测试脚本");
+        let root = temp_dir("oversized-gzip-root");
+        let args = vec![(MAX_OUTPUT_BYTES + 1).to_string()];
+        let outcome = run_script(&script, &root, &args, None, Duration::from_secs(30))
+            .await
+            .expect("gzip 输出不应受 8 MB 上限拦截");
+        assert!(outcome.success);
+        assert!(
+            outcome.stdout.len() > MAX_OUTPUT_BYTES,
+            "解压后的内容应保留完整长度"
+        );
+    }
+
+    /// 明文大输出仍要触发 8 MB 保护，保证其它未压缩侧车的行为不变。
+    #[tokio::test]
+    async fn oversized_plain_stdout_is_still_rejected() {
+        let dir = temp_dir("oversized-plain");
+        let script = dir.join("noisy-cli.js");
+        std::fs::write(
+            &script,
+            "const size = Number(process.argv[2] || 0);\nprocess.stdout.write(Buffer.alloc(size, 0x61));\n",
+        )
+        .expect("应能写测试脚本");
+        let root = temp_dir("oversized-plain-root");
+        let args = vec![(MAX_OUTPUT_BYTES + 1).to_string()];
+        let err = run_script(&script, &root, &args, None, Duration::from_secs(30))
+            .await
+            .expect_err("超过 8 MB 的明文输出必须被拒绝");
+        assert!(err.contains("输出过大"), "错误信息应提示输出过大：{err}");
+    }
+
+    /// 真实 pilot-cli.js 必须把 stdout 压成 gzip，否则 Rust 侧的解压逻辑只是没人调用的摆设。
+    #[test]
+    fn vendored_pilot_cli_compresses_stdout() {
+        let dir = temp_dir("pilot-gzip");
+        let root = temp_dir("pilot-gzip-root");
+        let script = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("vendor")
+            .join("cli")
+            .join("pilot-cli.js");
+        let args = vec![
+            "list".to_string(),
+            "--root".to_string(),
+            root.to_string_lossy().to_string(),
+        ];
+        let node = node_executable().expect("本机应有 Node 才能跑侧车");
+        let output = std::process::Command::new(node)
+            .arg(&script)
+            .args(&args)
+            .current_dir(&dir)
+            .output()
+            .expect("pilot-cli 应能启动");
+        assert!(
+            output.status.success(),
+            "pilot-cli 应返回失败回包而不是崩溃"
+        );
+        assert_eq!(
+            &output.stdout[..2],
+            &[0x1f, 0x8b],
+            "pilot-cli stdout 必须以 gzip 魔数开头"
+        );
     }
 
     #[test]

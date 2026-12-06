@@ -18,7 +18,7 @@ pub struct ChannelSpec {
     pub kind: ChannelKind,
 }
 
-pub const REQUEST_COUNT: usize = 167;
+pub const REQUEST_COUNT: usize = 173;
 pub const EVENT_COUNT: usize = 14;
 
 #[rustfmt::skip]
@@ -158,6 +158,12 @@ pub const CHANNELS: &[ChannelSpec] = &[
     ChannelSpec { channel: "pilotEditor:read", api: "pilotEditorRead", kind: ChannelKind::Invoke },
     ChannelSpec { channel: "pilotEditor:save", api: "pilotEditorSave", kind: ChannelKind::Invoke },
     ChannelSpec { channel: "pilotEditor:search", api: "pilotEditorSearch", kind: ChannelKind::Invoke },
+    ChannelSpec { channel: "remote:linuxAction", api: "remoteLinuxAction", kind: ChannelKind::Invoke },
+    ChannelSpec { channel: "remote:linuxCancel", api: "remoteLinuxCancel", kind: ChannelKind::Invoke },
+    ChannelSpec { channel: "remote:linuxCheck", api: "remoteLinuxCheck", kind: ChannelKind::Invoke },
+    ChannelSpec { channel: "remote:linuxDeploy", api: "remoteLinuxDeploy", kind: ChannelKind::Invoke },
+    ChannelSpec { channel: "remote:linuxLogs", api: "remoteLinuxLogs", kind: ChannelKind::Invoke },
+    ChannelSpec { channel: "remote:linuxTest", api: "remoteLinuxTest", kind: ChannelKind::Invoke },
     ChannelSpec { channel: "server:deploy", api: "serverDeploy", kind: ChannelKind::Invoke },
     ChannelSpec { channel: "server:deployCancel", api: "serverDeployCancel", kind: ChannelKind::Invoke },
     ChannelSpec { channel: "server:deployOpenLog", api: "serverDeployOpenLog", kind: ChannelKind::Invoke },

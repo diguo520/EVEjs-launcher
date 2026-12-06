@@ -26,8 +26,12 @@ process.stdout.write = function writeToStderr(chunk, encoding, callback) {
   return process.stderr.write(chunk, encoding, callback);
 };
 
+// stdout 统一压成 gzip：Rust 侧车看到 gzip 魔数会解压，并且不再受 8 MB 明文上限约束。
+// 否则一个角色只要物品/舰船记录多，JSON 回包超过 8 MB 就打不开角色资产管理。
 function emit(payload) {
-  rawStdoutWrite(JSON.stringify(payload));
+  rawStdoutWrite(
+    zlib.gzipSync(Buffer.from(JSON.stringify(payload)), { level: 9 }),
+  );
 }
 
 function fail(reason, supported = true) {

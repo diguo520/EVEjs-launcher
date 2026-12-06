@@ -2,12 +2,12 @@
   "generatedFrom": "E:\\Games\\EveJS-v0.12.8\\launcher\\launcher",
   "generatedAt": "2026-12-01T06:34:22.052Z",
   "counts": {
-    "invoke": 159,
+    "invoke": 165,
     "send": 8,
     "events": 14,
-    "requests": 167,
+    "requests": 173,
     "registered": 84,
-    "apiTotal": 181
+    "apiTotal": 187
   },
   "invoke": [
     {
@@ -1142,6 +1142,59 @@
       "params": []
     },
     {
+      "api": "remoteLinuxAction",
+      "channel": "remote:linuxAction",
+      "kind": "invoke",
+      "signature": "options: Record<string, unknown>, action: string",
+      "params": [
+        "options",
+        "action"
+      ]
+    },
+    {
+      "api": "remoteLinuxCancel",
+      "channel": "remote:linuxCancel",
+      "kind": "invoke",
+      "signature": "",
+      "params": []
+    },
+    {
+      "api": "remoteLinuxCheck",
+      "channel": "remote:linuxCheck",
+      "kind": "invoke",
+      "signature": "options: Record<string, unknown>",
+      "params": [
+        "options"
+      ]
+    },
+    {
+      "api": "remoteLinuxDeploy",
+      "channel": "remote:linuxDeploy",
+      "kind": "invoke",
+      "signature": "options: Record<string, unknown>",
+      "params": [
+        "options"
+      ]
+    },
+    {
+      "api": "remoteLinuxLogs",
+      "channel": "remote:linuxLogs",
+      "kind": "invoke",
+      "signature": "options: Record<string, unknown>",
+      "params": [
+        "options"
+      ]
+    },
+    {
+      "api": "remoteLinuxTest",
+      "channel": "remote:linuxTest",
+      "kind": "invoke",
+      "signature": "options: Record<string, unknown>",
+      "params": [
+        "options"
+      ]
+    },
+    {
       "api": "serverDeploy",
       "channel": "server:deploy",
       "kind": "invoke",
@@ -1548,6 +1601,12 @@
       "pilotEditor:read",
       "pilotEditor:save",
       "pilotEditor:search",
+      "remote:linuxAction",
+      "remote:linuxCancel",
+      "remote:linuxCheck",
+      "remote:linuxDeploy",
+      "remote:linuxLogs",
+      "remote:linuxTest",
       "server:deploy",
       "server:deployCancel",
       "server:deployOpenLog",

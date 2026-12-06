@@ -323,7 +323,7 @@ describe("envItemsFrom", () => {
     expect(envItemsFrom(null)).toEqual([])
   })
 
-  it("缺依赖是可修复项（missing + 修复按钮），工具链缺失只能人工装", () => {
+  it("缺依赖和官方工具链都是可修复项（missing + 修复按钮）", () => {
     const items = envItemsFrom(ENV)
     const deps = items.find((i) => i.id === "serverDeps")!
     const rust = items.find((i) => i.id === "rust")!
@@ -332,8 +332,8 @@ describe("envItemsFrom", () => {
     expect(deps.blocking).toBe(true)
     expect(deps.fix?.action).toContain("服务端依赖")
 
-    expect(rust.level).toBe("error")
-    expect(rust.fix).toBeUndefined()
+    expect(rust.level).toBe("missing")
+    expect(rust.fix?.action).toContain("Rust")
     expect(rust.blocking).toBe(false)
   })
 
@@ -347,12 +347,14 @@ describe("envItemsFrom", () => {
 
 describe("initKeyOf", () => {
   it("只有后端支持的初始化动作才给 key", () => {
+    expect(initKeyOf("node")).toBe("node")
+    expect(initKeyOf("rust")).toBe("rust")
+    expect(initKeyOf("vsBuildTools")).toBe("vsBuildTools")
     expect(initKeyOf("serverDeps")).toBe("deps")
     expect(initKeyOf("localDb")).toBe("db")
     expect(initKeyOf("market")).toBe("market")
     expect(initKeyOf("clientPath")).toBe("client")
     expect(initKeyOf("caCert")).toBe("ca")
-    expect(initKeyOf("rust")).toBeNull()
     expect(initKeyOf("nope")).toBeNull()
   })
 })

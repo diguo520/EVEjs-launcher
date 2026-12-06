@@ -435,52 +435,108 @@ const PROBE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// 跑一个 `--version` 类命令并剥掉前缀（现役版用 execSync，这里异步 + 超时 + 无窗口）
 async fn probe_version(program: &str, args: &[&str], prefix: &str) -> String {
-    let mut command = tokio::process::Command::new(program);
-    command
-        .args(args)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::null());
-    #[cfg(windows)]
-    command.creation_flags(CREATE_NO_WINDOW);
-    match tokio::time::timeout(PROBE_TIMEOUT, command.output()).await {
-        Ok(Ok(output)) if output.status.success() => {
-            let text = String::from_utf8_lossy(&output.stdout).trim().to_string();
-            match text.strip_prefix(prefix) {
-                Some(rest) => rest.trim().to_string(),
-                None => text,
+    for candidate in probe_candidates(program) {
+        let mut command = tokio::process::Command::new(candidate);
+        command
+            .args(args)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::null());
+        #[cfg(windows)]
+        command.creation_flags(CREATE_NO_WINDOW);
+        match tokio::time::timeout(PROBE_TIMEOUT, command.output()).await {
+            Ok(Ok(output)) if output.status.success() => {
+                let text = String::from_utf8_lossy(&output.stdout).trim().to_string();
+                return match text.strip_prefix(prefix) {
+                    Some(rest) => rest.trim().to_string(),
+                    None => text,
+                };
             }
+            _ => continue,
         }
-        _ => String::new(),
     }
+    String::new()
+}
+
+/// 刚装完的 Node / rustup 会改 PATH，但当前进程拿不到新的环境块；
+/// 探测时额外看默认安装位置，避免「明明装好了，环境自检仍红」。
+fn probe_candidates(program: &str) -> Vec<PathBuf> {
+    let mut candidates = vec![PathBuf::from(program)];
+    if matches!(program, "rustc" | "cargo") {
+        if let Some(cargo_home) = env_dir("CARGO_HOME") {
+            candidates.push(cargo_home.join("bin").join(format!("{program}.exe")));
+        }
+        if let Some(home) = env_dir("USERPROFILE") {
+            candidates.push(
+                home.join(".cargo")
+                    .join("bin")
+                    .join(format!("{program}.exe")),
+            );
+        }
+    }
+    candidates
 }
 
 /// `node -v` → 去掉前缀 v（现役版 `.replace(/^v/, "")`；失败时是「未知」）
 async fn probe_node_version() -> String {
-    let mut command = tokio::process::Command::new("node");
-    command
-        .arg("-v")
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::null());
-    #[cfg(windows)]
-    command.creation_flags(CREATE_NO_WINDOW);
-    match tokio::time::timeout(PROBE_TIMEOUT, command.output()).await {
-        Ok(Ok(output)) if output.status.success() => String::from_utf8_lossy(&output.stdout)
-            .trim()
-            .trim_start_matches('v')
-            .to_string(),
-        _ => "未知".to_string(),
+    let mut candidates = Vec::new();
+    if let Some(path) = env_dir("EVEJS_NODE") {
+        candidates.push(path);
+    }
+    if let Some(program_files) = env_dir("ProgramFiles") {
+        candidates.push(program_files.join("nodejs").join("node.exe"));
+    }
+    if let Some(local_app_data) = env_dir("LOCALAPPDATA") {
+        candidates.push(
+            local_app_data
+                .join("Programs")
+                .join("nodejs")
+                .join("node.exe"),
+        );
+    }
+    if let Ok(path) = crate::sidecar::node_executable() {
+        candidates.push(path);
+    }
+    let mut best = String::new();
+    for candidate in candidates {
+        let mut command = tokio::process::Command::new(candidate);
+        command
+            .arg("-v")
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::null());
+        #[cfg(windows)]
+        command.creation_flags(CREATE_NO_WINDOW);
+        if let Ok(Ok(output)) = tokio::time::timeout(PROBE_TIMEOUT, command.output()).await {
+            if output.status.success() {
+                let version = String::from_utf8_lossy(&output.stdout)
+                    .trim()
+                    .trim_start_matches('v')
+                    .to_string();
+                if best.is_empty() || version_triplet(&version) > version_triplet(&best) {
+                    best = version;
+                }
+            }
+        }
+    }
+    if best.is_empty() {
+        "未知".to_string()
+    } else {
+        best
     }
 }
 
 /// Node 版本是否达到 `wanted`（语义化三段比较；解析失败的段按 0 算）。
 fn node_version_at_least(version: &str, wanted: (u32, u32, u32)) -> bool {
+    version_triplet(version) >= wanted
+}
+
+fn version_triplet(version: &str) -> (u32, u32, u32) {
     let mut parts = version.split('.');
     let major = parts.next().and_then(|v| v.parse().ok()).unwrap_or(0);
     let minor = parts.next().and_then(|v| v.parse().ok()).unwrap_or(0);
     let patch = parts.next().and_then(|v| v.parse().ok()).unwrap_or(0);
-    (major, minor, patch) >= wanted
+    (major, minor, patch)
 }
 
 fn node_check(version: &str) -> serde_json::Value {
@@ -499,7 +555,7 @@ fn node_check(version: &str) -> serde_json::Value {
         if ok {
             None
         } else {
-            Some("请手动安装 Node.js 26.13.1+（推荐使用 26 LTS）")
+            Some("点「自动安装」下载并安装 Node.js 26.13.1（会弹 UAC）")
         },
         if ok { None } else { Some("https://nodejs.org") },
     )
@@ -532,7 +588,7 @@ async fn rust_check() -> serde_json::Value {
         if ok {
             None
         } else {
-            Some("请手动安装 Rust（官方 rustup 方式）")
+            Some("点「自动安装」下载官方 rustup-init 并安装 stable 工具链")
         },
         if ok {
             None
@@ -561,7 +617,7 @@ async fn vs_build_tools_check() -> serde_json::Value {
         if text.is_some() {
             None
         } else {
-            Some("安装时勾选「使用 C++ 的桌面开发」工作负载")
+            Some("点「自动安装」下载官方 VS Build Tools，并安装 C++ 桌面开发工作负载（会弹 UAC）")
         },
         if text.is_some() {
             None

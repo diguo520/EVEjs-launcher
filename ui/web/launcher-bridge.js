@@ -298,6 +298,9 @@
 
   window.__eveBridge = { applyServices, refreshServices, appendTerminalData };
   const envKeyMap = {
+      node: "node",
+      rust: "rust",
+      vsBuildTools: "vsBuildTools",
     serverDeps: "deps",
     localDb: "db",
     market: "market",
@@ -305,6 +308,9 @@
     caCert: "ca"
   };
   const envInitMessages = {
+      node: "官方 MSI · 下载并安装 Node.js 26.13.1",
+      rust: "rustup-init · 下载并安装 stable 工具链",
+      vsBuildTools: "VS Build Tools · 安装 C++ 桌面开发工作负载",
     deps: "npm ci · 安装主服务器依赖",
     db: "CreateDatabase.bat /force · 初始化数据库",
     market: "cargo build --release · 构建市场服务",

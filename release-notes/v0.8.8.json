@@ -1,0 +1,17 @@
+{
+  "version": "0.8.8",
+  "changelog": {
+    "zh": [
+      { "type": "new", "text": "「完整部署服务端」新增「远程 Linux」模式：通过 SSH 用服务端发布包自带的 Docker Compose 在远端部署，支持私钥、ssh-agent、密码三种登录方式；密码勾选记住后会用 Windows DPAPI 加密保存。" },
+      { "type": "new", "text": "远程部署包含连接测试与主机指纹确认、Docker / Compose / 内存 / 磁盘 / 端口环境检查、下载校验解压、构建镜像、市场种子、启动与健康检查，以及启动 / 重启 / 停止 / 查看日志。" },
+      { "type": "new", "text": "环境自检支持从官方源自动下载安装 Node.js、Rust（rustup）和 Visual Studio Build Tools，缺环境时可直接点「自动安装」。" },
+      { "type": "fix", "text": "修复角色资产数据较大（约超过 8 MB）时打不开的问题：角色数据回包改用 gzip 压缩传输，Rust 侧自动解压。" }
+    ],
+    "en": [
+      { "type": "new", "text": "Added a \"Remote Linux\" mode to full server deployment: deploy on a remote host over SSH with the package's Docker Compose, supporting private key, ssh-agent and password logins; saved passwords are encrypted with Windows DPAPI." },
+      { "type": "new", "text": "Remote deployment covers connection test with host-fingerprint confirmation, Docker / Compose / memory / disk / port checks, download-verify-extract, image build, market seed, startup and health checks, plus start / restart / stop / logs." },
+      { "type": "new", "text": "Environment checks can now auto-install Node.js, Rust (rustup) and Visual Studio Build Tools from official sources." },
+      { "type": "fix", "text": "Fixed character assets failing to open when the payload exceeded roughly 8 MB by gzip-compressing character data and decompressing it in Rust." }
+    ]
+  }
+}

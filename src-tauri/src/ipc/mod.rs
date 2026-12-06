@@ -187,6 +187,38 @@ async fn dispatch(
         "server:deployCancel" => Ok(crate::server_deploy::cancel()),
         "server:deployOpenLog" => Ok(crate::server_deploy::open_log()),
 
+        /* ------------------------ 远程 Linux 服务端部署 ------------------------ */
+        // 同一「完整部署服务端」入口的第二种模式：Windows 自带 OpenSSH 连远端，
+        // 在远端用发布包自带的 Docker Compose 部署（见 remote_linux.rs）。
+        "remote:linuxTest" => {
+            let options = args.first().cloned().unwrap_or_else(|| json!({}));
+            let runtime = state.runtime.clone();
+            Ok(crate::remote_linux::test(&runtime, &options).await)
+        }
+        "remote:linuxCheck" => {
+            let options = args.first().cloned().unwrap_or_else(|| json!({}));
+            let runtime = state.runtime.clone();
+            Ok(crate::remote_linux::check(&runtime, &options).await)
+        }
+        "remote:linuxDeploy" => {
+            let options = args.first().cloned().unwrap_or_else(|| json!({}));
+            let runtime = state.runtime.clone();
+            let app = app.clone();
+            Ok(crate::remote_linux::deploy(&app, &runtime, &options).await)
+        }
+        "remote:linuxAction" => {
+            let options = args.first().cloned().unwrap_or_else(|| json!({}));
+            let action = arg_str(args, 1);
+            let runtime = state.runtime.clone();
+            Ok(crate::remote_linux::action(&runtime, &options, &action).await)
+        }
+        "remote:linuxLogs" => {
+            let options = args.first().cloned().unwrap_or_else(|| json!({}));
+            let runtime = state.runtime.clone();
+            Ok(crate::remote_linux::logs(&runtime, &options).await)
+        }
+        "remote:linuxCancel" => Ok(crate::remote_linux::cancel()),
+
         /* ------------------------- 环境自检 / 健康检查 ------------------------- */
         "env:check" => Ok(env::detect_env(&root).await),
         "health:check" => {
