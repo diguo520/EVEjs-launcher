@@ -1,4 +1,4 @@
-import { Download, MessageSquare, Send, Star, Trash2 } from "lucide-react"
+import { Download, MessageSquare, Send, SlidersHorizontal, Star, Trash2 } from "lucide-react"
 
 import { t } from "@/lib/i18n"
 import { StatusDot } from "@/components/common/status-dot"
@@ -80,6 +80,8 @@ export interface ModCardProps {
   onDetail: () => void
   onSubmit: () => void
   onUninstall: () => void
+  /** 该模组声明了 CLI 控制面板时，打开它 */
+  onOpenPanel?: () => void
   /** 移除这条只剩记录撑着的投稿（本机台账，不碰 GitHub 与市场索引，不可撤销） */
   onForget?: () => void
   onCancelDownload: () => void
@@ -102,6 +104,7 @@ export function ModCard({
   onDetail,
   onSubmit,
   onUninstall,
+  onOpenPanel,
   onForget,
   onCancelDownload,
   onResolveConflict,
@@ -331,10 +334,17 @@ export function ModCard({
       ) : (
         <div className="flex items-center gap-1.5 border-t border-input px-3 py-2">
           {mod.installed ? (
-            <span className="flex items-center gap-2 text-[12px] text-muted-foreground">
-              <Switch checked={mod.enabled} onCheckedChange={onToggle} />
-              启用
-            </span>
+            mod.kind === "settings" ? (
+              <span className="flex items-center gap-2 text-[12px] text-muted-foreground">
+                <StatusDot tone="idle" />
+                {t("设置类模组")}
+              </span>
+            ) : (
+              <span className="flex items-center gap-2 text-[12px] text-muted-foreground">
+                <Switch checked={mod.enabled} onCheckedChange={onToggle} />
+                启用
+              </span>
+            )
           ) : reviewing ? (
             <span className="flex items-center gap-2 text-[12px] text-warning">
               <StatusDot tone="warning" pulse />
@@ -359,6 +369,12 @@ export function ModCard({
               {updatable ? (
                 <Button size="sm" onClick={onUpdate}>
                   更新
+                </Button>
+              ) : null}
+              {mod.panelProvider === "cli" && onOpenPanel ? (
+                <Button size="sm" variant="outline" onClick={onOpenPanel}>
+                  <SlidersHorizontal />
+                  {t("面板")}
                 </Button>
               ) : null}
               <AlertDialog>

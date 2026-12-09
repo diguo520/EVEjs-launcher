@@ -337,7 +337,7 @@ async fn apply_inner(
 
         // 2. 交给上游更新器（-NoGui -InstallPath -ZipPath -Mode auto）。
         //    更新器自己会跑新版 Setup（含 schema save-upgrade），所以这里不再单独调
-        //    reset-sovereignty.js —— 新版已经删掉这个脚本，且每次更新重置主权是错的。
+        //    重置主权脚本 —— 新版已经删掉这个脚本，且每次更新重置主权是错的。
         let outcome = match run_updater(app, &updater, root, &zip).await {
             Ok(outcome) => outcome,
             Err(err) => {

@@ -18,8 +18,8 @@ pub struct ChannelSpec {
     pub kind: ChannelKind,
 }
 
-pub const REQUEST_COUNT: usize = 173;
-pub const EVENT_COUNT: usize = 14;
+pub const REQUEST_COUNT: usize = 172;
+pub const EVENT_COUNT: usize = 12;
 
 #[rustfmt::skip]
 pub const CHANNELS: &[ChannelSpec] = &[
@@ -77,11 +77,6 @@ pub const CHANNELS: &[ChannelSpec] = &[
     ChannelSpec { channel: "enhancement:update", api: "enhancementUpdate", kind: ChannelKind::Invoke },
     ChannelSpec { channel: "enhancement:verify", api: "enhancementVerify", kind: ChannelKind::Invoke },
     ChannelSpec { channel: "env:check", api: "envCheck", kind: ChannelKind::Invoke },
-    ChannelSpec { channel: "faction:action", api: "factionAction", kind: ChannelKind::Invoke },
-    ChannelSpec { channel: "faction:api", api: "factionApi", kind: ChannelKind::Invoke },
-    ChannelSpec { channel: "faction:sovereignty", api: "factionSovereignty", kind: ChannelKind::Invoke },
-    ChannelSpec { channel: "faction:status", api: "factionStatus", kind: ChannelKind::Invoke },
-    ChannelSpec { channel: "faction:stream", api: "factionStream", kind: ChannelKind::Invoke },
     ChannelSpec { channel: "gameConfig:read", api: "gameConfigRead", kind: ChannelKind::Invoke },
     ChannelSpec { channel: "gameConfig:save", api: "gameConfigSave", kind: ChannelKind::Invoke },
     ChannelSpec { channel: "health:check", api: "healthCheck", kind: ChannelKind::Invoke },
@@ -109,6 +104,10 @@ pub const CHANNELS: &[ChannelSpec] = &[
     ChannelSpec { channel: "marketAdmin:place", api: "marketAdminPlace", kind: ChannelKind::Invoke },
     ChannelSpec { channel: "marketAdmin:status", api: "marketAdminStatus", kind: ChannelKind::Invoke },
     ChannelSpec { channel: "metrics:get", api: "metricsGet", kind: ChannelKind::Invoke },
+    ChannelSpec { channel: "modPanel:action", api: "modPanelAction", kind: ChannelKind::Invoke },
+    ChannelSpec { channel: "modPanel:describe", api: "modPanelDescribe", kind: ChannelKind::Invoke },
+    ChannelSpec { channel: "modPanel:list", api: "modPanelList", kind: ChannelKind::Invoke },
+    ChannelSpec { channel: "modPanel:state", api: "modPanelState", kind: ChannelKind::Invoke },
     ChannelSpec { channel: "mods:authoringDoc", api: "modsAuthoringDoc", kind: ChannelKind::Invoke },
     ChannelSpec { channel: "mods:authoringDocText", api: "modsAuthoringDocText", kind: ChannelKind::Invoke },
     ChannelSpec { channel: "mods:claimCandidates", api: "modsClaimCandidates", kind: ChannelKind::Invoke },
@@ -199,8 +198,6 @@ pub const CHANNELS: &[ChannelSpec] = &[
     ChannelSpec { channel: "app:closeRequested", api: "onAppCloseRequested", kind: ChannelKind::Event },
     ChannelSpec { channel: "download:progress", api: "onDownloadProgress", kind: ChannelKind::Event },
     ChannelSpec { channel: "enhancement:progress", api: "onEnhancementProgress", kind: ChannelKind::Event },
-    ChannelSpec { channel: "faction:event", api: "onFactionEvent", kind: ChannelKind::Event },
-    ChannelSpec { channel: "faction:streamState", api: "onFactionStreamState", kind: ChannelKind::Event },
     ChannelSpec { channel: "init:changed", api: "onInitChanged", kind: ChannelKind::Event },
     ChannelSpec { channel: "mod:downloadProgress", api: "onModDownloadProgress", kind: ChannelKind::Event },
     ChannelSpec { channel: "mod:publishProgress", api: "onModPublishProgress", kind: ChannelKind::Event },

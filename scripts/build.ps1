@@ -150,7 +150,10 @@ try {
         $profileName = if ($DebugBuild) { "debug" } else { "release" }
         $cliDir = Join-Path $root "src-tauri\target\$profileName\_launcher\cli"
         New-Item -ItemType Directory -Force -Path $cliDir | Out-Null
-$cliScripts = @("account-cli.js", "database-cli.js", "game-config-cli.js", "market-cli.js", "market-admin-cli.js", "alliance-logo-cli.js", "store-cli.js", "pilot-cli.js", "faction-cli.js", "sovereignty-cli.js")
+        # 先清掉上一次构建留下的 *.js：侧车从清单里移除后，target 里的旧副本不能被 package.ps1
+        # 原样带进安装包（否则「代码已删」但产物里还留着旧脚本）。
+        Get-ChildItem -LiteralPath $cliDir -Filter *.js -File -ErrorAction SilentlyContinue | Remove-Item -Force
+        $cliScripts = @("account-cli.js", "database-cli.js", "game-config-cli.js", "market-cli.js", "market-admin-cli.js", "alliance-logo-cli.js", "store-cli.js", "pilot-cli.js")
         foreach ($name in $cliScripts) {
             Copy-Item -LiteralPath (Join-Path $root "vendor\cli\$name") -Destination $cliDir -Force
         }

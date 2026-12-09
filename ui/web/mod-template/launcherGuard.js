@@ -183,9 +183,7 @@ function createGuard(options) {
     if (now() > expires) return Object.assign({ ok: false, reason: "grant has expired" }, info);
     if (grant.machineHash && String(grant.machineHash) !== machineHash()) {
       // 机器标识会漂（重装系统、换网卡、虚拟机）：只有显式开了硬校验才拒绝
-      const hard =
-        env.EVEJS_LAUNCHER_GUARD_HARD_MACHINE === "1" ||
-        env.EVEJS_FACTIONSIM_GUARD_HARD_MACHINE === "1";
+      const hard = env.EVEJS_LAUNCHER_GUARD_HARD_MACHINE === "1";
       if (hard) {
         return Object.assign(
           { ok: false, reason: "machineHash does not match", machineMismatch: true },

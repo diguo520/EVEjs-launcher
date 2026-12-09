@@ -3,10 +3,7 @@ import {
   Database,
   FileJson,
   LayoutDashboard,
-  Crosshair,
   Package,
-  Radar,
-  Swords,
   Settings,
   SlidersHorizontal,
   Store,
@@ -16,7 +13,8 @@ import {
   type LucideIcon,
 } from "lucide-react"
 
-export type ViewId =
+/** 启动器自带的固定页面。模组页面不属于这里，见 `ViewId`。 */
+export type StaticViewId =
   | "dashboard"
   | "console"
   | "gameconfig"
@@ -26,34 +24,51 @@ export type ViewId =
   | "database"
   | "market"
   | "modules"
-  | "faction"
-  | "starmap"
-  | "km"
   | "config"
   | "settings"
+
+/**
+ * 当前视图 id。
+ *   - 内置页：`StaticViewId`；
+ *   - 模组页：`mod:<modId>:<itemId>`（由模组清单 `launcherUI` 声明，见 `ModPage`）。
+ */
+export type ViewId = StaticViewId | `mod:${string}`
+
+/** 模组自建页面的渲染方式：声明式 CLI 面板，或模组本机网页容器。 */
+export interface ModPage {
+  modId: string
+  type: "panel" | "web"
+  /** `type=web` 时的本机回环地址（后端已校验只允许 127.0.0.1 / localhost） */
+  url?: string
+  /** 页面标题（面板页头用） */
+  title: string
+}
 
 export interface NavItem {
   id: ViewId
   label: string
   sub: string
   icon: LucideIcon
+  /** 仅模组页有：渲染时据此选择面板 / 网页容器 */
+  modPage?: ModPage
 }
 
 /** 各项右上角的计数徽标：由外壳喂真数据（0 / 缺省 = 不画） */
-export type NavBadges = Partial<Record<ViewId, number>>
+export type NavBadges = Partial<Record<string, number>>
 
 export interface NavGroup {
+  /** 稳定 key：内置组固定，模组组由后端命名空间化成 `<modId>:<groupId>` */
+  id: string
   title: string
   items: NavItem[]
+  /** 排序位次：控制 10 / 模组 20 / 管理 30 / 系统 40 */
+  order?: number
   /**
    * 需要装了哪个模组才显示这一组（模组清单 `evejs-launcher.mod.json` 里的 `id`）。
    * 判据见 `visibleNavGroups`。
    */
   requiresMod?: string
 }
-
-/** 群星那一组依赖的模组：势力 / 星图 / KM 三个页面的数据都出自它 */
-export const FACTION_MOD_ID = "evejs-faction-sim"
 
 /**
  * 按「装了哪些模组」过滤导航分组。
@@ -72,9 +87,28 @@ export function visibleNavGroups(
   return groups.filter((group) => !group.requiresMod || installed.has(group.requiresMod))
 }
 
+/**
+ * 合并静态组与模组动态组，并按 `order` 升序排（同序保持原有先后：静态在前）。
+ * 只用 `Array.prototype.sort` 的稳定性（ES2019 起保证），不额外引入 index。
+ */
+export function orderNavGroups(groups: NavGroup[]): NavGroup[] {
+  return [...groups].sort((a, b) => (a.order ?? 20) - (b.order ?? 20))
+}
+
+/** 扁平化所有导航项，给「当前 view 是哪个模组页」查表用。 */
+export function flattenNavItems(groups: NavGroup[]): Map<ViewId, NavItem> {
+  const index = new Map<ViewId, NavItem>()
+  for (const group of groups) {
+    for (const item of group.items) index.set(item.id, item)
+  }
+  return index
+}
+
 export const NAV_GROUPS: NavGroup[] = [
   {
+    id: "control",
     title: "控制",
+    order: 10,
     items: [
       { id: "dashboard", label: "主控台", sub: "CORE SERVICE CONTROL", icon: LayoutDashboard },
       { id: "console", label: "服务器日志", sub: "SERVER LOGS", icon: Terminal },
@@ -93,32 +127,9 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
-    title: "群星",
-    requiresMod: FACTION_MOD_ID,
-    items: [
-      {
-        id: "faction",
-        label: "势力",
-        sub: "NPC FACTIONS",
-        icon: Radar,
-      },
-      {
-        id: "starmap",
-        label: "星图",
-        sub: "STAR MAP",
-        icon: Crosshair,
-      },
-      {
-        // KM 是 EVE 玩家的固定叫法（kill mail / 战报），不翻译
-        id: "km",
-        label: "KM",
-        sub: "KILL & BATTLE LOG",
-        icon: Swords,
-      },
-    ],
-  },
-  {
+    id: "manage",
     title: "管理",
+    order: 30,
     items: [
       { id: "accounts", label: "账号管理", sub: "ACCOUNTS & CHARACTERS", icon: Users },
       { id: "commands", label: "指令手册", sub: "GM COMMAND REFERENCE", icon: Command },
@@ -128,7 +139,9 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
+    id: "system",
     title: "系统",
+    order: 40,
     items: [
       { id: "config", label: "配置中心", sub: "SERVER & CLIENT CONFIG", icon: Wrench },
       { id: "settings", label: "设置", sub: "LAUNCHER PREFERENCES", icon: Settings },
@@ -136,12 +149,12 @@ export const NAV_GROUPS: NavGroup[] = [
   },
 ]
 
-export const VIEW_META: Record<ViewId, { title: string; sub: string }> = NAV_GROUPS.reduce(
+export const VIEW_META: Record<StaticViewId, { title: string; sub: string }> = NAV_GROUPS.reduce(
   (acc, group) => {
     group.items.forEach((item) => {
-      acc[item.id] = { title: item.label, sub: item.sub }
+      acc[item.id as StaticViewId] = { title: item.label, sub: item.sub }
     })
     return acc
   },
-  {} as Record<ViewId, { title: string; sub: string }>
+  {} as Record<StaticViewId, { title: string; sub: string }>
 )

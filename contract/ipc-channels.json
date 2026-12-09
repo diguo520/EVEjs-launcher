@@ -2,12 +2,12 @@
   "generatedFrom": "E:\\Games\\EveJS-v0.12.8\\launcher\\launcher",
   "generatedAt": "2026-12-01T06:34:22.052Z",
   "counts": {
-    "invoke": 165,
+    "invoke": 164,
     "send": 8,
-    "events": 14,
-    "requests": 173,
+    "events": 12,
+    "requests": 172,
     "registered": 84,
-    "apiTotal": 187
+    "apiTotal": 184
   },
   "invoke": [
     {
@@ -438,50 +438,6 @@
       "params": []
     },
     {
-      "api": "factionAction",
-      "channel": "faction:action",
-      "kind": "invoke",
-      "signature": "action: string, params?: Record<string, unknown>",
-      "params": [
-        "action",
-        "params"
-      ]
-    },
-    {
-      "api": "factionApi",
-      "channel": "faction:api",
-      "kind": "invoke",
-      "signature": "path: string, query?: Record<string, unknown>",
-      "params": [
-        "path",
-        "query"
-      ]
-    },
-    {
-      "api": "factionSovereignty",
-      "channel": "faction:sovereignty",
-      "kind": "invoke",
-      "signature": "",
-      "params": []
-    },
-    {
-      "api": "factionStatus",
-      "channel": "faction:status",
-      "kind": "invoke",
-      "signature": "",
-      "params": []
-    },
-    {
-      "api": "factionStream",
-      "channel": "faction:stream",
-      "kind": "invoke",
-      "signature": "start: boolean, opts?: { backlog?: number; group?: string }",
-      "params": [
-        "start",
-        "opts"
-      ]
-    },
-    {
       "api": "gameConfigRead",
       "channel": "gameConfig:read",
       "kind": "invoke",
@@ -705,6 +661,42 @@
       "kind": "invoke",
       "signature": "",
       "params": []
+    },
+    {
+      "api": "modPanelAction",
+      "channel": "modPanel:action",
+      "kind": "invoke",
+      "signature": "id: string, action: string, params?: Record<string, unknown>",
+      "params": [
+        "id",
+        "action",
+        "params"
+      ]
+    },
+    {
+      "api": "modPanelDescribe",
+      "channel": "modPanel:describe",
+      "kind": "invoke",
+      "signature": "id: string",
+      "params": [
+        "id"
+      ]
+    },
+    {
+      "api": "modPanelList",
+      "channel": "modPanel:list",
+      "kind": "invoke",
+      "signature": "",
+      "params": []
+    },
+    {
+      "api": "modPanelState",
+      "channel": "modPanel:state",
+      "kind": "invoke",
+      "signature": "id: string",
+      "params": [
+        "id"
+      ]
     },
     {
       "api": "modsAuthoringDoc",
@@ -1475,14 +1467,6 @@
       "channel": "enhancement:progress"
     },
     {
-      "api": "onFactionEvent",
-      "channel": "faction:event"
-    },
-    {
-      "api": "onFactionStreamState",
-      "channel": "faction:streamState"
-    },
-    {
       "api": "onInitChanged",
       "channel": "init:changed"
     },
@@ -1558,11 +1542,6 @@
       "enhancement:status",
       "enhancement:update",
       "enhancement:verify",
-      "faction:action",
-      "faction:api",
-      "faction:sovereignty",
-      "faction:status",
-      "faction:stream",
       "gameConfig:read",
       "gameConfig:save",
       "hotreload:apply",
@@ -1583,6 +1562,10 @@
       "marketAdmin:orders",
       "marketAdmin:place",
       "marketAdmin:status",
+      "modPanel:action",
+      "modPanel:describe",
+      "modPanel:list",
+      "modPanel:state",
       "mods:claimCandidates",
       "mods:claimMod",
       "mods:forgetSubmission",
@@ -1628,8 +1611,7 @@
     "events": [
       "app:closeRequested",
       "download:progress",
-      "faction:event",
-      "faction:streamState",
+      "enhancement:progress",
       "server:deployProgress",
       "server:updateProgress"
     ]

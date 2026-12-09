@@ -194,7 +194,7 @@ export function fromMarket(mod: RawMarketMod): ModEntry {
     needsRestart: mod.requiresRestart !== false,
     // ⚠️ 不能写成 `mod.downloads ?? mod.cdnHits ?? 0`：索引里的 `downloads` 是**存在且为 0**，
     // `??` 只在 null/undefined 时兜底，于是一整批"抓失败被写成 0"的模组永远显示 0、
-    // 也永远进不了精选（实测 evejs-automining / autolockfire / faction-sim 都是这种）。
+    // 也永远进不了精选（实测 evejs-automining / autolockfire 等都属于这种）。
     // 判定与取舍见 `effectiveDownloads`。
     downloads: effectiveDownloads(mod),
     // 评价服务的快照并进来的聚合分；服务没接通时后端给的就是 0/0，界面自然显示「暂无评分」
@@ -238,6 +238,9 @@ export function applyLocal(entry: ModEntry, mod: RawMod): ModEntry {
     tags: mod.tags?.length ? mod.tags : entry.tags,
     installed: true,
     enabled: mod.enabled === true,
+    kind: mod.kind || entry.kind,
+    panelProvider: mod.panelProvider || entry.panelProvider,
+    panelTitle: mod.panelTitle || entry.panelTitle,
     sizeMB: mod.sizeBytes ? toMB(mod.sizeBytes) : entry.sizeMB,
     // 本机清单是作者刚改过的那一份，比索引新：有声明就用它
     evejsVersions:

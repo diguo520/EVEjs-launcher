@@ -445,6 +445,11 @@ export interface ModEntry {
   evejsVersions?: string[]
   /** 申请的运行时权限 */
   perms: string[]
+  /** 清单 kind：loader / settings / ... */
+  kind?: string
+  /** 模组控制面板（v1）：provider=cli 时显示「打开面板」 */
+  panelProvider?: string
+  panelTitle?: string
   /**
    * 详情页正文段落。功能要点那段按约定写：先一行「功能要点」，再每条一行、以「· 」开头，
    * 详情页据此把它拆成一列能扫的要点，其余段落当正文；格式与表单写入时是同一套。

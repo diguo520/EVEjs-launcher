@@ -14,6 +14,7 @@ import type {
 } from "@/lib/ipc"
 import {
   MAX_CHARACTERS_PER_ACCOUNT,
+  accountScope,
   accountStats,
   bloodlineFromId,
   genderFromCode,
@@ -139,6 +140,8 @@ export interface LauncherAccountsState {
   deleteCharacter: (accountId: string, characterId: string) => Guard
   /** 删掉账号本身（连带其中的角色）；有角色在线时拒绝 */
   deleteAccount: (accountId: string) => Guard
+  /** 一键删除全部模拟账号：串行调用后端，在线账号跳过并汇总结果 */
+  deleteAllSimulation: () => Guard
   enterGame: (accountId: string, characterId: string) => Guard
   exitGame: (accountId: string, characterId: string) => void
   verify: (accountId: string, password: string) => Promise<Guard>
@@ -408,6 +411,40 @@ export function useLauncherAccounts(): LauncherAccountsState {
           return next
         })
         await load()
+      })()
+      return { ok: true, reason: "" }
+    },
+    [ipc, load]
+  )
+
+  /** 一键删除全部模拟账号：串行删除避免并发写库，在线账号跳过并汇总。 */
+  const deleteAllSimulation = useCallback<LauncherAccountsState["deleteAllSimulation"]>(
+    () => {
+      const targets = accountsRef.current.filter((a) => accountScope(a) === "simulation")
+      if (targets.length === 0) {
+        toast.info("没有可删除的模拟账号")
+        return { ok: false, reason: "没有模拟账号" }
+      }
+      if (!ipc) return { ok: false, reason: "没有连接后端，无法删除模拟账号" }
+      void (async () => {
+        let removed = 0
+        let skipped = 0
+        for (const account of targets) {
+          if (account.characters.some((character) => character.online)) {
+            skipped += 1
+            continue
+          }
+          const reply = await callOr<RawAck>("accountsDelete", null, account.name, true)
+          if (runOk(reply)) removed += 1
+          else skipped += 1
+        }
+        await load()
+        if (removed > 0) {
+          toast.success(t("已删除 {count} 个模拟账号", { count: removed }))
+        }
+        if (skipped > 0) {
+          toast.error(t("有 {count} 个模拟账号未删除（在线或删除失败）", { count: skipped }))
+        }
       })()
       return { ok: true, reason: "" }
     },
@@ -697,6 +734,7 @@ export function useLauncherAccounts(): LauncherAccountsState {
     creating,
     deleteCharacter,
     deleteAccount,
+    deleteAllSimulation,
     enterGame,
     exitGame,
     verify,

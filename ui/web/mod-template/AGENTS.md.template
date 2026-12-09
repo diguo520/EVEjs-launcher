@@ -31,6 +31,13 @@
   **不要手改**，也不要在改过这两个文件之后不重新签名 —— 对不上，模组就不会被加载。
   （这一段是**故意**的：删掉或改掉检查却又照常加载，那条路已经被堵住。）
 
+### 2.1 `launcherPanel` / `launcherUI`
+
+- 如果清单里有这两个字段，**不要**改 `provider` / `cli` 的语义，也不要把 `web` 地址指到回环之外；
+- `cli` 必须是模组目录内的相对路径；stdin / stdout 各一行 JSON，日志不能写 stdout；
+- 改完清单必须重新签名；未签名或签名失效的模组**不会显示**面板或侧栏入口；
+- 具体协议与限制见附录 J。
+
 ## 3. 改完自检
 
 - 对改过的 JS 跑 `node --check`；
@@ -39,7 +46,7 @@
 
 ## 4. 完整说明在哪
 
-启动器内「模组制作教程」的 **附录 I**。
+启动器内「模组制作教程」的 **附录 I 与附录 J**。
 
 ---
 
@@ -65,6 +72,9 @@ do not "simplify" it, and do not touch it just to make something run.
   `lib/launcherGuard.js`): do not hand-edit it, and never change those two files without re-signing -
   a mismatch means the mod is not loaded. (This is deliberate: editing the check away and still loading
   is the path that has been closed.)
+- If the manifest has `launcherPanel` / `launcherUI`: keep `provider` / `cli` semantics, keep `web` URLs on
+  loopback, make `cli` a relative path inside the mod, one JSON line in / out (no logs on stdout), and
+  re-sign after any manifest change. Unsigned or invalid mods show no panel or sidebar entry. See Appendix J.
 - Run `node --check` on the JS you touched; add no runtime dependency; write nothing outside
   `mods/<your mod id>/`.
-- Details: Appendix I in the launcher's mod-authoring tutorial.
+- Details: Appendices I and J in the launcher's mod-authoring tutorial.

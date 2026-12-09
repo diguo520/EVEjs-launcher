@@ -373,6 +373,8 @@ const hubPath = path.join(serverRoot, "src", "services", "chat", "chatHub.js");
 | `requires` / `loadAfter` / `loadBefore` / `conflicts` | ⭕ | string[] | 依赖与冲突（写模组 id） |
 | `compatibility.evejsVersions` | ⭕ | string[] | 兼容的 EveJS 版本，如 `["0.12.8"]` |
 | `binding` | ⭕ | object | **必须保留**（骨架已带）。删掉它模组就不会被加载；改动后必须重新签名发布。见附录 I |
+| `launcherPanel` | ⭕ | object | 可选：声明式面板（CLI 侧车），见附录 J |
+| `launcherUI` | ⭕ | object | 可选：侧栏分组与入口，见附录 J |
 | `signature` | ✅ | object | 签名（启动器自动生成） |
 
 # 附录 B：一个能跑的 loader 骨架
@@ -691,4 +693,93 @@ if (require("./lib/launcherGuard.js").gate("<你的模组 id>")) return;
 「发布模组」会自动写好。
 
 已上架的模组要接入：把 `lib/launcherGuard.js` 拷进来、`loader.js` 加上那一行、清单补上那一段，然后重新签名发布。
+
+
+# 附录 J：启动器面板与侧栏扩展（`launcherPanel` / `launcherUI`）
+
+没有这两个字段的模组完全不受影响。它们只用于给模组增加「设置面板」或「侧栏入口」。
+
+## J.1 字段分工
+
+- `launcherPanel`：面板内容（声明式表单 + CLI 侧车）。
+- `launcherUI`：面板或网页入口放在侧栏哪里。
+- 可以只写一个：只写面板就是模组卡片上的「面板」按钮；只写导航就是侧栏入口。
+
+## J.2 `launcherPanel` 示例
+
+```json
+"launcherPanel": {
+  "title": "我的模组设置",
+  "provider": "cli",
+  "cli": "tools/launcher-panel.js",
+  "protocol": 1,
+  "permissions": ["read", "write-config"]
+}
+```
+
+- `title` 必填；`provider` 目前只支持 `cli`。
+- `cli` 必须是模组目录内的相对路径（可用 `tools/...`），禁止绝对路径、盘符和 `..`。
+- 只有**签名可信**的模组才能打开面板；改清单后必须重新签名。
+
+## J.3 CLI 协议
+
+启动器向 stdin 写一行 JSON，脚本向 stdout 回一行 JSON；日志不要写 stdout。
+
+```text
+describe -> {"ok":true,"title":"...","groups":[...]}
+state    -> {"ok":true,"values":{...}}
+action   -> {"ok":true,"message":"..."}
+错误     -> {"ok":false,"reason":"..."}
+```
+
+控件只有 8 种：`switch` / `number` / `slider` / `text` / `select` / `button` / `status` / `table`。
+未知类型会被丢弃；单次超时 20 秒；分组最多 50、字段最多 400。
+
+## J.4 `launcherUI` 示例
+
+```json
+"launcherUI": {
+  "groups": [{
+    "id": "starry",
+    "title": "群星",
+    "order": 20,
+    "items": [
+      { "id": "config", "label": "设置", "icon": "sliders", "page": { "type": "panel" } }
+    ]
+  }]
+}
+```
+
+- `order`：控制 10 / 模组 20 / 管理 30 / 系统 40；缺省 20。
+- 只写顶层 `items` 时，入口进入公共「模组」分组。
+- `id` 只允许字母、数字与 `- _ .`，最多 64；`label` 最多 40；`sub` 最多 60。
+- 图标白名单：`sliders` / `wrench` / `radar` / `store` / `terminal` / `package` / `settings` / `database` / `users` / `swords` / `crosshair` / `filejson` / `command`；其它回退扳手。
+- 每个模组最多 32 个分组、每组最多 32 个入口。
+
+## J.5 页面类型
+
+- `page.type = "panel"`：打开本模组的声明式面板，必须同时有可用的 `launcherPanel`。
+- `page.type = "web"`：内嵌模组自己的本机网页，只允许下面两种地址：
+
+```text
+http://127.0.0.1:<端口>/...
+http://localhost:<端口>/...
+```
+
+- `web` 页面在沙箱 iframe 中运行，不能顶掉启动器页面，也拿不到 `window.api`。
+- 模组必须自己启动网页服务；启动器不会替模组启动 HTTP 服务。
+
+## J.6 显示与失效
+
+- 只有**已安装 + 清单 valid + 签名可信**的模组才会出现入口。
+- 卸载、清单损坏或签名失效时，整组入口消失。
+- 打不开时先看 CLI 的 `reason`，或确认本机服务已启动。
+
+## J.7 自检
+
+- [ ] `node --check tools/launcher-panel.js`
+- [ ] `describe` / `state` / `action` 各回一行 JSON
+- [ ] 清单改动后已重新签名
+- [ ] 签名后能看到面板入口与侧栏入口
+- [ ] `web` 地址只指向 `127.0.0.1` 或 `localhost`
 

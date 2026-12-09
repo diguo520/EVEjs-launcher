@@ -4,9 +4,10 @@ import { LogArchives } from "@/components/console/log-archives"
 import type { LauncherState } from "@/hooks/use-launcher"
 
 export function ConsolePage({ launcher }: { launcher: LauncherState }) {
-  // h-full + flex-1：面板高度跟随主窗口变化，日志在面板内滚动，不再写死 560px
+  // h-full + min-h-0：面板高度跟随主窗口变化；下面的网格必须撑满剩余高度，
+  // 日志在面板内部滚动，不再把整页拉长（与市场 / 数据库页同一套高度约束）。
   return (
-    <div className="flex h-full flex-col gap-4">
+    <div className="flex h-full min-h-0 flex-col gap-4">
       <SectionHeading
         title="服务器日志"
         sub="// SERVER LOGS"
@@ -18,8 +19,9 @@ export function ConsolePage({ launcher }: { launcher: LauncherState }) {
         }
       />
 
-      {/* [&>*]:min-w-0：格子的最小宽度默认跟着内容走，日志面板头部很宽，窄窗会被它顶破 */}
-      <div className="grid min-h-0 flex-1 items-start gap-4 lg:grid-cols-[1fr_300px] [&>*]:min-w-0">
+      {/* 不要 items-start：那会让网格项按内容高度撑开、整页跟着变长。
+         [&>*]:min-w-0 防止日志面板头部把窄窗顶破；[&>*]:min-h-0 让内部 overflow 生效。 */}
+      <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[1fr_300px] [&>*]:min-h-0 [&>*]:min-w-0">
         <LogPanel
           logs={launcher.logs}
           onClear={launcher.clearLogs}

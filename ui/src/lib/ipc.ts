@@ -422,6 +422,12 @@ export interface RawMod {
   authorName: string
   enabled: boolean
   kind: string
+  /** 模组控制面板（v1）：清单 `launcherPanel.title`，空表示没有面板 */
+  panelTitle?: string
+  /** 模组控制面板 provider；目前支持 `cli` */
+  panelProvider?: string
+  /** 面板声明的权限（read / write-config ...） */
+  panelPermissions?: string[]
   valid: boolean
   supported: boolean
   error: string

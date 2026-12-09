@@ -18,11 +18,19 @@ import { AppContextMenu } from "@/components/shell/app-menu"
 import { LegalNoticeDialog } from "@/components/shell/legal-notice-dialog"
 import { useLocale } from "@/components/shell/locale-provider"
 import { StatusBar } from "@/components/shell/status-bar"
-import type { NavBadges, ViewId } from "@/components/shell/nav-config"
+import {
+  NAV_GROUPS,
+  flattenNavItems,
+  orderNavGroups,
+  type NavBadges,
+  type StaticViewId,
+  type ViewId,
+} from "@/components/shell/nav-config"
 import { useLauncher } from "@/hooks/use-launcher"
 import { useLauncherAccounts } from "@/hooks/use-launcher-accounts"
 import { useEnvCheck } from "@/hooks/use-env-check"
 import { useInstalledMods } from "@/hooks/use-installed-mods"
+import { useModNav } from "@/hooks/use-mod-nav"
 import { hasUnsaved } from "@/lib/unsaved"
 import { markLegalNoticeSeen, needsLegalNotice } from "@/lib/legal-notice"
 import { readSplashEnabled } from "@/lib/splash-setting"
@@ -36,9 +44,8 @@ import { CommandsPage } from "@/pages/commands-page"
 import { DatabasePage } from "@/pages/database-page"
 import { MarketPage } from "@/pages/market-page"
 import { ModulesPage } from "@/pages/modules-page"
-import { FactionPage } from "@/pages/faction-page"
-import { StarmapPage } from "@/pages/starmap-page"
-import { KmPage } from "@/pages/km-page"
+import { ModPanelPage } from "@/pages/mod-panel-page"
+import { ModWebPage } from "@/pages/mod-web-page"
 import { ConfigPage } from "@/pages/config-page"
 import { SettingsPage } from "@/pages/settings-page"
 
@@ -63,11 +70,17 @@ export function App() {
   /** 服务端升级引导是否进行中：为 true 时给内容层加模糊，突出聚焦卡片 */
   const [guideActive, setGuideActive] = useState(false)
   /**
-   * 装了哪些模组：既给侧栏的「模组」计数用，也决定「群星」这一组显不显示 ——
-   * 没装 `evejs-faction-sim` 就整组隐藏（势力 / 星图 / KM 的数据都出自它）。
-   * 刷新键用当前页：模组是用户现场装/卸的，而这条路上没有「模组变了」的事件。
+   * 装了哪些模组：给侧栏「模组」计数用。刷新键用当前页 —— 模组是用户现场装/卸的，
+   * 而这条路上没有「模组变了」的事件。
    */
   const installedMods = useInstalledMods(view)
+  /**
+   * 模组声明的侧栏分组（清单 `launcherUI`）。与内置组合并后按 order 排序：
+   * 控制 10 / 模组 20 / 管理 30 / 系统 40 —— 模组自建组落在原来的第二组位置。
+   */
+  const modNav = useModNav(view)
+  const navGroups = useMemo(() => orderNavGroups([...NAV_GROUPS, ...modNav]), [modNav])
+  const navIndex = useMemo(() => flattenNavItems(navGroups), [navGroups])
   const navBadges = useMemo<NavBadges>(
     () => ({ accounts: accounts.accounts.length, modules: installedMods?.size ?? 0 }),
     [accounts.accounts.length, installedMods]
@@ -149,16 +162,33 @@ export function App() {
     env.recheck()
   }
 
+  function dashboardView() {
+    return (
+      <DashboardPage
+        launcher={launcher}
+        env={env}
+        onServerRootChanged={handleServerRootSaved}
+      />
+    )
+  }
+
   function renderView() {
-    switch (view) {
+    // 模组动态页面：view = mod:<modId>:<itemId>（由清单 `launcherUI` 声明）
+    if (view.startsWith("mod:")) {
+      const item = navIndex.get(view)
+      const page = item?.modPage
+      if (page) {
+        if (page.type === "web" && page.url) {
+          return <ModWebPage url={page.url} title={page.title} sub={item?.sub ?? ""} />
+        }
+        return <ModPanelPage modId={page.modId} title={page.title} sub={item?.sub ?? ""} />
+      }
+      // 模组被卸载 / 签名失效后入口消失：退回主控台，别停在空白页
+      return dashboardView()
+    }
+    switch (view as StaticViewId) {
       case "dashboard":
-        return (
-          <DashboardPage
-            launcher={launcher}
-            env={env}
-            onServerRootChanged={handleServerRootSaved}
-          />
-        )
+        return dashboardView()
       case "console":
         return <ConsolePage launcher={launcher} />
       case "gameconfig":
@@ -175,12 +205,6 @@ export function App() {
         return <MarketPage />
       case "modules":
         return <ModulesPage serverRoot={serverRoot} onNavigate={setView} />
-      case "faction":
-        return <FactionPage />
-      case "starmap":
-        return <StarmapPage />
-      case "km":
-        return <KmPage />
       case "config":
         return (
           <ConfigPage
@@ -190,6 +214,8 @@ export function App() {
         )
       case "settings":
         return <SettingsPage />
+      default:
+        return dashboardView()
     }
   }
 
@@ -227,7 +253,7 @@ export function App() {
                 onNavigate={setView}
                 metrics={launcher.metrics}
                 badges={navBadges}
-                installedMods={installedMods}
+                groups={navGroups}
               />
               <main
                 key={view}

@@ -1,5 +1,16 @@
-import { RefreshCw, Search, UserPlus } from "lucide-react"
+import { RefreshCw, Search, Trash2, UserPlus } from "lucide-react"
 
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
@@ -27,6 +38,7 @@ export function AccountsToolbar({
   onRefresh,
   onCreate,
   showCreate = true,
+  onDeleteAllSimulation,
 }: {
   query: string
   onQueryChange: (v: string) => void
@@ -35,8 +47,10 @@ export function AccountsToolbar({
   refreshing: boolean
   onRefresh: () => void
   onCreate: () => void
-  /** 模拟账号由 faction-sim 管理，不显示「新建账号」。 */
+  /** 模拟账号由模组管理，不显示「新建账号」。 */
   showCreate?: boolean
+  /** 模拟账号页的「一键删除全部模拟账号」；只在模拟分组显示 */
+  onDeleteAllSimulation?: () => void
 }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -73,6 +87,30 @@ export function AccountsToolbar({
           <UserPlus />
           新建账号
         </Button>
+      ) : null}
+      {!showCreate && onDeleteAllSimulation ? (
+        <AlertDialog>
+          <AlertDialogTrigger asChild>
+            <Button variant="outline" className="text-destructive hover:text-destructive">
+              <Trash2 />
+              删除全部模拟账号
+            </Button>
+          </AlertDialogTrigger>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>删除全部模拟账号</AlertDialogTitle>
+              <AlertDialogDescription>
+                将永久删除全部模拟账号及其角色；有角色在线的账号会跳过。该操作不可撤销。
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>取消</AlertDialogCancel>
+              <AlertDialogAction onClick={onDeleteAllSimulation}>
+                删除全部
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       ) : null}
     </div>
   )

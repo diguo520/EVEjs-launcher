@@ -6,6 +6,9 @@
 //!   - 事件方向统一发数组载荷，shim 负责展开成多参数回调，对齐 Electron 语义；
 //!   - A4 渲染隔离：withGlobalTauri:false（渲染层走 __TAURI_INTERNALS__，与 @tauri-apps/api 同款传输层），
 //!     命令白名单只有 launcher_invoke（自检命令仅 `--self-test` 注册），capabilities 只放行 core:event:default。
+// 模组记录 to_json 的 json! 字面量字段较多，默认递归上限不够（加 3 个 panel 字段后触发）。
+#![recursion_limit = "256"]
+
 pub mod accounts;
 pub mod alliance_logo;
 pub mod author;
@@ -18,7 +21,6 @@ pub mod dialog;
 pub mod downloads;
 pub mod env;
 pub mod env_install;
-pub mod faction;
 pub mod gameconfig;
 pub mod github;
 pub mod health;
@@ -32,6 +34,7 @@ pub mod logarchive;
 pub mod market;
 pub mod market_admin;
 pub mod metrics;
+pub mod mod_panel;
 
 pub mod mods;
 pub mod net;

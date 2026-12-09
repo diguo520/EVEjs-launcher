@@ -373,6 +373,8 @@ Launcher → Mods / Plugins → **Meine Mods**:
 | `requires` / `loadAfter` / `loadBefore` / `conflicts` | ⭕ | string[] | Abhängigkeiten und Konflikte (Mod-IDs eintragen) |
 | `compatibility.evejsVersions` | ⭕ | string[] | Kompatible EveJS-Versionen, z. B. `["0.12.8"]` |
 | `binding` | ⭕ | object | **Muss bleiben** (im Skelett enthalten). Wird er entfernt, wird der Mod nicht geladen; nach Änderungen neu signieren und veröffentlichen. Siehe Anhang I |
+| `launcherPanel` | ⭕ | object | Optional: deklaratives Panel (CLI-Sidecar), siehe Anhang J |
+| `launcherUI` | ⭕ | object | Optional: Sidebar-Gruppen und Einträge, siehe Anhang J |
 | `signature` | ✅ | object | Signatur (erzeugt der Launcher automatisch) |
 
 # Anhang B: ein lauffähiges Loader-Grundgerüst
@@ -691,4 +693,93 @@ Beim Signieren schreibt der Launcher zusätzlich die Hashes von `loader.js` und 
 „Mod veröffentlichen“ schreibt ihn automatisch.
 
 Bereits gelistete Mods nachrüsten: `lib/launcherGuard.js` hineinkopieren, die Zeile in `loader.js` ergänzen, den Block im Manifest ergänzen, dann neu signieren und veröffentlichen.
+
+
+# Anhang J: Launcher-Panel und Sidebar-Erweiterung (`launcherPanel` / `launcherUI`)
+
+Mods ohne diese beiden Felder sind nicht betroffen. Sie fügen einem Mod nur ein „Einstellungs-Panel“ oder einen „Sidebar-Eintrag“ hinzu.
+
+## J.1 Aufgabe der Felder
+
+- `launcherPanel`: der Panel-Inhalt (deklaratives Formular + CLI-Sidecar).
+- `launcherUI`: wo Panel oder Web-Eintrag in der Sidebar erscheinen.
+- Eines allein reicht: nur Panel = „Panel“-Button auf der Mod-Karte; nur Navigation = Sidebar-Eintrag.
+
+## J.2 Beispiel `launcherPanel`
+
+```json
+"launcherPanel": {
+  "title": "Meine Mod-Einstellungen",
+  "provider": "cli",
+  "cli": "tools/launcher-panel.js",
+  "protocol": 1,
+  "permissions": ["read", "write-config"]
+}
+```
+
+- `title` ist Pflicht; `provider` unterstützt derzeit nur `cli`.
+- `cli` muss ein relativer Pfad im Mod-Ordner sein (z. B. `tools/...`); absolute Pfade, Laufwerksbuchstaben und `..` sind verboten.
+- Nur **signaturvertrauenswürdige** Mods dürfen das Panel öffnen; nach Manifest-Änderungen neu signieren.
+
+## J.3 CLI-Protokoll
+
+Der Launcher schreibt eine JSON-Zeile in stdin; das Skript gibt eine JSON-Zeile auf stdout zurück. Logs nie auf stdout schreiben.
+
+```text
+describe -> {"ok":true,"title":"...","groups":[...]}
+state    -> {"ok":true,"values":{...}}
+action   -> {"ok":true,"message":"..."}
+Fehler   -> {"ok":false,"reason":"..."}
+```
+
+Nur 8 Feldtypen: `switch` / `number` / `slider` / `text` / `select` / `button` / `status` / `table`.
+Unbekannte Typen werden verworfen; ein Aufruf läuft nach 20 Sekunden ab; höchstens 50 Gruppen und 400 Felder.
+
+## J.4 Beispiel `launcherUI`
+
+```json
+"launcherUI": {
+  "groups": [{
+    "id": "starry",
+    "title": "Starry",
+    "order": 20,
+    "items": [
+      { "id": "config", "label": "Einstellungen", "icon": "sliders", "page": { "type": "panel" } }
+    ]
+  }]
+}
+```
+
+- `order`: Steuerung 10 / Mods 20 / Verwaltung 30 / System 40; Standard 20.
+- Nur oberste `items` landen in der gemeinsamen Gruppe „Mods“.
+- `id` erlaubt Buchstaben, Ziffern und `- _ .`, max. 64 Zeichen; `label` max. 40; `sub` max. 60.
+- Icon-Whitelist: `sliders` / `wrench` / `radar` / `store` / `terminal` / `package` / `settings` / `database` / `users` / `swords` / `crosshair` / `filejson` / `command`; alles andere fällt auf den Schraubenschlüssel zurück.
+- Höchstens 32 Gruppen pro Mod und 32 Einträge pro Gruppe.
+
+## J.5 Seitentypen
+
+- `page.type = "panel"`: öffnet das deklarative Panel dieses Mods; ein nutzbares `launcherPanel` ist erforderlich.
+- `page.type = "web"`: bettet die lokale Webseite des Mods ein; nur diese beiden Formen sind erlaubt:
+
+```text
+http://127.0.0.1:<port>/...
+http://localhost:<port>/...
+```
+
+- `web`-Seiten laufen in einer Sandbox-iframe; sie können die Launcher-Seite nicht ersetzen und nicht auf `window.api` zugreifen.
+- Der Mod muss seinen Webdienst selbst starten; der Launcher startet kein HTTP dafür.
+
+## J.6 Anzeige und Ungültigkeit
+
+- Nur **installierte + gültige + signaturvertrauenswürdige** Mods zeigen Einträge.
+- Deinstallation, kaputtes Manifest oder ungültige Signatur lassen die ganze Gruppe verschwinden.
+- Wenn es nicht öffnet, zuerst `reason` des CLI prüfen oder den lokalen Dienst kontrollieren.
+
+## J.7 Selbstprüfung
+
+- [ ] `node --check tools/launcher-panel.js`
+- [ ] `describe` / `state` / `action` geben je eine JSON-Zeile zurück
+- [ ] Das Manifest wurde nach der Änderung neu signiert
+- [ ] Panel- und Sidebar-Eintrag sind nach dem Signieren sichtbar
+- [ ] `web`-Adressen zeigen nur auf `127.0.0.1` oder `localhost`
 

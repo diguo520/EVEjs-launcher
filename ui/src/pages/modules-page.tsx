@@ -22,6 +22,7 @@ import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ModCard } from "@/components/modules/mod-card"
+import { ModPanelDialog } from "@/components/modules/mod-panel-dialog"
 import { ModLoadOrderPanel } from "@/components/modules/mod-load-order-panel"
 import { ModToolbar } from "@/components/modules/mod-toolbar"
 import {
@@ -153,6 +154,7 @@ export function ModulesPage({
   const [mineFilter, setMineFilter] = useState<MineFilter>("all")
   const [sort, setSort] = useState<ModSort>("default")
   const [detailId, setDetailId] = useState<string | null>(null)
+  const [panelTarget, setPanelTarget] = useState<{ id: string; title: string } | null>(null)
   /** 表单同时管新建与编辑：formTargetId 为空就是新建 */
   const [formOpen, setFormOpen] = useState(false)
   const [formTargetId, setFormTargetId] = useState<string | null>(null)
@@ -576,6 +578,9 @@ export function ModulesPage({
                 onDetail={() => setDetailId(mod.id)}
                 onSubmit={() => openSubmit(mod.id)}
                 onUninstall={() => void uninstallMod(mod)}
+                onOpenPanel={() =>
+                  setPanelTarget({ id: mod.id, title: mod.panelTitle || mod.name })
+                }
                 onForget={() => void forgetSubmission(mod)}
                 onCancelDownload={() => downloads.cancel(mod.id)}
                 onResolveConflict={(other) => void disableMod(other)}
@@ -1535,6 +1540,15 @@ export function ModulesPage({
           )}
         </>
       )}
+
+      <ModPanelDialog
+        open={panelTarget !== null}
+        onOpenChange={(next) => {
+          if (!next) setPanelTarget(null)
+        }}
+        modId={panelTarget?.id ?? ""}
+        title={panelTarget?.title ?? ""}
+      />
 
       <ModDetailDialog
         mod={detailMod}

@@ -106,8 +106,8 @@ describe("fromMarket / applyLocal / applyMine", () => {
 
     // 两个计数都是 0 → 无法区分「真没下载」与「都没取到」，照实留 0，不编数字
     const unknown = fromMarket({
-      id: "evejs-faction-sim",
-      displayName: "势力模拟",
+      id: "evejs-demo-mod",
+      displayName: "演示模组",
       downloads: 0,
       cdnHits: 0,
     } as unknown as RawMarketMod)

@@ -1366,13 +1366,13 @@ export const FEATURED_SLOTS = 3
  *   · 任务修复    175 —— GitHub 求和 177；
  *   · evejs-automining   索引 0 / GitHub **749**；
  *   · evejs-autolockfire 索引 0 / GitHub **830**；
- *   · evejs-faction-sim  索引 0 / GitHub **1082**。
+ *   · 某大型模组       索引 0 / GitHub **1082**。
  *
  * 判据：`downloads` 为 0 **且** `cdnHits` > 0 → 这个 0 是缺的，用 `cdnHits` 顶上。
  * 两个都是 0 时**无法区分**（新模组真没下载 vs 两个计数都没取到），照实留 0，**不编数字**。
  *
- * ⚠️ 这是**止血**，不是根治：它救不了 `cdnHits` 也是 0 的模组（例如 faction-sim：
- * 真实 1082，两个计数都是 0）。根治在索引侧 —— 构建失败不得写成 0。
+ * ⚠️ 这是**止血**，不是根治：它救不了 `cdnHits` 也是 0 的模组（真实下载量非 0，
+ * 两个计数却都是 0）。根治在索引侧 —— 构建失败不得写成 0。
  */
 export function effectiveDownloads(mod: {
   downloads?: number

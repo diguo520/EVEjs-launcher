@@ -1,7 +1,21 @@
+import { Trash2 } from "lucide-react"
+
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import { Panel } from "@/components/common/panel"
 import { t } from "@/lib/i18n"
-import { simulationGroup, type Account } from "@/lib/launcher-logic"
+import { canDeleteAccount, simulationGroup, type Account } from "@/lib/launcher-logic"
 import { cn } from "@/lib/utils"
 
 const GROUP_LABEL: Record<ReturnType<typeof simulationGroup>, string> = {
@@ -10,8 +24,14 @@ const GROUP_LABEL: Record<ReturnType<typeof simulationGroup>, string> = {
   "faction-main": "势力主账号",
 }
 
-/** 模拟账号的紧凑视图：保留账号级汇总，在线模拟角色单独列出来。 */
-export function SimulationAccountsPanel({ accounts }: { accounts: Account[] }) {
+/** 模拟账号的紧凑视图：保留账号级汇总，在线模拟角色单独列出来；每个账号可直接删除。 */
+export function SimulationAccountsPanel({
+  accounts,
+  onDeleteAccount,
+}: {
+  accounts: Account[]
+  onDeleteAccount: (account: Account) => void
+}) {
   return (
     <div className="grid gap-3 lg:grid-cols-2 xl:grid-cols-3">
       {accounts.map((account) => {
@@ -19,6 +39,14 @@ export function SimulationAccountsPanel({ accounts }: { accounts: Account[] }) {
         const shown = online.slice(0, 24)
         const group = simulationGroup(account)
         const groupLabel = t(GROUP_LABEL[group])
+        const canDelete = canDeleteAccount(account)
+        const deleteHint =
+          account.characters.length > 0
+            ? t("将永久删除账号「{name}」及其 {count} 个角色，角色名会一并释放、可被重新占用。该操作不可撤销。", {
+                name: account.name,
+                count: account.characters.length,
+              })
+            : t("将永久删除账号「{name}」。该操作不可撤销。", { name: account.name })
         return (
           <Panel
             key={account.id}
@@ -31,6 +59,36 @@ export function SimulationAccountsPanel({ accounts }: { accounts: Account[] }) {
                 <Badge variant={online.length > 0 ? "success" : "secondary"}>
                   {t("在线 {count}", { count: online.length })}
                 </Badge>
+                <AlertDialog>
+                  <AlertDialogTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      className="hover:text-destructive"
+                      disabled={!canDelete.ok}
+                      title={
+                        canDelete.ok
+                          ? t("删除账号 {name}", { name: account.name })
+                          : canDelete.reason
+                      }
+                    >
+                      <Trash2 />
+                      <span className="sr-only">{t("删除账号 {name}", { name: account.name })}</span>
+                    </Button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>{t("删除账号")}</AlertDialogTitle>
+                      <AlertDialogDescription>{deleteHint}</AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>{t("取消")}</AlertDialogCancel>
+                      <AlertDialogAction onClick={() => onDeleteAccount(account)}>
+                        {t("删除账号")}
+                      </AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
               </div>
             }
           >

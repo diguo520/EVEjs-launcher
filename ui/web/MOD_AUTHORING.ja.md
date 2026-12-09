@@ -373,6 +373,8 @@ const hubPath = path.join(serverRoot, "src", "services", "chat", "chatHub.js");
 | `requires` / `loadAfter` / `loadBefore` / `conflicts` | ⭕ | string[] | 依存と衝突（模組 id を書く） |
 | `compatibility.evejsVersions` | ⭕ | string[] | 対応 EveJS バージョン。例 `["0.12.8"]` |
 | `binding` | ⭕ | object | **必ず残す**（スケルトンに含まれています）。削ると MOD が読み込まれません。変更後は再署名と公開が必要。付録 I 参照 |
+| `launcherPanel` | ⭕ | object | 任意：宣言型パネル（CLI サイドカー）。付録 J 参照 |
+| `launcherUI` | ⭕ | object | 任意：サイドバーのグループと入口。付録 J 参照 |
 | `signature` | ✅ | object | 署名（ランチャーが自動生成） |
 
 # 付録 B：そのまま動く loader スケルトン
@@ -691,4 +693,93 @@ if (require("./lib/launcherGuard.js").gate("<你的模组 id>")) return;
 「MOD を公開」が自動で書きます。
 
 公開済みの MOD を対応させるには：`lib/launcherGuard.js` をコピーし、`loader.js` に 1 行足し、マニフェストにブロックを足して、再署名・公開します。
+
+
+# 付録 J：ランチャーパネルとサイドバー拡張（`launcherPanel` / `launcherUI`）
+
+これら 2 つのフィールドがない MOD は一切影響を受けません。MOD に「設定パネル」または「サイドバー入口」を追加するときだけ使います。
+
+## J.1 フィールドの役割
+
+- `launcherPanel`：パネルの中身（宣言型フォーム + CLI サイドカー）。
+- `launcherUI`：パネルまたは Web 入口をサイドバーのどこに置くか。
+- 片方だけでも使えます：パネルだけなら MOD カードの「パネル」ボタン、ナビだけならサイドバー入口になります。
+
+## J.2 `launcherPanel` の例
+
+```json
+"launcherPanel": {
+  "title": "MOD 設定",
+  "provider": "cli",
+  "cli": "tools/launcher-panel.js",
+  "protocol": 1,
+  "permissions": ["read", "write-config"]
+}
+```
+
+- `title` は必須；`provider` は現在 `cli` のみ対応。
+- `cli` は MOD ディレクトリ内の相対パス（`tools/...` 可）。絶対パス、ドライブ文字、`..` は禁止。
+- **署名信頼済み**の MOD だけがパネルを開けます。マニフェスト変更後は再署名が必要。
+
+## J.3 CLI プロトコル
+
+ランチャーは stdin に 1 行の JSON を書き、スクリプトは stdout に 1 行の JSON を返します。ログを stdout に書かないでください。
+
+```text
+describe -> {"ok":true,"title":"...","groups":[...]}
+state    -> {"ok":true,"values":{...}}
+action   -> {"ok":true,"message":"..."}
+エラー   -> {"ok":false,"reason":"..."}
+```
+
+フィールド型は 8 種類のみ：`switch` / `number` / `slider` / `text` / `select` / `button` / `status` / `table`。
+未知の型は破棄；1 回のタイムアウトは 20 秒；グループ最大 50、フィールド最大 400。
+
+## J.4 `launcherUI` の例
+
+```json
+"launcherUI": {
+  "groups": [{
+    "id": "starry",
+    "title": "スターリー",
+    "order": 20,
+    "items": [
+      { "id": "config", "label": "設定", "icon": "sliders", "page": { "type": "panel" } }
+    ]
+  }]
+}
+```
+
+- `order`：コントロール 10 / MOD 20 / 管理 30 / システム 40（既定 20）。
+- トップレベルの `items` だけを書くと、共通の「MOD」グループに入ります。
+- `id` は英数字と `- _ .` のみ、最大 64；`label` 最大 40；`sub` 最大 60。
+- アイコン許可リスト：`sliders` / `wrench` / `radar` / `store` / `terminal` / `package` / `settings` / `database` / `users` / `swords` / `crosshair` / `filejson` / `command`；それ以外はレンチにフォールバック。
+- 1 MOD あたり最大 32 グループ、1 グループあたり最大 32 入口。
+
+## J.5 ページ種別
+
+- `page.type = "panel"`：この MOD の宣言型パネルを開きます。使用可能な `launcherPanel` が必要。
+- `page.type = "web"`：MOD 自身のローカル Web ページを埋め込みます。次の 2 形式のみ許可：
+
+```text
+http://127.0.0.1:<ポート>/...
+http://localhost:<ポート>/...
+```
+
+- `web` ページはサンドボックス iframe で動作し、ランチャーページを置き換えたり `window.api` を取得したりできません。
+- MOD 自身が Web サービスを起動する必要があります。ランチャーは HTTP を代行起動しません。
+
+## J.6 表示と失効
+
+- **インストール済み + マニフェスト valid + 署名信頼済み**の MOD だけが入口を表示します。
+- アンインストール、マニフェスト破損、署名失効のときはグループ全体が消えます。
+- 開けないときは CLI の `reason` を確認するか、ローカルサービスが起動しているか確認してください。
+
+## J.7 セルフチェック
+
+- [ ] `node --check tools/launcher-panel.js`
+- [ ] `describe` / `state` / `action` がそれぞれ 1 行の JSON を返す
+- [ ] マニフェスト変更後に再署名した
+- [ ] 署名後にパネル入口とサイドバー入口が見える
+- [ ] `web` アドレスが `127.0.0.1` または `localhost` のみを指す
 

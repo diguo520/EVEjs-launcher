@@ -189,7 +189,7 @@
           bootId: bootId,
           updatedAt: Date.now(),
           supported: supported,
-          source: "characterControlRuntime+factionSim",
+          source: "characterControlRuntime",
           characters: characters,
         });
         if (lastSupported !== supported) {
@@ -205,37 +205,6 @@
           return require.cache[resolved] ? require(resolved) : null;
         } catch (error) {
           return null;
-        }
-      }
-
-      function factionSimPilotIDs() {
-        const modulePath = path.join(serverDir, "node_modules", "better-sqlite3");
-        const dbPath = path.resolve(serverDir, "..", "_local", "faction-sim", "faction.sqlite");
-        if (!fs.existsSync(dbPath) || !fs.existsSync(path.join(modulePath, "package.json"))) {
-          return [];
-        }
-        let Database = null;
-        try {
-          Database = require(modulePath);
-        } catch (error) {
-          return [];
-        }
-        let db = null;
-        try {
-          db = new Database(dbPath, { readonly: true });
-          return db
-            .prepare("SELECT character_id FROM pilot WHERE unit_id IS NOT NULL")
-            .all()
-            .map((row) => String(row.character_id || "").trim())
-            .filter(Boolean);
-        } catch (error) {
-          return [];
-        } finally {
-          try {
-            if (db) db.close();
-          } catch (error) {
-            /* read-only best effort */
-          }
         }
       }
 
@@ -282,10 +251,6 @@
           }
           if (online) add(key);
         }
-        // faction-sim 直接驱动角色，不一定经过 characterControlRuntime 的登录租约；
-        // unit_id 非空就是当前占用舰船的活跃模拟驾驶员。
-        for (const id of factionSimPilotIDs()) add(id);
-
         for (const key of Array.from(firstSeenAt.keys())) {
           if (!active.has(key)) firstSeenAt.delete(key);
         }

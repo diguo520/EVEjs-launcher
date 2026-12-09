@@ -143,6 +143,27 @@ pub fn join_within(root: &Path, name: &str) -> Option<PathBuf> {
     contains_path(root, &candidate).then_some(candidate)
 }
 
+/// 解析清单里声明的**相对子路径**（允许 `tools/launcher-panel.js` 这类嵌套写法），
+/// 并断言结果仍在 `root` 之内。
+///
+/// 与 [`join_within`] 的区别：那个只接受单段目录名（`safe_folder_name` 会拒掉 `/`），
+/// 适合拼模组目录；这个用于「模组目录内的脚本 / 资源相对路径」，必须允许 `/` 但不能穿目录。
+/// 挡掉：绝对路径、盘符、反斜杠、空段、`.`、`..`。
+pub fn join_relative_within(root: &Path, relative: &str) -> Option<PathBuf> {
+    let rel = relative.trim().replace('\\', "/");
+    if rel.is_empty() || rel.starts_with('/') || rel.contains(':') {
+        return None;
+    }
+    if rel
+        .split('/')
+        .any(|segment| segment.is_empty() || segment == "." || segment == "..")
+    {
+        return None;
+    }
+    let candidate = root.join(&rel);
+    contains_path(root, &candidate).then_some(candidate)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -214,6 +235,31 @@ mod tests {
         }
         assert_eq!(join_within(root, " demo "), Some(root.join("demo")));
         assert_eq!(join_within(root, "demo"), Some(root.join("demo")));
+    }
+
+    #[test]
+    fn join_relative_within_allows_nested_but_blocks_escapes() {
+        let root = Path::new("E:\\repo\\mods\\demo");
+        assert_eq!(
+            join_relative_within(root, "tools/launcher-panel.js"),
+            Some(root.join("tools").join("launcher-panel.js"))
+        );
+        assert_eq!(
+            join_relative_within(root, "panel.js"),
+            Some(root.join("panel.js"))
+        );
+        for bad in [
+            "../evil.js",
+            "a/../../evil.js",
+            "/abs/evil.js",
+            "C:\\evil.js",
+            "a//b.js",
+            "./a.js",
+            "",
+            "   ",
+        ] {
+            assert!(join_relative_within(root, bad).is_none(), "{bad} 应被拒绝");
+        }
     }
 
     #[test]

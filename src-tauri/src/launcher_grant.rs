@@ -1,7 +1,6 @@
 //! 启动器许可（grant）：向模组证明「这个服务端进程是由官方启动器拉起的」。
 //!
-//! 契约见 docs/faction-sim模组侧改动单-交付作者-2026-10-21.md 的 §2，
-//! 启动器侧改动单是 docs/faction-sim启动器侧改动单-2026-10-21.md。要点：
+//! 契约细节见模组侧对接单（若需，见迁移包 docs/）。要点：
 //!
 //!   - **契约冻结在 v: 1，永不升版**（§2.9 R1）。需要新能力时加可选字段，不要升版本号。
 //!   - 签名是**多签数组** sigs: [{keyId, sig}]，任一条验过即可 —— 换密钥靠双签，
@@ -337,7 +336,7 @@ pub fn grant_env(runtime: &RuntimePaths) -> Option<String> {
     serde_json::to_string(&license).ok()
 }
 
-/// 应急降级令牌（环境变量 EVEJS_FACTIONSIM_GUARD_MODE 的值）。
+/// 应急降级令牌（下发到模组约定的环境变量）。
 ///
 /// 它的值**必须是签名令牌**：裸开关等于给竞品开门（实测可复现，改动单 §2.9 R4）。
 /// 令牌由签发服务随许可一并下发（字段 observeToken），启动器只做**透传 + 粗筛**，
@@ -468,7 +467,7 @@ mod tests {
             "machineHash": machine_hash(),
             "issuedAt": "2026-10-21T00:00:00Z",
             "expiresAt": pkg::iso_from_ms(now_ms() + 180 * 24 * 60 * 60 * 1000),
-            "mods": ["evejs-faction-sim"],
+            "mods": ["demo-mod"],
         })
     }
 
@@ -662,7 +661,7 @@ mod tests {
     /// 跨语言端到端夹具：把一份**按契约签名**的许可写出去，交给模组侧的 JS 校验器验。
     ///
     /// 这是契约里最危险的那条假设（"Rust 与 JS 对同一份 JSON 得出同一串字节"）的端到端证据。
-    /// 默认 `#[ignore]`：它要写文件，且必须和 JS 一起跑。用法见 docs/faction-sim-contract-verify.mjs 文件头。
+    /// 默认 `#[ignore]`：它要写文件，且必须和 JS 一起跑。用法见迁移包的契约校验脚本文件头。
     #[test]
     #[ignore = "跨语言核对手工跑：EVEJS_GRANT_FIXTURE=<写出路径> cargo test --lib emit_grant_fixture -- --ignored"]
     fn emit_grant_fixture() {

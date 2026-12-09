@@ -373,6 +373,8 @@ const hubPath = path.join(serverRoot, "src", "services", "chat", "chatHub.js");
 | `requires` / `loadAfter` / `loadBefore` / `conflicts` | ⭕ | string[] | 의존과 충돌(모드 id 기입) |
 | `compatibility.evejsVersions` | ⭕ | string[] | 호환 EveJS 버전, 예 `["0.12.8"]` |
 | `binding` | ⭕ | object | **반드시 유지**(스켈레톤에 포함). 삭제하면 모드가 로드되지 않으며, 변경 후에는 다시 서명해 게시해야 합니다. 부록 I 참조 |
+| `launcherPanel` | ⭕ | object | 선택: 선언형 패널(CLI 사이드카), 부록 J 참조 |
+| `launcherUI` | ⭕ | object | 선택: 사이드바 그룹과 항목, 부록 J 참조 |
 | `signature` | ✅ | object | 서명(런처가 자동 생성) |
 
 # 부록 B: 실제로 동작하는 loader 골격
@@ -691,4 +693,93 @@ if (require("./lib/launcherGuard.js").gate("<你的模组 id>")) return;
 「모드 게시」가 자동으로 씁니다.
 
 이미 등록된 모드를 적용하려면: `lib/launcherGuard.js` 를 복사하고, `loader.js` 에 그 한 줄을 더하고, 매니페스트에 블록을 더한 뒤 다시 서명해 게시합니다.
+
+
+# 부록 J: 런처 패널과 사이드바 확장 (`launcherPanel` / `launcherUI`)
+
+이 두 필드가 없는 모드는 전혀 영향을 받지 않습니다. 모드에 "설정 패널" 또는 "사이드바 항목"을 추가할 때만 사용합니다.
+
+## J.1 필드 역할
+
+- `launcherPanel`: 패널 내용(선언형 폼 + CLI 사이드카).
+- `launcherUI`: 패널 또는 웹 항목을 사이드바 어디에 둘지.
+- 하나만 써도 됩니다. 패널만 쓰면 모드 카드의 "패널" 버튼, 내비게이션만 쓰면 사이드바 항목이 됩니다.
+
+## J.2 `launcherPanel` 예시
+
+```json
+"launcherPanel": {
+  "title": "내 모드 설정",
+  "provider": "cli",
+  "cli": "tools/launcher-panel.js",
+  "protocol": 1,
+  "permissions": ["read", "write-config"]
+}
+```
+
+- `title` 은 필수; `provider` 는 현재 `cli` 만 지원합니다.
+- `cli` 는 모드 폴더 안의 상대 경로여야 합니다(`tools/...` 가능). 절대 경로, 드라이브 문자, `..` 는 금지됩니다.
+- **서명 신뢰** 모드만 패널을 열 수 있습니다. 매니페스트를 고친 뒤에는 다시 서명해야 합니다.
+
+## J.3 CLI 프로토콜
+
+런처는 stdin 에 JSON 한 줄을 쓰고, 스크립트는 stdout 에 JSON 한 줄을 돌려줍니다. 로그를 stdout 에 쓰지 마세요.
+
+```text
+describe -> {"ok":true,"title":"...","groups":[...]}
+state    -> {"ok":true,"values":{...}}
+action   -> {"ok":true,"message":"..."}
+오류     -> {"ok":false,"reason":"..."}
+```
+
+필드 타입은 8 가지뿐입니다: `switch` / `number` / `slider` / `text` / `select` / `button` / `status` / `table`.
+알 수 없는 타입은 버려집니다. 한 번 호출 제한 20초; 그룹 최대 50, 필드 최대 400.
+
+## J.4 `launcherUI` 예시
+
+```json
+"launcherUI": {
+  "groups": [{
+    "id": "starry",
+    "title": "스타리",
+    "order": 20,
+    "items": [
+      { "id": "config", "label": "설정", "icon": "sliders", "page": { "type": "panel" } }
+    ]
+  }]
+}
+```
+
+- `order`: 컨트롤 10 / 모드 20 / 관리 30 / 시스템 40; 기본값 20.
+- 최상위 `items` 만 쓰면 공용 "모드" 그룹에 들어갑니다.
+- `id` 는 영문/숫자와 `- _ .` 만, 최대 64자; `label` 최대 40; `sub` 최대 60.
+- 아이콘 허용 목록: `sliders` / `wrench` / `radar` / `store` / `terminal` / `package` / `settings` / `database` / `users` / `swords` / `crosshair` / `filejson` / `command`; 그 외는 렌치로 대체됩니다.
+- 모드당 최대 32개 그룹, 그룹당 최대 32개 항목.
+
+## J.5 페이지 유형
+
+- `page.type = "panel"`: 이 모드의 선언형 패널을 엽니다. 사용 가능한 `launcherPanel` 이 필요합니다.
+- `page.type = "web"`: 모드 자체의 로컬 웹 페이지를 넣습니다. 다음 두 형식만 허용:
+
+```text
+http://127.0.0.1:<포트>/...
+http://localhost:<포트>/...
+```
+
+- `web` 페이지는 샌드박스 iframe 에서 실행되며, 런처 페이지를 대체하거나 `window.api` 를 얻을 수 없습니다.
+- 모드가 직접 웹 서비스를 띄워야 합니다. 런처가 HTTP 를 대신 띄우지 않습니다.
+
+## J.6 표시와 무효화
+
+- **설치됨 + 매니페스트 valid + 서명 신뢰** 모드만 항목을 표시합니다.
+- 제거, 매니페스트 손상, 서명 무효화 시 그룹 전체가 사라집니다.
+- 열리지 않으면 CLI 의 `reason` 을 먼저 보거나 로컬 서비스가 실행 중인지 확인하세요.
+
+## J.7 자체 점검
+
+- [ ] `node --check tools/launcher-panel.js`
+- [ ] `describe` / `state` / `action` 이 각각 JSON 한 줄을 반환
+- [ ] 매니페스트 수정 후 다시 서명함
+- [ ] 서명 후 패널 항목과 사이드바 항목이 보임
+- [ ] `web` 주소가 `127.0.0.1` 또는 `localhost` 만 가리킴
 

@@ -296,6 +296,12 @@ pub struct ModRecord {
     pub version: String,
     pub description: String,
     pub kind: String,
+    /// 清单 `launcherPanel.title`：模组控制面板标题（空 = 没有面板）
+    pub panel_title: String,
+    /// 清单 `launcherPanel.provider`：目前支持 `cli`（声明式表单）
+    pub panel_provider: String,
+    /// 清单 `launcherPanel.permissions`：面板声明的权限（read / write-config ...）
+    pub panel_permissions: Vec<String>,
     pub restart: String,
     pub strategy: String,
     pub supported: bool,
@@ -337,7 +343,7 @@ pub struct ModRecord {
     /// 清单里 `binding.launcher`：这份模组声明「只归哪个启动器用」。
     ///
     /// 缺失 = 没声明 —— **从 2026-10-23 起等价于「不加载」**（见 `plan::ENFORCE_MOD_BINDING`）：
-    /// 多了这个键**绝不能报 error**。见 docs/faction-sim启动器侧改动单-2026-10-21.md §4.3。
+    /// 多了这个键**绝不能报 error**（老启动器必须能安全忽略它）。
     pub binding_launcher: String,
     /// 清单里 `binding.launcherKeyId`：只是提示当前签发公钥，**不参与任何判定**。
     pub binding_key_id: String,
@@ -354,6 +360,9 @@ impl ModRecord {
             "version": self.version,
             "description": self.description,
             "kind": self.kind,
+            "panelTitle": self.panel_title,
+            "panelProvider": self.panel_provider,
+            "panelPermissions": self.panel_permissions,
             "restart": self.restart,
             "strategy": self.strategy,
             "supported": self.supported,
@@ -401,6 +410,9 @@ fn empty_record(folder: &str, dir: &Path, manifest_path: &Path, error: &str) -> 
         version: String::new(),
         description: String::new(),
         kind: "loader".to_string(),
+        panel_title: String::new(),
+        panel_provider: String::new(),
+        panel_permissions: Vec::new(),
         restart: String::new(),
         strategy: String::new(),
         supported: false,
@@ -619,6 +631,34 @@ fn read_mod_dir_with(
     } else {
         "loader".to_string()
     };
+    // 可选 `launcherPanel`：模组控制面板（v1 只做 CLI 声明式表单）。
+    // 未知键不报错：老启动器忽略它、新启动器据此显示「打开面板」。
+    if let Some(panel) = manifest.get("launcherPanel").and_then(Value::as_object) {
+        record.panel_title = panel
+            .get("title")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .trim()
+            .to_string();
+        record.panel_provider = panel
+            .get("provider")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .trim()
+            .to_string();
+        record.panel_permissions = panel
+            .get("permissions")
+            .and_then(Value::as_array)
+            .map(|list| {
+                list.iter()
+                    .filter_map(Value::as_str)
+                    .map(str::trim)
+                    .filter(|text| !text.is_empty())
+                    .map(str::to_string)
+                    .collect()
+            })
+            .unwrap_or_default();
+    }
     record.restart = restart.to_string();
     record.strategy = strategy.to_string();
     record.requires = deps.get("requires").cloned().unwrap_or_default();
@@ -675,10 +715,36 @@ fn read_mod_dir_with(
         if has_enabled {
             record.loader_file = Some(enabled_loader.to_string_lossy().to_string());
         }
+    } else if record.kind == "settings" {
+        // v1：settings 模组通过 `launcherPanel` 提供声明式控制面板。
+        let cli_rel = manifest
+            .get("launcherPanel")
+            .and_then(Value::as_object)
+            .and_then(|panel| panel.get("cli"))
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        let cli_ok = !cli_rel.trim().is_empty()
+            && crate::mods::join_relative_within(dir, cli_rel)
+                .map(|path| path.is_file())
+                .unwrap_or(false);
+        if record.panel_provider == "cli" && !record.panel_title.is_empty() && cli_ok {
+            record.supported = true;
+        } else {
+            record.supported = false;
+            record.unsupported_reason = if record.panel_provider.is_empty() {
+                "settings 类型需要在清单声明 launcherPanel（provider=cli）".to_string()
+            } else if record.panel_provider != "cli" {
+                format!(
+                    "launcherPanel.provider 目前只支持 cli（当前 {}）",
+                    record.panel_provider
+                )
+            } else {
+                "launcherPanel.cli 缺失、越界或文件不存在".to_string()
+            };
+        }
     } else {
         record.supported = false;
         record.unsupported_reason = match record.kind.as_str() {
-            "settings" => "settings 类型需要 launcher 1.0.x 的 settings 表单（M2）",
             "client-package" => "client-package 需要 helper verify/install（M2）",
             _ => "source-integrated 需要助手脚本操作服务端源码（M2）",
         }

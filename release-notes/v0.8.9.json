@@ -1,0 +1,23 @@
+{
+  "version": "0.8.9",
+  "changelog": {
+    "zh": [
+      { "type": "new", "text": "模组新增启动器控制面板：清单声明 launcherPanel（provider=cli）后，可在启动器内用声明式表单读取和写入模组配置，支持开关、数字、滑块、文本、下拉、按钮、状态与表格。" },
+      { "type": "new", "text": "模组新增侧栏扩展：清单声明 launcherUI 后可自建分组并添加入口，支持整页 panel 面板与 web 本机网页容器（仅 127.0.0.1 / localhost，沙箱 iframe）。" },
+      { "type": "new", "text": "模组制作规范新增附录 J，补齐 launcherPanel / launcherUI 的清单字段、CLI 协议、控件类型、图标白名单、权限与限制；八种语言同步更新。" },
+      { "type": "new", "text": "账号管理支持单个删除模拟账号，并可一键删除全部模拟账号。" },
+      { "type": "opt", "text": "服务器日志改为面板内滚动，日志很长时不再把整页拉长。" },
+      { "type": "opt", "text": "移除启动器内置的「群星」势力 / 星图 / KM 页面及其 IPC 与随包侧车；相关实现已整体迁出，后续由模组通过 launcherUI 接入。" },
+      { "type": "fix", "text": "修正 launcherPanel 的 CLI 放在子目录（如 tools/launcher-panel.js）时被误判为不可用的问题。" }
+    ],
+    "en": [
+      { "type": "new", "text": "Mods can now expose a launcher control panel: declaring launcherPanel (provider=cli) renders a declarative form in the launcher for reading and writing mod settings, with switch, number, slider, text, select, button, status and table fields." },
+      { "type": "new", "text": "Mods can now extend the sidebar: declaring launcherUI adds custom groups and entries, supporting full-page panel views and sandboxed web views served locally (127.0.0.1 / localhost only)." },
+      { "type": "new", "text": "The mod authoring guide adds Appendix J covering launcherPanel / launcherUI manifest fields, the CLI protocol, field types, icon whitelist, permissions and limits, in all eight languages." },
+      { "type": "new", "text": "Simulation accounts can now be deleted individually, or all at once." },
+      { "type": "opt", "text": "The server log now scrolls inside its panel instead of stretching the whole page." },
+      { "type": "opt", "text": "Removed the built-in Starry faction / starmap / KM pages, their IPC channels and bundled sidecars; the implementation has been moved out for a future mod to re-integrate through launcherUI." },
+      { "type": "fix", "text": "Fixed launcherPanel CLIs in subdirectories (e.g. tools/launcher-panel.js) being incorrectly reported as unavailable." }
+    ]
+  }
+}

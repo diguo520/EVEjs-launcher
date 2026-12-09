@@ -12,7 +12,7 @@
  *   · 只**追加** extensions 里 ipc-channels.json 还没有的通道（按 channel 判重）；
  *   · 扩展清单里**已有的**通道，签名 / 参数以 extensions.json 为准同步过来
  *     （只动扩展清单自己列的通道，现役版的通道一个都不碰）——
- *     否则改一次扩展通道的签名（例如给 faction:stream 加 opts），生成物会一直停在旧签名；
+ *     否则改一次扩展通道的签名（例如给 demo:stream 加 opts），生成物会一直停在旧签名；
  *   · 追加后按 api 名排序，与提取器一致；
  *   · 重算 counts.invoke / send / events / requests / apiTotal，并刷新 extensions 台账；
  *   · 不动 `registeredNotExposed` / `exposedNotRegistered` / `dynamicRegistrations`

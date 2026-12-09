@@ -373,6 +373,8 @@ Lanceur → Mods / plugins → **mes créations** :
 | `requires` / `loadAfter` / `loadBefore` / `conflicts` | ⭕ | string[] | Dépendances et conflits (ids de mods) |
 | `compatibility.evejsVersions` | ⭕ | string[] | Versions EveJS compatibles, par exemple `["0.12.8"]` |
 | `binding` | ⭕ | object | **À conserver** (fourni avec le squelette). Si vous le retirez, le mod ne sera pas chargé ; après modification, re-signez et publiez. Voir Annexe I |
+| `launcherPanel` | ⭕ | object | Facultatif : panneau déclaratif (sidecar CLI), voir Annexe J |
+| `launcherUI` | ⭕ | object | Facultatif : groupes et entrées de la barre latérale, voir Annexe J |
 | `signature` | ✅ | object | Signature (générée automatiquement par le lanceur) |
 
 # Annexe B : un squelette de loader qui fonctionne
@@ -691,4 +693,93 @@ Donc **après avoir modifié l'un de ces fichiers, il faut re-signer et republie
 « Publier le mod » l'écrit automatiquement.
 
 Pour intégrer un mod déjà publié : copiez `lib/launcherGuard.js`, ajoutez la ligne dans `loader.js`, ajoutez le bloc au manifeste, puis re-signez et publiez.
+
+
+# Annexe J : panneau du lanceur et extension de la barre latérale (`launcherPanel` / `launcherUI`)
+
+Les mods sans ces deux champs ne sont pas affectés. Ils servent uniquement à ajouter un « panneau de réglages » ou une « entrée de barre latérale » à un mod.
+
+## J.1 Rôle de chaque champ
+
+- `launcherPanel` : le contenu du panneau (formulaire déclaratif + sidecar CLI).
+- `launcherUI` : l'emplacement du panneau ou de l'entrée web dans la barre latérale.
+- Un seul suffit : panneau seul = bouton « Panneau » sur la carte du mod ; navigation seule = entrée de barre latérale.
+
+## J.2 Exemple `launcherPanel`
+
+```json
+"launcherPanel": {
+  "title": "Réglages de mon mod",
+  "provider": "cli",
+  "cli": "tools/launcher-panel.js",
+  "protocol": 1,
+  "permissions": ["read", "write-config"]
+}
+```
+
+- `title` est obligatoire ; `provider` ne prend en charge que `cli` pour l'instant.
+- `cli` doit être un chemin relatif dans le dossier du mod (par exemple `tools/...`) ; les chemins absolus, lettres de lecteur et `..` sont refusés.
+- Seuls les mods **à signature approuvée** peuvent ouvrir le panneau ; re-signez après toute modification du manifeste.
+
+## J.3 Protocole CLI
+
+Le lanceur écrit une ligne JSON sur stdin ; le script renvoie une ligne JSON sur stdout. N'écrivez jamais de logs sur stdout.
+
+```text
+describe -> {"ok":true,"title":"...","groups":[...]}
+state    -> {"ok":true,"values":{...}}
+action   -> {"ok":true,"message":"..."}
+erreur   -> {"ok":false,"reason":"..."}
+```
+
+Seulement 8 types de champs : `switch` / `number` / `slider` / `text` / `select` / `button` / `status` / `table`.
+Les types inconnus sont ignorés ; délai maximal de 20 secondes ; au plus 50 groupes et 400 champs.
+
+## J.4 Exemple `launcherUI`
+
+```json
+"launcherUI": {
+  "groups": [{
+    "id": "starry",
+    "title": "Starry",
+    "order": 20,
+    "items": [
+      { "id": "config", "label": "Réglages", "icon": "sliders", "page": { "type": "panel" } }
+    ]
+  }]
+}
+```
+
+- `order` : Contrôle 10 / Mods 20 / Gestion 30 / Système 40 ; valeur par défaut 20.
+- Avec seulement des `items` de premier niveau, les entrées vont dans le groupe commun « Mods ».
+- `id` accepte lettres, chiffres et `- _ .`, 64 caractères max ; `label` 40 max ; `sub` 60 max.
+- Liste d'icônes autorisées : `sliders` / `wrench` / `radar` / `store` / `terminal` / `package` / `settings` / `database` / `users` / `swords` / `crosshair` / `filejson` / `command` ; toute autre valeur retombe sur la clé.
+- Au plus 32 groupes par mod et 32 entrées par groupe.
+
+## J.5 Types de page
+
+- `page.type = "panel"` : ouvre le panneau déclaratif de ce mod ; un `launcherPanel` utilisable est requis.
+- `page.type = "web"` : intègre la page web locale du mod ; seules ces deux formes sont autorisées :
+
+```text
+http://127.0.0.1:<port>/...
+http://localhost:<port>/...
+```
+
+- Les pages `web` s'exécutent dans une iframe sandbox ; elles ne peuvent pas remplacer la page du lanceur ni accéder à `window.api`.
+- Le mod doit démarrer lui-même son service web ; le lanceur ne démarre pas HTTP à sa place.
+
+## J.6 Affichage et invalidation
+
+- Seuls les mods **installés + manifeste valide + signature approuvée** affichent des entrées.
+- Désinstallation, manifeste cassé ou signature invalide : tout le groupe disparaît.
+- Si cela ne s'ouvre pas, vérifiez d'abord le `reason` du CLI ou que le service local tourne.
+
+## J.7 Auto-vérification
+
+- [ ] `node --check tools/launcher-panel.js`
+- [ ] `describe` / `state` / `action` renvoient chacun une ligne JSON
+- [ ] Le manifeste a été re-signé après modification
+- [ ] L'entrée du panneau et celle de la barre latérale sont visibles après signature
+- [ ] Les adresses `web` pointent uniquement vers `127.0.0.1` ou `localhost`
 

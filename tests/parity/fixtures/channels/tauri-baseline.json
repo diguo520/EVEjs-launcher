@@ -25,7 +25,7 @@
       "phase": "3-4",
       "platform": "win32",
       "repoRoot": "<abs-path>",
-      "version": "0.8.8"
+      "version": "0.8.9"
     },
     "config:get": {
       "client": {
@@ -288,7 +288,7 @@
           "id": "broadcast",
           "name": "Welcome Broadcast (Example)",
           "requiresRestart": true,
-          "sizeBytes": 31005,
+          "sizeBytes": 31705,
           "tags": [
             "聊天",
             "新手"
@@ -315,7 +315,7 @@
           "id": "blank",
           "name": "Blank Skeleton",
           "requiresRestart": true,
-          "sizeBytes": 29358,
+          "sizeBytes": 30058,
           "tags": []
         }
       ]
@@ -348,7 +348,7 @@
     "terminal:input": null,
     "terminal:resize": null,
     "update:state": {
-      "currentVersion": "0.8.8",
+      "currentVersion": "0.8.9",
       "state": "idle"
     }
   }

@@ -373,6 +373,8 @@ Lanzador → Mods / plugins → **Mis mods**:
 | `requires` / `loadAfter` / `loadBefore` / `conflicts` | ⭕ | string[] | Dependencias y conflictos (se escriben IDs de mods) |
 | `compatibility.evejsVersions` | ⭕ | string[] | Versiones de EveJS compatibles, por ejemplo `["0.12.8"]` |
 | `binding` | ⭕ | object | **Debe permanecer** (el esqueleto lo incluye). Si lo quitas, el mod no se cargará; tras cambiarlo, vuelve a firmar y publica. Ver Apéndice I |
+| `launcherPanel` | ⭕ | object | Opcional: panel declarativo (sidecar CLI), ver Apéndice J |
+| `launcherUI` | ⭕ | object | Opcional: grupos y entradas de la barra lateral, ver Apéndice J |
 | `signature` | ✅ | object | Firma (la genera el lanzador automáticamente) |
 
 # Apéndice B: un esqueleto de loader que funciona
@@ -691,4 +693,93 @@ Por eso, **tras cambiar cualquiera de esos archivos hay que volver a firmar y pu
 «Publicar mod» lo escribe solo.
 
 Para incorporar un mod ya publicado: copia `lib/launcherGuard.js`, añade la línea en `loader.js`, añade el bloque al manifiesto y vuelve a firmar y publicar.
+
+
+# Apéndice J: panel del lanzador y extensión de la barra lateral (`launcherPanel` / `launcherUI`)
+
+Los mods sin estos dos campos no se ven afectados. Solo sirven para añadir un «panel de ajustes» o una «entrada de barra lateral» a un mod.
+
+## J.1 Función de cada campo
+
+- `launcherPanel`: el contenido del panel (formulario declarativo + sidecar CLI).
+- `launcherUI`: dónde aparece el panel o la entrada web en la barra lateral.
+- Puedes usar solo uno: solo panel = botón «Panel» en la tarjeta del mod; solo navegación = entrada de barra lateral.
+
+## J.2 Ejemplo de `launcherPanel`
+
+```json
+"launcherPanel": {
+  "title": "Ajustes de mi mod",
+  "provider": "cli",
+  "cli": "tools/launcher-panel.js",
+  "protocol": 1,
+  "permissions": ["read", "write-config"]
+}
+```
+
+- `title` es obligatorio; `provider` solo admite `cli` por ahora.
+- `cli` debe ser una ruta relativa dentro de la carpeta del mod (por ejemplo `tools/...`); se rechazan rutas absolutas, letras de unidad y `..`.
+- Solo los mods con **firma de confianza** pueden abrir el panel; vuelve a firmar tras editar el manifiesto.
+
+## J.3 Protocolo CLI
+
+El lanzador escribe una línea JSON en stdin; el script devuelve una línea JSON por stdout. No escribas logs en stdout.
+
+```text
+describe -> {"ok":true,"title":"...","groups":[...]}
+state    -> {"ok":true,"values":{...}}
+action   -> {"ok":true,"message":"..."}
+error    -> {"ok":false,"reason":"..."}
+```
+
+Solo 8 tipos de campo: `switch` / `number` / `slider` / `text` / `select` / `button` / `status` / `table`.
+Los tipos desconocidos se descartan; una llamada caduca a los 20 segundos; como máximo 50 grupos y 400 campos.
+
+## J.4 Ejemplo de `launcherUI`
+
+```json
+"launcherUI": {
+  "groups": [{
+    "id": "starry",
+    "title": "Starry",
+    "order": 20,
+    "items": [
+      { "id": "config", "label": "Ajustes", "icon": "sliders", "page": { "type": "panel" } }
+    ]
+  }]
+}
+```
+
+- `order`: Control 10 / Mods 20 / Gestión 30 / Sistema 40; por defecto 20.
+- Si solo escribes `items` de nivel superior, las entradas van al grupo común «Mods».
+- `id` admite letras, dígitos y `- _ .`, máximo 64 caracteres; `label` máximo 40; `sub` máximo 60.
+- Lista blanca de iconos: `sliders` / `wrench` / `radar` / `store` / `terminal` / `package` / `settings` / `database` / `users` / `swords` / `crosshair` / `filejson` / `command`; cualquier otro usa la llave inglesa.
+- Como máximo 32 grupos por mod y 32 entradas por grupo.
+
+## J.5 Tipos de página
+
+- `page.type = "panel"`: abre el panel declarativo de este mod; requiere un `launcherPanel` utilizable.
+- `page.type = "web"`: incrusta la página web local del mod; solo se permiten estas dos formas:
+
+```text
+http://127.0.0.1:<puerto>/...
+http://localhost:<puerto>/...
+```
+
+- Las páginas `web` se ejecutan en un iframe aislado; no pueden sustituir la página del lanzador ni acceder a `window.api`.
+- El mod debe iniciar su propio servicio web; el lanzador no inicia HTTP por él.
+
+## J.6 Visibilidad e invalidez
+
+- Solo los mods **instalados + manifiesto válido + firma de confianza** muestran entradas.
+- Desinstalar, un manifiesto roto o una firma inválida eliminan todo el grupo.
+- Si no abre, revisa primero el `reason` del CLI o confirma que el servicio local está activo.
+
+## J.7 Comprobación
+
+- [ ] `node --check tools/launcher-panel.js`
+- [ ] `describe` / `state` / `action` devuelven una línea JSON cada uno
+- [ ] El manifiesto se ha vuelto a firmar tras editarlo
+- [ ] Tras firmar se ven la entrada del panel y la de la barra lateral
+- [ ] Las direcciones `web` apuntan solo a `127.0.0.1` o `localhost`
 

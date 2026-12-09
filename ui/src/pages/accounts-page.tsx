@@ -260,11 +260,15 @@ export function AccountsPage({ store }: { store: LauncherAccountsState }) {
         onRefresh={refresh}
         onCreate={() => setAccountOpen(true)}
         showCreate={scope === "player"}
+        onDeleteAllSimulation={scope === "simulation" ? () => void store.deleteAllSimulation() : undefined}
       />
 
       {filtered.length > 0 ? (
         scope === "simulation" ? (
-          <SimulationAccountsPanel accounts={visibleAccounts} />
+          <SimulationAccountsPanel
+            accounts={visibleAccounts}
+            onDeleteAccount={deleteAccount}
+          />
         ) : (
           /* 玩家账号自身三列并排；账号内的角色卡纵向排列，避免窄列里再塞三张卡。
              模拟账号仍走紧凑视图，避免几百个角色被截成前三个。 */

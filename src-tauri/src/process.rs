@@ -450,7 +450,7 @@ fn shorten_line(line: &str) -> String {
 /// 主服务器崩溃时的「点名」：哪个模组、哪个文件把服务端打死的。
 ///
 /// 为什么值得单独做：模组的代码跑在服务端进程里，**一个没接住的异常就足以让整个服务端退出**
-/// （2026-11-02：faction-sim 在定时器里读不到自己的 `data/ops.json`，一天打死两次，用户只看到
+/// （2026-11-02：某模组在定时器里读不到自己的 `data/ops.json`，一天打死两次，用户只看到
 /// 「异常退出（exit 1）」，得自己去翻控制台才知道凶手是谁）。取不到证据就回 `None`，不编原因。
 ///
 /// `not_before_ms` 是本轮服务的启动时刻：只认这一轮之后写下的报告，免得上一次的崩溃被重新翻出来
@@ -830,15 +830,6 @@ async fn start_main_server(app: &AppHandle) -> Result<Value, String> {
     ));
     if let Some(grant) = crate::launcher_grant::grant_env(&state.runtime) {
         env_vars.push(("EVEJS_LAUNCHER_GRANT".to_string(), grant));
-    }
-    if let Some(token) = crate::launcher_grant::observe_token(&state.runtime) {
-        env_vars.push(("EVEJS_FACTIONSIM_GUARD_MODE".to_string(), token));
-    }
-    if crate::launcher_grant::hard_machine_binding() {
-        env_vars.push((
-            "EVEJS_FACTIONSIM_GUARD_HARD_MACHINE".to_string(),
-            "1".to_string(),
-        ));
     }
 
     let direct = resolve_server_start_invocation(&server_dir);
@@ -2179,14 +2170,14 @@ mod tests {
     fn describe_crash_names_the_mod_and_its_file() {
         let frames = [
             "at Object.readFileSync (node:fs:539:20)",
-            "at loadOpsConfig (E:\\Games\\EveJS-261028.1\\mods\\evejs-faction-sim\\lib\\bridge\\ops\\arbiter.js:86:32)",
-            "at Timeout.poll [as _onTimeout] (E:\\Games\\EveJS-261028.1\\mods\\evejs-faction-sim\\lib\\bridge\\travel.js:595:14)",
+            "at loadOpsConfig (E:\\Games\\EveJS-261028.1\\mods\\evejs-demo-mod\\lib\\bridge\\ops\\arbiter.js:86:32)",
+            "at Timeout.poll [as _onTimeout] (E:\\Games\\EveJS-261028.1\\mods\\evejs-demo-mod\\lib\\bridge\\travel.js:595:14)",
         ];
         let cause = describe_crash(
-            "ENOENT: no such file or directory, open 'E:\\Games\\EveJS-261028.1\\mods\\evejs-faction-sim\\data\\ops.json'",
+            "ENOENT: no such file or directory, open 'E:\\Games\\EveJS-261028.1\\mods\\evejs-demo-mod\\data\\ops.json'",
             &frames,
         );
-        assert!(cause.contains("evejs-faction-sim"), "{cause}");
+        assert!(cause.contains("evejs-demo-mod"), "{cause}");
         assert!(cause.contains("lib/bridge/ops/arbiter.js:86"), "{cause}");
         assert!(cause.contains("ENOENT"), "{cause}");
     }
@@ -2209,7 +2200,7 @@ mod tests {
                 "javascriptStack": {
                     "errorProperties": { "message": message },
                     "stack": [
-                        "at loadOpsConfig (E:\\Games\\mods\\evejs-faction-sim\\lib\\bridge\\ops\\arbiter.js:86:32)"
+                        "at loadOpsConfig (E:\\Games\\mods\\evejs-demo-mod\\lib\\bridge\\ops\\arbiter.js:86:32)"
                     ]
                 }
             });
