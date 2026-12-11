@@ -374,6 +374,14 @@ export function envItemsFrom(report: RawEnvReport | null): CheckItem[] {
 export function initKeyOf(id: string): string | null {
   return INIT_KEY[id] ?? null
 }
+
+/** init:run 的 key → 自检项 id（把安装进度点亮到对应卡片时用） */
+export function itemIdOfInitKey(initKey: string): string | null {
+  for (const [id, key] of Object.entries(INIT_KEY)) {
+    if (key === initKey) return id
+  }
+  return null
+}
 /* ------------------------------ 启动横幅与模组 ------------------------------ */
 
 /** 不带 id 的日志行草稿：id 与去重由 use-launcher 统一发牌 */

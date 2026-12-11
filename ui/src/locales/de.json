@@ -3023,6 +3023,8 @@
   "{region} · {count} 站": "{region} · {count} Stationen",
   "<空元素>": "<leeres Element>",
   "安装中": "Wird installiert",
+  "{label} · 安装中…": "{label} · wird installiert…",
+  "{label} · {pct}%": "{label} · {pct}%",
   "本机没有需要找回的模组": "Auf diesem Computer müssen keine Mods wiederhergestellt werden",
   "仓库归属核验没通过": "Die Überprüfung der Repository-Eigentümerschaft ist fehlgeschlagen",
   "当前不在启动器窗口里": "Das Launcher-Fenster ist nicht verfügbar",

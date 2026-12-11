@@ -1,0 +1,13 @@
+{
+  "version": "0.8.10",
+  "changelog": {
+    "zh": [
+      { "type": "new", "text": "环境自检的依赖安装现在有实时进度条：安装 Node.js、Rust/Cargo、VS C++ 构建工具、服务器依赖等时，显示当前安装项与百分比（下载按字节实时增长、校验 80%、运行官方安装器 85%、完成 100%），不再只有转圈。" },
+      { "type": "fix", "text": "修复安装任务提交后仍在后台运行、但「安装中」状态与进度可能提前消失的问题；现在会一直保持到后端真正结束再刷新。" }
+    ],
+    "en": [
+      { "type": "new", "text": "Environment dependency installs now show a live progress bar: installing Node.js, Rust/Cargo, VS C++ Build Tools, server dependencies and more displays the current item and percentage (byte-accurate while downloading, 80% verifying, 85% running the official installer, 100% done) instead of only a spinner." },
+      { "type": "fix", "text": "Fixed the install state and progress sometimes disappearing right after submission while the install kept running in the background; it now stays until the backend actually finishes." }
+    ]
+  }
+}

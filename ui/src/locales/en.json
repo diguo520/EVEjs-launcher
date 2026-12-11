@@ -3023,6 +3023,8 @@
   "{region} · {count} 站": "{region} · {count} stations",
   "<空元素>": "<empty element>",
   "安装中": "Installing",
+  "{label} · 安装中…": "{label} · installing…",
+  "{label} · {pct}%": "{label} · {pct}%",
   "本机没有需要找回的模组": "No mods need to be recovered on this machine",
   "仓库归属核验没通过": "Repository ownership verification failed",
   "当前不在启动器窗口里": "The launcher window is not available",

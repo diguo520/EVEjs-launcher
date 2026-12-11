@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 
 import { call, callOr, hasIpc, subscribe, type RawEnvReport, type RawInitState } from "@/lib/ipc"
-import { CERT_FIX_IDS, envItemsFrom, initKeyOf } from "@/lib/live"
+import { CERT_FIX_IDS, envItemsFrom, initKeyOf, itemIdOfInitKey } from "@/lib/live"
 import { localizeEnvItem } from "@/lib/env-i18n"
 import { setupText } from "@/lib/setup-text"
 import { useLocale } from "@/components/shell/locale-provider"
@@ -21,6 +21,8 @@ export interface EnvCheckState {
   done: number
   checkedAt: string
   busy: { id: string; label: string } | null
+  /** 正在跑的安装任务（带后端上报的百分比进度）；没在装就是 null */
+  install: { key: string; label: string; progress: number | null } | null
   passCount: number
   warnCount: number
   missingCount: number
@@ -53,6 +55,8 @@ export function useEnvCheck(): EnvCheckState {
   const [busy, setBusy] = useState<{ id: string; label: string } | null>(null)
   /** 任务进度（init:changed）落到这里，界面上的进度条用它 */
   const [job, setJob] = useState<RawInitState | null>(null)
+  const jobRef = useRef<RawInitState | null>(null)
+  jobRef.current = job
   const busyRef = useRef(false)
   busyRef.current = busy !== null || (job?.busy ?? false)
 
@@ -85,10 +89,17 @@ export function useEnvCheck(): EnvCheckState {
     if (!live) return
     const off = subscribe("onInitChanged", (payload) => {
       const next = (payload ?? null) as RawInitState | null
+      jobRef.current = next
       setJob(next)
       if (!next) return
       setBusy(
-        next.busy ? { id: next.key ?? "", label: next.label || "初始化中" } : null
+        next.busy
+          ? {
+              // 后端上报的是 init key（如 deps / db），换成自检项 id 才能点亮对应卡片
+              id: itemIdOfInitKey(next.key ?? "") ?? next.key ?? "",
+              label: next.label || "初始化中",
+            }
+          : null
       )
       if (!next.busy) {
         void refresh()
@@ -194,7 +205,11 @@ export function useEnvCheck(): EnvCheckState {
           const message = error instanceof Error ? error.message : String(error)
           toast.error("初始化失败", { description: message })
         })
-        .finally(() => setBusy(null))
+        .finally(() => {
+          // init:run 会立刻返回，但安装还在后台跑；有 job 在忙就别急着清掉，
+          // 否则卡片上的「安装中」和进度条会提前消失，等 init:changed 收尾就好
+          if (!jobRef.current?.busy) setBusy(null)
+        })
     },
     [ensureCert, items]
   )
@@ -214,6 +229,11 @@ export function useEnvCheck(): EnvCheckState {
   const ramGB = report ? `${Math.round(report.sys.memGB)} GB` : ENV_META.ram
   const threads = report ? report.sys.cpuThreads : ENV_META.threads
 
+  /** 正在安装的那一项：label + 后端上报的百分比（null 表示阶段未知，进度条按不确定画） */
+  const install: EnvCheckState["install"] = job?.busy
+    ? { key: job.key ?? "", label: job.label || t("初始化中"), progress: job.progress }
+    : null
+
   const passCount = items.filter((i) => i.level === "ok").length
   const warnCount = items.filter((i) => i.level === "warn").length
   const missingCount = items.filter((i) => i.level === "missing" || i.level === "error").length
@@ -224,6 +244,7 @@ export function useEnvCheck(): EnvCheckState {
     done: checking ? 0 : items.length,
     checkedAt,
     busy,
+    install,
     passCount,
     warnCount,
     missingCount,

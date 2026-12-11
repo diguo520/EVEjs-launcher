@@ -52,6 +52,7 @@ export function EnvCheck({ env }: { env: EnvCheckState }) {
     done,
     checkedAt,
     busy,
+    install,
     passCount,
     warnCount,
     missingCount,
@@ -134,7 +135,7 @@ export function EnvCheck({ env }: { env: EnvCheckState }) {
             size="sm"
             variant="outline"
             onClick={recheck}
-            disabled={checking || busy !== null}
+            disabled={checking || busy !== null || install !== null}
           >
             <RefreshCw className={checking ? "animate-spin" : undefined} />
             重新检测
@@ -232,6 +233,18 @@ export function EnvCheck({ env }: { env: EnvCheckState }) {
               <p className="tabular text-[11px] text-primary">
                 正在检测 {items[Math.min(done, items.length - 1)]?.name ?? ""} · {done}/
                 {items.length}
+              </p>
+            </div>
+          ) : null}
+          {/* 在装运行环境：后端按下载字节 / 阶段上报百分比（5 → 下载中实时 → 80 校验 → 85 运行安装器 → 100），
+              这里画成进度条，别只留一个转圈让用户以为卡住了 */}
+          {install ? (
+            <div className="mt-2.5 space-y-1.5">
+              <Progress value={install.progress ?? 0} />
+              <p className="tabular text-[11px] text-primary">
+                {install.progress === null
+                  ? t("{label} · 安装中…", { label: install.label })
+                  : t("{label} · {pct}%", { label: install.label, pct: install.progress })}
               </p>
             </div>
           ) : null}
@@ -354,7 +367,7 @@ export function EnvCheck({ env }: { env: EnvCheckState }) {
                         <Button
                           size="sm"
                           className="h-7 px-2.5 text-[11px]"
-                          disabled={busy !== null}
+                          disabled={busy !== null || install !== null}
                           onClick={() => fixOne(item.id)}
                         >
                           <Wrench />
@@ -365,7 +378,7 @@ export function EnvCheck({ env }: { env: EnvCheckState }) {
                         size="sm"
                         variant="outline"
                         className="h-7 px-2.5 text-[11px]"
-                        disabled={busy !== null}
+                        disabled={busy !== null || install !== null}
                         onClick={() => retryOne(item.id)}
                       >
                         <RotateCw />

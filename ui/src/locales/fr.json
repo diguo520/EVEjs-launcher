@@ -3023,6 +3023,8 @@
   "{region} · {count} 站": "{region} · {count} stations",
   "<空元素>": "<élément vide>",
   "安装中": "Installation en cours",
+  "{label} · 安装中…": "{label} · installation…",
+  "{label} · {pct}%": "{label} · {pct}%",
   "本机没有需要找回的模组": "Aucun mod à récupérer sur cette machine",
   "仓库归属核验没通过": "La vérification de la propriété du dépôt a échoué",
   "当前不在启动器窗口里": "La fenêtre du lanceur n'est pas disponible",
