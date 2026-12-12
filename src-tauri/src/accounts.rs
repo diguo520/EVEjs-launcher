@@ -406,6 +406,19 @@ pub fn decorate_accounts(
     }
 }
 
+/// 轻量存在性检查：问 CLI 单行查询（O(1)），用于「创建桥接超时后回读确认是否其实已建成」。
+/// 返回 false 也代表查询本身失败，调用方按“没确认到”处理即可。
+async fn account_exists(ctx: &Ctx, user: &str) -> bool {
+    let args = vec!["exists".to_string(), root_text(ctx), user.to_string()];
+    match run_cli(ctx, args).await {
+        Ok(outcome) if outcome.success => serde_json::from_str::<Value>(outcome.stdout.trim())
+            .ok()
+            .and_then(|value| value.get("exists").and_then(Value::as_bool))
+            .unwrap_or(false),
+        _ => false,
+    }
+}
+
 /// 新建账号：用户名 + 密码 + 是否授权 GM
 pub async fn create(app: &AppHandle, user: &str, password: &str, is_gm: bool) -> Value {
     let Ok(ctx) = ctx(app) else {
@@ -455,7 +468,17 @@ pub async fn create(app: &AppHandle, user: &str, password: &str, is_gm: bool) ->
                 secrets::remember(&ctx.settings_file, user, password);
                 json!({ "ok": true, "output": result })
             }
-            Err(reason) => json!({ "ok": false, "reason": reason }),
+            Err(reason) => {
+                // 桥接超时 ≠ 没建成：游玩中 host 可能已把账号写进内存/库，只是结果文件没在
+                // 超时内回来或 requestId/bootId 没匹配上。回读一次轻量存在性检查，确认真建成
+                // 了就按成功处理（并补存密码），避免“提示创建失败、其实已创建、同步后才出现”。
+                if reason.contains("超时") && account_exists(&ctx, user).await {
+                    secrets::remember(&ctx.settings_file, user, password);
+                    json!({ "ok": true, "output": "recovered-after-bridge-timeout" })
+                } else {
+                    json!({ "ok": false, "reason": reason })
+                }
+            }
         };
     }
 

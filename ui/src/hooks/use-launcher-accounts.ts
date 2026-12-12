@@ -254,13 +254,26 @@ export function useLauncherAccounts(): LauncherAccountsState {
       setHydrated(true)
       return
     }
-    const reply = await callOr<RawAccountList>("accountsList", null)
-    if (!reply?.ok || !Array.isArray(reply.data)) {
-      setHydrated(true)
-      return
+    // 游玩时主服务器/Node 侧车负载高，accounts:list 偶发一次失败就会把账号页显示成空。
+    // 这里失败自动重试一次；仍失败则保留旧数据（点“同步”可再试），不要把已有账号清空。
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const reply = await callOr<RawAccountList>("accountsList", null)
+      if (reply?.ok && Array.isArray(reply.data)) {
+        const online = onlineRef.current
+        // 单条脏数据不该让整张表变空：逐条映射，坏行跳过、其余照常显示。
+        const mapped = reply.data.flatMap((raw) => {
+          try {
+            return [toAccount(raw, online[String(raw.accountId)] ?? null)]
+          } catch {
+            return []
+          }
+        })
+        setAccounts(mapped)
+        setHydrated(true)
+        return
+      }
+      if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, 1200))
     }
-    const online = onlineRef.current
-    setAccounts(reply.data.map((raw) => toAccount(raw, online[String(raw.accountId)] ?? null)))
     setHydrated(true)
   }, [ipc])
 

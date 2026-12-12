@@ -56,8 +56,9 @@ const APPLY_TIMEOUT: Duration = Duration::from_secs(300);
 /// 起来的」，服务端退出后它仍留在盘上（`armed` 只比 bootId 对不对，不知道进程还在不在），
 /// 于是没有这一步时，一份残留的 session.json 能让这里傻等满 APPLY_TIMEOUT。
 const PICKUP_TIMEOUT: Duration = Duration::from_secs(5);
-/// 建号是进程内的一次同步写 + flush；15s 足够覆盖慢盘与 host 轮询。
-const ACCOUNT_TIMEOUT: Duration = Duration::from_secs(15);
+/// 建号是进程内的一次同步写 + flush；游玩中 host 事件循环可能被长 tick 占住，
+/// 30s 覆盖慢盘 + host 轮询的更大抖动。真超时也会由调用方回读确认兜底，不会再误报失败。
+const ACCOUNT_TIMEOUT: Duration = Duration::from_secs(30);
 /// 轮询间隔
 const POLL_MS: u64 = 200;
 /// 同一启动器进程内的建号请求串行化，避免两个调用争用同一个请求文件。

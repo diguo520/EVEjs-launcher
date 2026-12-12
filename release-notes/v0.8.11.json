@@ -1,0 +1,13 @@
+{
+  "version": "0.8.11",
+  "changelog": {
+    "zh": [
+      { "type": "fix", "text": "修复主服务器运行/游玩时「账号页偶发所有账号都不显示」：账号列表读取失败会自动重试一次并保留已有列表；单条脏数据只跳过该条，不再把整张表清空。" },
+      { "type": "fix", "text": "修复主服务器运行/游玩时「创建账号提示失败但其实已创建，点同步才出现」：账号创建的主机桥接超时从 15 秒提高到 30 秒，超时后回读确认，若账号已建成则按成功处理并补存密码。" }
+    ],
+    "en": [
+      { "type": "fix", "text": "Fixed the account page occasionally showing no accounts while the main server is running: account list reads now retry once and keep the existing list, and a single malformed row is skipped instead of blanking the whole list." },
+      { "type": "fix", "text": "Fixed account creation reporting failure while the account was actually created during play: the host bridge timeout is raised from 15s to 30s and, on timeout, the launcher re-checks existence and treats an already-created account as success (and stores the password)." }
+    ]
+  }
+}

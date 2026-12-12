@@ -272,6 +272,21 @@ function listAccounts(root) {
   console.log(JSON.stringify(out));
 }
 
+/* ---------------- exists（单行存在性检查，供“创建桥接超时后回读确认是否已建成”） ---------------- */
+function accountExists(root, key) {
+  const want = String(key || "").trim();
+  if (!want) throw new Error("exists 需要账号名");
+  const Database = betterSqlite(root);
+  const db = new Database(dbOf(root), { readonly: true });
+  let row;
+  try {
+    row = db.prepare("SELECT key FROM accounts WHERE key=?").get(want);
+  } finally {
+    db.close();
+  }
+  console.log(JSON.stringify({ ok: true, exists: !!row, accountKey: row ? row.key : null }));
+}
+
 /* ---------------- create ---------------- */
 function createAccount(root, accKey, password, isGM) {
   const key = String(accKey || "").trim();
@@ -659,6 +674,9 @@ function checkRunning(root) {
 try {
   if (cmd === "list") {
     listAccounts(repoOf(repoRoot));
+  } else if (cmd === "exists") {
+    if (!arg1) throw new Error("exists 需要账号名");
+    accountExists(repoOf(repoRoot), arg1);
 } else if (cmd === "delete") {
     if (!arg1) throw new Error("delete 需要账号key或角色名");
     deleteAccount(repoOf(repoRoot), arg1, APPLY);
