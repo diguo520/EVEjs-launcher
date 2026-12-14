@@ -4192,5 +4192,8 @@
   "没有可显示的设置": "No settings to display",
   "已应用": "Applied",
   "设置类模组": "Settings mod",
-  "这页由模组自己的本机面板渲染；若显示空白，请确认模组已启动其面板服务。": "This page is rendered by the mod's own local panel; if it is blank, make sure the mod's panel service is running."
+  "这页由模组自己的本机面板渲染；若显示空白，请确认模组已启动其面板服务。": "This page is rendered by the mod's own local panel; if it is blank, make sure the mod's panel service is running.",
+  "放弃未保存的改动？": "Niet-opgeslagen wijzigingen weggooien?",
+  "加载顺序第 {rank} 位，按 Alt 加上下方向键调整": "Laadvolgorde positie {rank}. Gebruik Alt+pijl omhoog/omlaag om te verplaatsen.",
+  "用这份快照覆盖当前数据？": "Huidige gegevens overschrijven met deze snapshot?"
 }

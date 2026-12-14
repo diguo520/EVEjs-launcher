@@ -116,6 +116,10 @@ pub async fn download(app: &AppHandle, runtime: &RuntimePaths, file: &str, versi
     let Some(file) = sanitize(file) else {
         return json!({ "ok": false, "reason": "下载文件名非法" });
     };
+    // version 直接拼进路径；空串表示 current（保留原语义），非空必须是 YYMMDD.N 这类纯数字段。
+    if !version.is_empty() && !is_safe_version(version) {
+        return json!({ "ok": false, "reason": "版本号非法" });
+    }
     let dir = runtime
         .temp
         .join("server-update")
@@ -161,7 +165,7 @@ pub async fn download(app: &AppHandle, runtime: &RuntimePaths, file: &str, versi
             // 版本匹配就继续（带 warning），版本不匹配才拒绝 —— 既不信任坏体积，也不让一个
             // 手工字段把整次升级卡死。
             let mut size_warning: Option<String> = None;
-            if let Some(size) = expected_size(file, version) {
+            if let Some(size) = expected_size(file) {
                 if done.bytes != size {
                     if !zip_version_matches(&dest, version) {
                         let _ = fs::remove_file(&dest);
@@ -181,12 +185,36 @@ pub async fn download(app: &AppHandle, runtime: &RuntimePaths, file: &str, versi
             }
             match crate::mods::pkg::sha256_file(&dest) {
                 Ok((sha, bytes)) => {
+                    // 清单 sha 对账：HTTPS 只保证「传过来没被换」，不保证「远端那份就对」。
+                    // 不符时给一次版本兜底，仍不匹配才拒绝（坏包不能进升级流程）。
+                    let mut warning = size_warning;
+                    if let Some(expected) = expected_sha256(file) {
+                        if !expected.eq_ignore_ascii_case(&sha) {
+                            if !zip_version_matches(&dest, version) {
+                                let _ = fs::remove_file(&dest);
+                                return json!({
+                                    "ok": false,
+                                    "reason": format!(
+                                        "包校验失败：sha256 与清单不符（期望 {expected}，实际 {sha}），且包内版本不是 {version}"
+                                    ),
+                                });
+                            }
+                            warning = Some(match warning {
+                                Some(prev) => format!(
+                                    "{prev}；清单 sha256 与包不符，已按包内版本 {version} 校验"
+                                ),
+                                None => {
+                                    format!("清单 sha256 与包不符，已按包内版本 {version} 校验")
+                                }
+                            });
+                        }
+                    }
                     json!({
                         "ok": true,
                         "path": dest.to_string_lossy(),
                         "bytes": bytes,
                         "sha256": sha,
-                        "warning": size_warning,
+                        "warning": warning,
                     })
                 }
                 Err(err) => json!({ "ok": false, "reason": format!("校验包失败：{err}") }),
@@ -203,32 +231,74 @@ pub async fn download(app: &AppHandle, runtime: &RuntimePaths, file: &str, versi
     }
 }
 
-/// 清单里该版本的体积（用于下载后核对）。读不到清单就返回 None（不阻断）。
-fn expected_size(file: &str, _version: &str) -> Option<u64> {
-    // 清单是几百字节的静态文件，这里直接读一遍 R2；失败就跳过核对（不编数字）。
+/// 读一遍 R2 上的 index.json。清单是几百字节的静态文件；失败返回 None。
+fn manifest_payload() -> Option<Value> {
     let url = format!(
         "{}?cb={}",
         downloads::object_url("index.json"),
         now_millis()
     );
     let response = net::get(&url, "application/json", std::time::Duration::from_secs(20));
-    let Ok(response) = response else { return None };
+    let response = response.ok()?;
     if !(200..300).contains(&response.status) {
         return None;
     }
-    let payload = response.json()?;
+    response.json()
+}
+
+/// 清单里该文件的那一行。
+fn manifest_entry(file: &str) -> Option<Value> {
+    let payload = manifest_payload()?;
     payload
         .get("versions")
         .and_then(Value::as_array)
         .and_then(|rows| {
             rows.iter()
                 .find(|row| row.get("file").and_then(Value::as_str) == Some(file))
+                .cloned()
+        })
+}
+
+/// 清单里该版本（按 version 字段）的 sha256，供 apply 在跑更新器前再核一次盘上的包。
+fn expected_sha256_by_version(version: &str) -> Option<String> {
+    let payload = manifest_payload()?;
+    payload
+        .get("versions")
+        .and_then(Value::as_array)
+        .and_then(|rows| {
+            rows.iter()
+                .find(|row| row.get("version").and_then(Value::as_str) == Some(version))
         })
         .and_then(|row| {
-            row.get("size")
-                .or_else(|| row.get("sizeBytes"))
-                .and_then(Value::as_u64)
+            row.get("sha256")
+                .or_else(|| row.get("sha"))
+                .and_then(Value::as_str)
+                .map(|value| value.trim().to_ascii_lowercase())
+                .filter(|value| value.len() == 64 && value.chars().all(|c| c.is_ascii_hexdigit()))
         })
+}
+
+/// 清单里该版本的体积（用于下载后核对）。读不到清单就返回 None（不阻断）。
+fn expected_size(file: &str) -> Option<u64> {
+    manifest_entry(file).and_then(|row| {
+        row.get("size")
+            .or_else(|| row.get("sizeBytes"))
+            .and_then(Value::as_u64)
+    })
+}
+
+/// 清单里该版本的 sha256（64 位十六进制）。没有或格式不对就返回 None（不阻断）。
+///
+/// shortcut: 清单是手工维护的，写错 sha 会让每次升级都被拒；所以对不上时仍先用
+/// 包内 config/version.json 兜底，版本匹配就只警告不拒绝，升级不会卡死。
+fn expected_sha256(file: &str) -> Option<String> {
+    manifest_entry(file).and_then(|row| {
+        row.get("sha256")
+            .or_else(|| row.get("sha"))
+            .and_then(Value::as_str)
+            .map(|value| value.trim().to_ascii_lowercase())
+            .filter(|value| value.len() == 64 && value.chars().all(|c| c.is_ascii_hexdigit()))
+    })
 }
 
 /// 包内 `config/version.json` 的 evejsVersion 是否等于目标版本。
@@ -295,6 +365,9 @@ async fn apply_inner(
     if version.is_empty() {
         return json!({ "ok": false, "reason": "没有指定要升级到的版本" });
     }
+    if !is_safe_version(version) {
+        return json!({ "ok": false, "reason": "版本号非法" });
+    }
     let zip_dir = runtime.temp.join("server-update").join(version);
     let zip = zip_dir.join("server.zip");
 
@@ -314,6 +387,21 @@ async fn apply_inner(
     if !resume {
         if !zip.is_file() {
             return json!({ "ok": false, "reason": format!("还没下载版本 {version} 的整包，请先下载") });
+        }
+        // 盘上的包可能被替换或损坏；跑更新器前按清单 sha 再核一次（清单没写就跳过）。
+        if let Some(expected) = expected_sha256_by_version(version) {
+            match crate::mods::pkg::sha256_file(&zip) {
+                Ok((sha, _)) if expected.eq_ignore_ascii_case(&sha) => {}
+                Ok((sha, _)) => {
+                    return json!({
+                        "ok": false,
+                        "reason": format!(
+                            "下载的包已被改动或损坏：sha256 与清单不符（期望 {expected}，实际 {sha}），请重新下载"
+                        ),
+                    });
+                }
+                Err(err) => return json!({ "ok": false, "reason": format!("校验包失败：{err}") }),
+            }
         }
         let updater = root.join(UPDATER_SCRIPT);
         if !updater.is_file() {
@@ -825,6 +913,16 @@ fn sanitize(name: &str) -> Option<&str> {
     allowed.then_some(trimmed)
 }
 
+/// 版本号白名单：只允许点分数字（YYMMDD.N）。version 会被 `Path::join` 拼进临时目录，
+/// 且成功后对该目录 `remove_dir_all`，任何 `..`/路径分隔/绝对路径前缀都必须挡在门外。
+fn is_safe_version(version: &str) -> bool {
+    !version.is_empty()
+        && version.len() <= 32
+        && version
+            .split('.')
+            .all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_digit()))
+}
+
 fn now_millis() -> u128 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -873,6 +971,27 @@ mod tests {
         assert_eq!(sanitize("EveJS-261115.2.zip"), Some("EveJS-261115.2.zip"));
         for bad in ["", "  ", "../x.zip", "a/b.zip", "a\\b.zip", "a:b.zip"] {
             assert_eq!(sanitize(bad), None, "{bad} 应被拒绝");
+        }
+    }
+
+    #[test]
+    fn version_whitelist_rejects_traversal() {
+        assert!(is_safe_version("261115.2"));
+        assert!(is_safe_version("261108"));
+        for bad in [
+            "",
+            " ",
+            "..",
+            "../..",
+            "26/11",
+            "261115.2/../../x",
+            "C:\\x",
+            "261115.",
+            ".2",
+            "2611 15.2",
+            "261115.2;rm",
+        ] {
+            assert!(!is_safe_version(bad), "{bad} 应被拒绝");
         }
     }
 

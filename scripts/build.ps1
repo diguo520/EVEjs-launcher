@@ -135,6 +135,19 @@ try {
     }
     Invoke-Step "6b" "准备自更新器（编译期嵌入 exe）" { [void](Get-UpdaterExe) }
 
+    # CI 第一步就是 fmt --check + clippy -D warnings；本脚本以前不跑这两条，
+    # 结果「本地全绿、CI 一上来就红」（见 AGENTS.md 发版效率）。前置跑掉，口径与 ci.yml 一致。
+    Invoke-Step "6c" "Rust 格式与 lint（fmt --check + clippy -D warnings）" {
+        Push-Location src-tauri
+        try {
+            cargo fmt --check
+            if ($LASTEXITCODE -ne 0) { throw "cargo fmt --check 失败（退出码 $LASTEXITCODE）" }
+            cargo clippy --all-targets -- -D warnings
+            if ($LASTEXITCODE -ne 0) { throw "cargo clippy 失败（退出码 $LASTEXITCODE）" }
+        }
+        finally { Pop-Location }
+    }
+
     Invoke-Step 7 "cargo build" {
         Push-Location src-tauri
         try {

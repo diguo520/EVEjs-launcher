@@ -1,4 +1,4 @@
-﻿<#
+<#
 L8 升级 / 回滚演练（计划 §7）：旧版 → 新版 → 旧版，两个方向都真跑。
 
 为什么是「本机演练」而不是「≥30 台灰度机器池」：现在没有发布通道与用户群，制造 30 台机器
@@ -37,7 +37,7 @@ $savedEnv = @{}
 $envKeys = @(
     "EVEJS_UPDATE_MANIFEST_URL", "EVEJS_UPDATE_ALLOW_LOCAL", "EVEJS_UPDATE_KEY_ID", "EVEJS_UPDATE_PUBKEY",
     "EVEJS_UPDATE_TARGET_PATH", "EVEJS_UPDATER_DIR", "EVEJS_E2E_SCENARIO", "EVEJS_SELF_TEST_OUT",
-    "EVEJS_USER_DATA_DIR", "TMP", "TEMP", "TMPDIR"
+    "EVEJS_USER_DATA_DIR", "TMP", "TEMP", "TMPDIR", "WEBVIEW2_USER_DATA_FOLDER"
 )
 foreach ($key in $envKeys) { $savedEnv[$key] = [System.Environment]::GetEnvironmentVariable($key) }
 
@@ -88,6 +88,8 @@ function Set-InstallPayload {
     for ($attempt = 1; $attempt -le $Attempts; $attempt++) {
         try {
             Copy-Item -LiteralPath $Source -Destination $Target -Force -ErrorAction Stop
+            # 带「来自网络」标记的 exe 会弹「无法验证发布者」，无人值守演练会一直卡在那一步。
+            Unblock-File -LiteralPath $Target -ErrorAction SilentlyContinue
             return $true
         }
         catch {
@@ -171,6 +173,9 @@ function Invoke-DrillDirection {
         TMP                       = (Join-Path $Work "temp")
         TEMP                      = (Join-Path $Work "temp")
         TMPDIR                    = (Join-Path $Work "temp")
+        # 演练载荷是真启动器，不隔离 WebView2 配置就会写进维护者自己的 EBWebView
+        # （被占用/锁住时自检进程连窗口都起不来，阶段 A 就一直拿不到报告）。
+        WEBVIEW2_USER_DATA_FOLDER = (Join-Path $Work "webview2")
     }
 
     # ---- 阶段 A：检查 + 下载（应用自己写报告，可自证） ----
@@ -349,6 +354,7 @@ try {
     & node scripts/gen-drill-manifest.mjs --payload $newPayload --version $bumped --out $upgradeManifest --notes-zh "演练：升级到 $bumped" | Out-Host
     & node scripts/gen-drill-manifest.mjs --payload $oldPayload --version $rollbackVersion --out $rollbackManifest --notes-zh "演练：回滚到 $originalVersion" | Out-Host
     Copy-Item -LiteralPath (Join-Path $root "vendor\updater\bin\evejs-updater.exe") -Destination (Join-Path $work "updater\evejs-updater.exe") -Force
+    Get-ChildItem (Join-Path $work "updater") -Filter *.exe -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue
 
     Write-Host "[4/4] 开始 $Rounds 轮升级 + 回滚…"
     $roundResults = @()

@@ -36,6 +36,9 @@ fn is_gzip(stdout: &[u8]) -> bool {
 
 fn gunzip_stdout(stdout: &[u8], label: &str) -> Result<Vec<u8>, String> {
     let mut plain = Vec::new();
+    // 压缩流不设上限：侧车只在确有超大载荷（角色资产 JSON）时才 gzip，
+    // 明文那条路仍由 run_script 的 8 MB 检查兜底（见 oversized_plain_stdout_is_still_rejected）。
+    // shortcut: gzip 解压大小不设上限，本机侧车若被替换成解压炸弹会吃满内存，换签名侧车后再收紧。
     let mut decoder = flate2::read::GzDecoder::new(stdout);
     Read::read_to_end(&mut decoder, &mut plain)
         .map_err(|err| format!("解压 {label} 标准输出失败: {err}"))?;
@@ -270,6 +273,9 @@ pub async fn run_script(
         .stderr(Stdio::piped());
     #[cfg(windows)]
     command.creation_flags(CREATE_NO_WINDOW);
+
+    // 超时/取消时 job 被 drop：kill_on_drop 会杀掉子进程，避免 node 继续在后台跑。
+    command.kill_on_drop(true);
 
     let payload = stdin.map(|text| text.to_string());
     let label = name.clone();

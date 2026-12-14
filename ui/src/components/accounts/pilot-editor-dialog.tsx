@@ -45,6 +45,7 @@ import { loadSharedTypeInfo } from "@/hooks/use-market"
 import { t, type LocaleCode } from "@/lib/i18n"
 import { callOr } from "@/lib/ipc"
 import type { RawMarketCatalog, RawMarketTypeInfo } from "@/lib/ipc"
+import { markUnsaved } from "@/lib/unsaved"
 import {
   filterTypeRows,
   namePair,
@@ -111,9 +112,23 @@ export function PilotEditorDialog({
   const draft = editor.draft
   const pilotDetail = editor.detail
 
+  // 关窗口也要拦：App 的 beforeunload 只认这个登记处（H4），不登记就静默丢改动。
+  useEffect(() => {
+    markUnsaved("pilot-editor", editor.dirty)
+    return () => markUnsaved("pilot-editor", false)
+  }, [editor.dirty])
+
   return (
     <>
-      <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <Dialog
+        open
+        onOpenChange={(open) => {
+          if (open) return
+          // 有未保存改动时先问一句，别让点遮罩/按 Esc 把编辑结果静默丢掉。
+          if (editor.dirty && !window.confirm(tr("放弃未保存的改动？"))) return
+          onClose()
+        }}
+      >
         <DialogContent className="max-w-6xl">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">

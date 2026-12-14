@@ -10,6 +10,7 @@
  * 用法：node ui/scripts/build-ui.mjs [--check]
  *   --check  只比对不写入，用于 CI/G0 门禁（有差异则退出码 1）
  */
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -36,6 +37,10 @@ const KEEP = new Set([SHIM, MANIFEST]);
 const BUILD_ONLY_PREFIXES = ["manual/", "mod-template/"];
 const isBuildOnly = (relative) =>
   BUILD_ONLY_PREFIXES.some((prefix) => relative === prefix || relative.startsWith(prefix));
+
+function sha1(file) {
+  return crypto.createHash("sha1").update(fs.readFileSync(file)).digest("hex");
+}
 
 function walk(dir, base = dir, out = []) {
   let entries;
@@ -81,7 +86,8 @@ for (const relative of sources) {
   let needsCopy = true;
   if (fs.existsSync(to)) {
     const current = fs.statSync(to);
-    needsCopy = current.size !== source.size;
+    // 只比大小会把「同样大但内容变了」的资产判成最新，门禁形同虚设。
+    needsCopy = current.size !== source.size || sha1(from) !== sha1(to);
   }
   if (needsCopy) {
     if (!CHECK_ONLY) {

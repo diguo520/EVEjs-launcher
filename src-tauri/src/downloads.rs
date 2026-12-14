@@ -209,16 +209,20 @@ async fn save_as_inner(app: &AppHandle, file: &str, suggested_name: &str) -> Val
         Err(reason) => return json!({ "ok": false, "reason": reason }),
     };
 
-    // 目标已存在就先删掉：`net::download_cancellable` 会把已有文件当「半截包」接着下，
-    // 而这里承诺的是「另存为覆盖」—— 用户确认覆盖之后还拿旧文件的前缀拼，出来的包是坏的。
-    // （启动器自更新保留续传，是因为它每次写同一个临时路径，语义不同。）
-    let _ = std::fs::remove_file(&target);
+    // 下到 target.part，完整成功后才 rename 覆盖目标。直接写 target 的话，任何失败/取消
+    // 都会先把用户原有的同名文件毁掉；而 `net::download_cancellable` 会把已存在的文件
+    // 当半截包续传，旧文件前缀拼进来的包一定是坏的。启动器自更新保留续传，是另一套语义。
+    let mut part_os = target.as_os_str().to_os_string();
+    part_os.push(".part");
+    let part = PathBuf::from(part_os);
+    // 残留 .part 可能来自别的来源，先清掉，避免拼出坏包
+    let _ = std::fs::remove_file(&part);
 
     CANCEL.store(false, Ordering::SeqCst);
     let url = object_url(file);
     let file_name = file.to_string();
     let progress_path = target.to_string_lossy().to_string();
-    let download_path: PathBuf = target.clone();
+    let download_path: PathBuf = part.clone();
     let app_for_emit = app.clone();
     let outcome = tauri::async_runtime::spawn_blocking(move || {
         net::download_cancellable(
@@ -243,11 +247,18 @@ async fn save_as_inner(app: &AppHandle, file: &str, suggested_name: &str) -> Val
 
     let path_text = target.to_string_lossy().to_string();
     match outcome {
-        Ok(Ok(done)) => json!({ "ok": true, "path": path_text, "bytes": done.bytes }),
+        Ok(Ok(done)) => match std::fs::rename(&part, &target) {
+            Ok(()) => json!({ "ok": true, "path": path_text, "bytes": done.bytes }),
+            Err(err) => {
+                let _ = std::fs::remove_file(&part);
+                json!({ "ok": false, "reason": format!("保存失败：{err}") })
+            }
+        },
         Ok(Err(reason)) => {
             // 半截包一律不留（取消也一样）：用户要的是「这个文件」，
             // 留个残缺的同名包在盘上只会被当成下好了 —— 下次解压才发现是坏的。
-            let _ = std::fs::remove_file(&target);
+            // 只删 .part：target 是用户原有的文件，失败时绝不能动。
+            let _ = std::fs::remove_file(&part);
             if reason == net::CANCELLED {
                 json!({ "ok": false, "canceled": true })
             } else {
@@ -255,7 +266,7 @@ async fn save_as_inner(app: &AppHandle, file: &str, suggested_name: &str) -> Val
             }
         }
         Err(err) => {
-            let _ = std::fs::remove_file(&target);
+            let _ = std::fs::remove_file(&part);
             json!({ "ok": false, "reason": format!("后台任务失败：{err}") })
         }
     }

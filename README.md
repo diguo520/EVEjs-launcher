@@ -160,7 +160,7 @@ pwsh -File scripts/package.ps1 -Nsis   # 出包：便携 zip + 安装包 + updat
 src-tauri/        Rust 外壳（服务管理、IPC、模组、签名、更新器、旧数据接管）
 ui/               React + shadcn/ui 界面（编译期嵌入 exe）；ui/web/ 是随包分发的静态资源
 vendor/           随包分发的 Node 侧车 CLI 与 Go 自更新器源码
-contract/         IPC 契约与固定向量（83 条通道：invoke 77 + send 6）
+contract/         IPC 契约与固定向量（172 条请求：invoke 164 + send 8，另 12 条事件）
 tests/            parity / e2e / 契约与安全检查
 scripts/          构建、打包、门禁、发布演练脚本
 docs/screenshots/ README 用图

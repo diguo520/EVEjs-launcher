@@ -44,7 +44,7 @@ if (fs.existsSync(shimPath)) {
   check(
     "ui/src/api-shim.js 语法通过 node --check",
     syntax.status === 0,
-    String(syntax.stderr || "").split(/\r?\n/)[0]
+    syntax.error ? String(syntax.error.message) : String(syntax.stderr || "").split(/\r?\n/)[0]
   );
   const shimNames = new Set([...shim.matchAll(/^\s{4}(\w+): function \(/gm)].map((match) => match[1]));
   check(
@@ -54,6 +54,9 @@ if (fs.existsSync(shimPath)) {
   );
   const missing = [...apiNames].filter((name) => !shimNames.has(name));
   check("shim 未漏入口", missing.length === 0, missing.join(", "));
+  // 只数数量会放过「漏一个、多一个」；名字要对齐到集合相等才算过。
+  const extraShim = [...shimNames].filter((name) => !apiNames.has(name));
+  check("shim 无契约外入口", extraShim.length === 0, extraShim.join(", "));
   check("shim 挂载 window.api", /window\.api = api;/.test(shim));
   // A4：withGlobalTauri:false —— shim 只能用官方 @tauri-apps/api 同款传输层，
   // 且只允许 invoke / transformCallback / unregisterListener 三个入口，禁止直接碰 ipc/postMessage。
@@ -74,6 +77,8 @@ const tsShim = read("ui/src/api-shim.generated.ts");
 const tsNames = new Set([...tsShim.matchAll(/^\s{2}(\w+): \(/gm)].map((match) => match[1]));
 const tsMissing = [...apiNames].filter((name) => !tsNames.has(name));
 check("ui/src/api-shim.generated.ts 未漏入口", tsMissing.length === 0, tsMissing.join(", "));
+const tsExtra = [...tsNames].filter((name) => !apiNames.has(name));
+check("ui/src/api-shim.generated.ts 无契约外入口", tsExtra.length === 0, tsExtra.join(", "));
 
 /* ---------- 3) Rust 白名单 ---------- */
 const channelsRs = read("src-tauri/src/ipc/channels.rs");
@@ -84,6 +89,16 @@ check(
   specs.length === requestChannels.size + eventChannels.size,
   "实际 " + specs.length
 );
+const specSet = new Set(specs);
+check("channels.rs 通道条目无重复", specSet.size === specs.length, "重复 " + (specs.length - specSet.size));
+const expectedChannels = new Set([
+  ...requests.map((item) => item.channel),
+  ...contract.events.map((item) => item.channel),
+]);
+const straySpecs = [...specSet].filter((channel) => !expectedChannels.has(channel));
+const absentSpecs = [...expectedChannels].filter((channel) => !specSet.has(channel));
+check("channels.rs 无契约外通道", straySpecs.length === 0, straySpecs.join(", "));
+check("channels.rs 未漏契约通道", absentSpecs.length === 0, absentSpecs.join(", "));
 const requestCount = channelsRs.match(/REQUEST_COUNT: usize = (\d+)/);
 const eventCount = channelsRs.match(/EVENT_COUNT: usize = (\d+)/);
 check("channels.rs REQUEST_COUNT == " + requestChannels.size, Number(requestCount?.[1]) === requestChannels.size);

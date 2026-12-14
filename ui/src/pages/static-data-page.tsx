@@ -301,7 +301,10 @@ export function StaticDataPage() {
                     variant="secondary"
                     size="sm"
                     disabled={!armed || busy}
-                    onClick={() => void restore(snapshot.id)}
+                    onClick={() => {
+                      // 覆盖当前数据不可撤销，先问一句（与数据库页同一套 window.confirm 习惯）。
+                      if (window.confirm(t("用这份快照覆盖当前数据？"))) void restore(snapshot.id)
+                    }}
                   >
                     <RotateCcw />
                     {t("还原")}
@@ -312,6 +315,7 @@ export function StaticDataPage() {
           )}
         </Panel>
       </div>
+
     </div>
   )
 }

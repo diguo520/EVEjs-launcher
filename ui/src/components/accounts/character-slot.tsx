@@ -153,6 +153,8 @@ function HoldAvatar({
     frame.current = window.requestAnimationFrame(tick)
   }
 
+  // 键盘 Enter/空格产生的 click 的 detail 是 0：用它补一条键盘路径，
+  // 鼠标点击仍走按住流程，避免 pointerup 之后再触发一次。
   return (
     <button
       type="button"
@@ -163,6 +165,9 @@ function HoldAvatar({
       onPointerUp={cancel}
       onPointerCancel={cancel}
       onPointerLeave={cancel}
+      onClick={(event) => {
+        if (event.detail === 0 && !disabled) onComplete()
+      }}
       className={cn(
         "relative grid size-14 shrink-0 place-items-center rounded-full p-0.5",
         disabled ? "cursor-not-allowed" : "cursor-pointer active:scale-[0.98]"

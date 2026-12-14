@@ -243,6 +243,18 @@ export function RefCard({
   return (
     <div
       onClick={onClick}
+      role={onClick ? "button" : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      onKeyDown={
+        onClick
+          ? (event) => {
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault()
+                onClick()
+              }
+            }
+          : undefined
+      }
       className={cn(
         "rounded-md border border-border bg-card p-3 transition-colors",
         onClick ? "cursor-pointer hover:border-primary/40" : null,

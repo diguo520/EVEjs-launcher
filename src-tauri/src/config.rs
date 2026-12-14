@@ -168,6 +168,11 @@ pub fn write_client_config(
         let Some(value) = patch.get(field).and_then(|value| value.as_str()) else {
             continue;
         };
+        // 值会被写成 `set "KEY=VALUE"` 一行批处理命令；引号/换行会闭合引号或另起一行，
+        // % 会触发变量展开，都等于把配置值变成注入点。
+        if value.chars().any(|c| matches!(c, '"' | '\r' | '\n' | '%')) {
+            return Err(format!("{field} 含非法字符（引号 / 换行 / %）"));
+        }
         let needle = format!("set \"{}\"=", key).to_ascii_lowercase();
         let needle_plain = format!("set {}=\"", key).to_ascii_lowercase();
         let replacement = format!("set \"{}={}\"", key, value);
@@ -291,7 +296,19 @@ pub fn write_settings(settings_file: &Path, patch: &Map<String, Value>) -> Map<S
         let _ = fs::create_dir_all(parent);
     }
     if let Ok(text) = serde_json::to_string_pretty(&Value::Object(next.clone())) {
-        let _ = fs::write(settings_file, text);
+        // 先写临时文件再改名：写到一半断电/被杀时，旧 settings.json 还是完整的，
+        // 不会留下半截 JSON 让下次启动读成空设置。
+        let tmp = settings_file.with_file_name(format!(
+            "{}.tmp-{}",
+            settings_file
+                .file_name()
+                .map(|name| name.to_string_lossy().to_string())
+                .unwrap_or_else(|| "settings.json".to_string()),
+            std::process::id()
+        ));
+        if fs::write(&tmp, &text).is_ok() && fs::rename(&tmp, settings_file).is_err() {
+            let _ = fs::remove_file(&tmp);
+        }
     }
     next
 }

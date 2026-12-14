@@ -7,7 +7,7 @@
 
 | 路径 | 作用 |
 | --- | --- |
-| `src-tauri/` | Rust 外壳：服务管理、IPC（83 条通道）、模组、签名、更新器、旧数据接管 |
+| `src-tauri/` | Rust 外壳：服务管理、IPC（172 条请求 + 12 条事件，共 184 个 api）、模组、签名、更新器、旧数据接管 |
 | `ui/` | React + shadcn/ui 界面（编译期嵌入 exe）；`ui/web/` 是随包分发的静态资源（`ui/web/manual/` 例外：只做构建期输入，不进包，见 `ui/scripts/build-ui.mjs` 的 `BUILD_ONLY_PREFIXES`） |
 | `vendor/` | 随包分发的 Node 侧车 CLI 与 Go 自更新器源码 |
 | `contract/` | IPC 契约与固定向量，`scripts/gen-contract.mjs` 生成，禁止手改 |

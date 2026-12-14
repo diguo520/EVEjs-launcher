@@ -1,0 +1,89 @@
+{
+  "version": "0.9.0",
+  "changelog": {
+    "zh": [
+      {
+        "type": "fix",
+        "text": "「另存为」下载改为先写临时文件再替换，失败不再连旧文件一起删掉"
+      },
+      {
+        "type": "fix",
+        "text": "重启服务会先等端口真正释放，不再被误判为「已在运行」而毫无反应"
+      },
+      {
+        "type": "fix",
+        "text": "服务端更新包按清单校验 sha256；版本号格式非法直接拒绝，避免拼路径误删目录"
+      },
+      {
+        "type": "fix",
+        "text": "下载/安装超时会真正终止子进程（Node 侧车、环境安装），不再留后台进程占用入口"
+      },
+      {
+        "type": "fix",
+        "text": "设置写入改为临时文件原子替换，断电或崩溃不再留下半截配置"
+      },
+      {
+        "type": "fix",
+        "text": "模组网页面板支持 localhost 地址（此前被安全策略挡住，面板一片空白）"
+      },
+      {
+        "type": "fix",
+        "text": "角色编辑器、删除数据行、快照还原都会先确认，不再静默丢失未保存内容"
+      },
+      {
+        "type": "opt",
+        "text": "模组排序、命令面板、角色选择支持键盘操作"
+      },
+      {
+        "type": "opt",
+        "text": "导入模组 ZIP 增加解压体积上限，拒绝压缩炸弹与超大条目"
+      },
+      {
+        "type": "opt",
+        "text": "门禁收紧：契约按通道名对齐、界面产物按内容比对、构建前先跑 fmt/clippy"
+      }
+    ],
+    "en": [
+      {
+        "type": "fix",
+        "text": "\"Save as\" downloads write a temp file first, so a failed download no longer deletes the existing file"
+      },
+      {
+        "type": "fix",
+        "text": "Service restart now waits for the port to be released instead of being mistaken for \"already running\""
+      },
+      {
+        "type": "fix",
+        "text": "Server update packages are checked against the manifest sha256; malformed version strings are rejected before any path is built"
+      },
+      {
+        "type": "fix",
+        "text": "Timed-out downloads and installs now really kill the child process (Node sidecars, environment installers)"
+      },
+      {
+        "type": "fix",
+        "text": "Settings are written atomically through a temp file, so a crash no longer leaves half a JSON file"
+      },
+      {
+        "type": "fix",
+        "text": "Mod web panels now allow localhost URLs, which the security policy used to block"
+      },
+      {
+        "type": "fix",
+        "text": "Character editor, row deletion and snapshot restore ask for confirmation and no longer silently drop edits"
+      },
+      {
+        "type": "opt",
+        "text": "Mod ordering, command palette and character selection are keyboard accessible"
+      },
+      {
+        "type": "opt",
+        "text": "Mod ZIP import enforces decompression size limits against zip bombs"
+      },
+      {
+        "type": "opt",
+        "text": "Tighter gates: contracts match channel names, UI output is compared by content, fmt/clippy runs before the build"
+      }
+    ]
+  }
+}

@@ -1224,6 +1224,30 @@ pub async fn stop_service(app: &AppHandle, service_id: &str) -> Result<Value, St
 
 pub async fn restart_service(app: &AppHandle, service_id: &str) -> Result<Value, String> {
     stop_service(app, service_id).await?;
+    // stop_tree 是异步收尾，端口不一定立刻释放；不等就 start，会把自己还没退干净的进程
+    // 当成「外部已启动」(already-running)，用户看到的就是重启没反应。
+    let port = match service_id {
+        MAIN_SERVER => crate::config::DEFAULT_GAME_PORT,
+        MARKET_SERVER => crate::config::DEFAULT_MARKET_PORT,
+        _ => 0,
+    };
+    if port != 0 {
+        let mut released = !crate::health::tcp_alive(port).await;
+        for _ in 0..30 {
+            if released {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+            released = !crate::health::tcp_alive(port).await;
+        }
+        // 等不到端口释放就别 start：start 会把旧进程当成「外部已启动」，
+        // 结果是重启没反应、还丢掉 pid 管理。明确报错让用户知道。
+        if !released {
+            let reason = format!("端口 {port} 在 6 秒内仍被占用，已取消重启");
+            set_state(app, service_id, "error", None, Some(reason.clone()));
+            return Err(reason);
+        }
+    }
     start_service(app, service_id).await
 }
 
@@ -1668,6 +1692,8 @@ pub async fn start_client(app: &AppHandle, login: Option<ClientLogin>) -> Result
         return Err("密码不能包含冒号".to_string());
     }
     if !account.is_empty() && !password.is_empty() {
+        // shortcut: 客户端只认命令行 /login: 参数，密码必然出现在子进程命令行里（同机同用户可读）；
+        // 无法改成 stdin，改由启动器自身不落盘、不进日志来限定暴露面。等客户端支持其它登录方式再换。
         args.push(format!("/login:{account}:{password}"));
     }
     let character_ok = !character_id.is_empty()

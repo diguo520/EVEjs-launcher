@@ -100,17 +100,22 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
 /// 解压到目标目录（Rust `zip` crate，不依赖 PowerShell / .NET 的 `Expand-Archive`，
 /// 避免不同机器上解压行为不一致）。解压前已由 `assert_zip_entries_safe` 校验过条目名。
 fn expand_archive(zip: &Path, dest: &Path) -> Result<(), String> {
+    // 条目头里的体积是压缩包自己写的话，不可信（可以写 1KB 实际解压出几 GB）。
+    // 所以按**实际写出的字节**计数：单条 1 GB、全包 2 GB 封顶。
+    const MAX_ENTRY_BYTES: u64 = 1 << 30;
+    const MAX_TOTAL_BYTES: u64 = 2 << 30;
     fs::create_dir_all(dest).map_err(|err| format!("创建临时目录失败：{err}"))?;
     let file = fs::File::open(zip).map_err(|err| format!("打开 ZIP 失败：{err}"))?;
     let mut archive = ZipArchive::new(file).map_err(|err| format!("ZIP 不是有效压缩包：{err}"))?;
+    let mut total: u64 = 0;
     for index in 0..archive.len() {
-        let mut entry = archive
+        let entry = archive
             .by_index(index)
             .map_err(|err| format!("读取 ZIP 条目失败：{err}"))?;
         let Some(relative) = entry.enclosed_name() else {
             return Err("ZIP 包含越界路径，已拒绝解压".to_string());
         };
-        let output = dest.join(relative);
+        let output = dest.join(&relative);
         if entry.is_dir() {
             fs::create_dir_all(&output).map_err(|err| format!("创建目录失败：{err}"))?;
             continue;
@@ -120,7 +125,20 @@ fn expand_archive(zip: &Path, dest: &Path) -> Result<(), String> {
         }
         let mut output_file =
             fs::File::create(&output).map_err(|err| format!("写入解压文件失败：{err}"))?;
-        io::copy(&mut entry, &mut output_file).map_err(|err| format!("解压文件失败：{err}"))?;
+        let written = io::copy(&mut entry.take(MAX_ENTRY_BYTES + 1), &mut output_file)
+            .map_err(|err| format!("解压文件失败：{err}"))?;
+        if written > MAX_ENTRY_BYTES {
+            drop(output_file);
+            let _ = fs::remove_file(&output);
+            return Err(format!(
+                "ZIP 条目过大（{} 超过 1 GB），已拒绝解压",
+                relative.display()
+            ));
+        }
+        total += written;
+        if total > MAX_TOTAL_BYTES {
+            return Err("ZIP 解压后总大小超过 2 GB，已拒绝解压".to_string());
+        }
     }
     Ok(())
 }

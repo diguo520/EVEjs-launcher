@@ -1092,7 +1092,25 @@ pub fn ensure_release(
     json!({ "ok": true, "release": release })
 }
 
-/// 上传 ZIP 到 Release；同名资源已存在时先删掉再传（便于重发同一版本）。
+/// 上传失败时把被改名腾位的旧资产改回原名（尽力而为，失败也不改变错误原因）。
+fn restore_asset_name(
+    token: &str,
+    owner: &str,
+    repo_name: &str,
+    backup: Option<i64>,
+    asset_name: &str,
+) {
+    if let Some(id) = backup {
+        let _ = call_publish(
+            token,
+            "PATCH",
+            &format!("/repos/{owner}/{repo_name}/releases/assets/{id}"),
+            Some(&json!({ "name": asset_name })),
+        );
+    }
+}
+
+/// 上传 ZIP 到 Release；同名资源已存在时先改名腾位、传成功后再删旧（便于重发同一版本）。
 ///
 /// 现役版这里有个坑：Chromium 的 `fetch` 不允许手设 `Content-Length`，
 /// 所以它写了一段 node `https` 兜底。ureq 直接按 `&[u8]` body 自动算长度，不需要兜底。
@@ -1106,11 +1124,10 @@ pub fn upload_release_asset(
 ) -> Value {
     // 流式上传：body 直接从磁盘按块读（net::send_file 用 ureq 的 File body，
     // 自动带 Content-Length、不分块）。几十 MB 到几 GB 都不再先进内存。
-    let file = match std::fs::File::open(zip_path) {
-        Ok(file) => file,
+    let size = match std::fs::metadata(zip_path) {
+        Ok(meta) => meta.len(),
         Err(err) => return json!({ "ok": false, "reason": format!("读不到 ZIP：{err}") }),
     };
-    let size = file.metadata().map(|meta| meta.len()).unwrap_or(0);
 
     let assets = call_publish(
         token,
@@ -1118,21 +1135,30 @@ pub fn upload_release_asset(
         &format!("/repos/{owner}/{repo_name}/releases/{release_id}/assets"),
         None,
     );
+    // 同名资源先改名腾位，而不是直接删：新包若最终传不上去，旧资产还在，
+    // 只要把名字改回来就能恢复（直接删就先丢掉用户手上能用的那一份）。
+    let mut backup: Option<i64> = None;
     if let Some(items) = assets.data.as_ref().and_then(Value::as_array) {
         if let Some(same) = items
             .iter()
             .find(|item| object_field(item, "name") == asset_name)
         {
             if let Some(id) = same.get("id").and_then(Value::as_i64) {
-                let deleted = call_publish(
+                let stamp = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|value| value.as_secs())
+                    .unwrap_or(0);
+                let parked = format!("{asset_name}.old-{stamp}");
+                let renamed = call_publish(
                     token,
-                    "DELETE",
+                    "PATCH",
                     &format!("/repos/{owner}/{repo_name}/releases/assets/{id}"),
-                    None,
+                    Some(&json!({ "name": parked })),
                 );
-                if !deleted.ok {
-                    return json!({ "ok": false, "reason": format!("同名资源删除失败：{}", deleted.reason) });
+                if !renamed.ok {
+                    return json!({ "ok": false, "reason": format!("同名资源改名失败：{}", renamed.reason) });
                 }
+                backup = Some(id);
             }
         }
     }
@@ -1142,23 +1168,58 @@ pub fn upload_release_asset(
         encode_uri(asset_name)
     );
     let authorization = format!("Bearer {token}");
-    let response = net::send_file(
-        "POST",
-        &url,
-        &[
-            ("Authorization", authorization.as_str()),
-            ("Accept", "application/vnd.github+json"),
-        ],
-        file,
-        "application/zip",
-        size,
-    );
+    // 大文件走一条长连接，中途抖一次就整片重传极贵；给 3 次机会，只重试
+    // 传输错误 / 5xx / 429（4xx 是权限或参数问题，重试没意义）。
+    let mut last_reason = String::new();
+    let mut response = None;
+    for attempt in 1..=3u32 {
+        let file = match std::fs::File::open(zip_path) {
+            Ok(file) => file,
+            Err(err) => {
+                restore_asset_name(token, owner, repo_name, backup, asset_name);
+                return json!({ "ok": false, "reason": format!("读不到 ZIP：{err}") });
+            }
+        };
+        match net::send_file(
+            "POST",
+            &url,
+            &[
+                ("Authorization", authorization.as_str()),
+                ("Accept", "application/vnd.github+json"),
+            ],
+            file,
+            "application/zip",
+            size,
+        ) {
+            Ok(reply) if (200..300).contains(&reply.status) => {
+                response = Some(reply);
+                break;
+            }
+            Ok(reply) => {
+                last_reason = format!(
+                    "GitHub {}：{}",
+                    reply.status,
+                    reply.text().chars().take(200).collect::<String>()
+                );
+                if attempt == 3 || (reply.status < 500 && reply.status != 429) {
+                    response = Some(reply);
+                    break;
+                }
+            }
+            Err(reason) => last_reason = reason,
+        }
+        std::thread::sleep(Duration::from_secs(attempt as u64));
+    }
     let response = match response {
-        Ok(response) => response,
-        Err(reason) => return json!({ "ok": false, "reason": format!("上传资源失败：{reason}") }),
+        Some(response) => response,
+        None => {
+            restore_asset_name(token, owner, repo_name, backup, asset_name);
+            return json!({ "ok": false, "reason": format!("上传资源失败：{last_reason}") });
+        }
     };
     let data = response.json();
     if !(200..300).contains(&response.status) {
+        restore_asset_name(token, owner, repo_name, backup, asset_name);
         let message = data
             .as_ref()
             .and_then(|value| value.get("message"))
@@ -1169,6 +1230,15 @@ pub fn upload_release_asset(
             "ok": false,
             "reason": format!("上传资源失败：GitHub {}：{message}{}", response.status, permission_hint(response.status)),
         });
+    }
+    // 传成功了才真正删掉被改名腾位的旧资产；删不掉也不影响本次结果。
+    if let Some(id) = backup {
+        let _ = call_publish(
+            token,
+            "DELETE",
+            &format!("/repos/{owner}/{repo_name}/releases/assets/{id}"),
+            None,
+        );
     }
     let browser_url = data
         .as_ref()

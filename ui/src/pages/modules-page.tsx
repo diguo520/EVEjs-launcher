@@ -508,6 +508,7 @@ export function ModulesPage({
           const reorderable = canReorder && mod.installed && mod.enabled
           const rank = reorderable ? orderState.enabled.indexOf(key) : -1
           return (
+            // 拖拽只有鼠标能玩：同一张卡补 Alt+↑/↓ 的键盘排序，效果等于拖到前/后一格。
             <div
               key={mod.id}
               // 这里**不能**用 flex：flex 容器里卡片变成 flex 子项，主轴（横向）会按内容收缩，
@@ -515,6 +516,28 @@ export function ModulesPage({
               // 高度交给卡片自己的 `h-full`（ModCard 根节点上）——两条边都不依赖隐式行为。
               className={cn("relative", reorderable && "cursor-grab active:cursor-grabbing")}
               draggable={reorderable}
+              tabIndex={reorderable ? 0 : undefined}
+              aria-label={
+                reorderable ? t("加载顺序第 {rank} 位，按 Alt 加上下方向键调整", { rank: rank + 1 }) : undefined
+              }
+              onKeyDown={
+                reorderable
+                  ? (event) => {
+                      if (!event.altKey) return
+                      const delta = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0
+                      if (delta === 0) return
+                      event.preventDefault()
+                      const list = orderState.enabled
+                      const index = list.indexOf(key)
+                      const target = index + delta
+                      if (index < 0 || target < 0 || target >= list.length) return
+                      const next = [...list]
+                      next.splice(index, 1)
+                      next.splice(target, 0, key)
+                      void applyOrder(next)
+                    }
+                  : undefined
+              }
               onDragStart={(event) => {
                 dragKey.current = key
                 setDraggingKey(key)

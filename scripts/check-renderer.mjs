@@ -38,6 +38,8 @@ function collect(dir, extensions, out = []) {
 function parseCheck(file) {
   const result = spawnSync(process.execPath, ["--check", file], { encoding: "utf8" });
   if (result.status === 0) return null;
+  // 进程根本没起来（如沙箱禁止管道）不是语法错误，别报成「parse failed」。
+  if (result.error) return { line: null, message: "无法运行 node --check：" + result.error.message };
   const output = String(result.stderr || result.stdout || "");
   const match = output.match(/:(\d+)\r?\n/);
   const messageLine = output

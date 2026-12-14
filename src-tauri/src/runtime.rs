@@ -5,6 +5,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
+use std::time::Duration;
 
 #[derive(Debug, Clone)]
 pub struct RuntimePaths {
@@ -77,6 +78,22 @@ impl RuntimePaths {
             &paths.crash_dumps,
         ] {
             fs::create_dir_all(dir)?;
+        }
+        // 崩溃/断电会让 SSH askpass 的明文密码残留在 temp/ssh 里（正常退出靠 Drop 删）。
+        // 便携目录常被整份拷走/备份，启动时顺手清掉 —— 但只清 1 小时前的：
+        // ensure() 早于单实例锁，双开时后启动的实例不能删掉前者正在用的那个文件。
+        if let Ok(entries) = fs::read_dir(paths.temp.join("ssh")) {
+            for entry in entries.flatten() {
+                let stale = entry
+                    .metadata()
+                    .and_then(|meta| meta.modified())
+                    .ok()
+                    .and_then(|modified| modified.elapsed().ok())
+                    .is_some_and(|age| age > Duration::from_secs(3600));
+                if stale && entry.file_name().to_string_lossy().starts_with("askpass-") {
+                    let _ = fs::remove_file(entry.path());
+                }
+            }
         }
         Ok(paths)
     }

@@ -14,7 +14,7 @@ use std::fs::File;
 use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
@@ -247,8 +247,79 @@ fn ps_quote(text: &str) -> String {
     format!("'{}'", text.replace('\'', "''"))
 }
 
+/// 跑一个安装器并限时：超时就 kill，避免 UAC 卡住或安装器挂起把整个自检永远卡在 busy。
+/// 输出用独立线程读走，防止子进程写满管道后阻塞（那样会被误判成超时）。
+/// shortcut: 提权安装器（msiexec / vs_buildtools）是 PowerShell 的子进程，kill PowerShell
+/// 不一定能收掉已提升的安装程序；这里只保证启动器自身的等待不会无限挂住。
+fn run_command_timeout(
+    command: &mut Command,
+    timeout: Duration,
+) -> Result<(std::process::ExitStatus, Vec<u8>, Vec<u8>), String> {
+    let mut child = command
+        .spawn()
+        .map_err(|err| format!("启动进程失败：{err}"))?;
+    let out = drain_pipe(child.stdout.take());
+    let err = drain_pipe(child.stderr.take());
+    let started = Instant::now();
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) => {}
+            Err(error) => {
+                kill_tree(&mut child);
+                let _ = out.join();
+                let _ = err.join();
+                return Err(format!("等待进程失败：{error}"));
+            }
+        }
+        if started.elapsed() >= timeout {
+            kill_tree(&mut child);
+            // 关掉管道后必须收线程，否则每次超时都漏两个读线程。
+            let _ = out.join();
+            let _ = err.join();
+            return Err(format!(
+                "安装器执行超时（{} 分钟），已终止",
+                timeout.as_secs() / 60
+            ));
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    };
+    Ok((
+        status,
+        out.join().unwrap_or_default(),
+        err.join().unwrap_or_default(),
+    ))
+}
+
+/// 收掉整棵进程树：安装器常把真正干活的进程挂在 PowerShell 下面，
+/// 只 kill 父进程会留下后台安装继续写盘。taskkill /T 连子孙一起收；
+/// 提权出来的子进程不受普通权限 taskkill 控制（见上面的 shortcut）。
+fn kill_tree(child: &mut std::process::Child) {
+    #[cfg(windows)]
+    {
+        let pid = child.id().to_string();
+        let _ = Command::new("taskkill")
+            .args(["/PID", pid.as_str(), "/T", "/F"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
+fn drain_pipe<R: Read + Send + 'static>(pipe: Option<R>) -> std::thread::JoinHandle<Vec<u8>> {
+    std::thread::spawn(move || {
+        let mut buffer = Vec::new();
+        if let Some(mut reader) = pipe {
+            let _ = reader.read_to_end(&mut buffer);
+        }
+        buffer
+    })
+}
+
 fn run_powershell(script: &str) -> Result<String, String> {
-    let (code, output) = run_powershell_code(script)?;
+    let (code, output) = run_powershell_code(script, Duration::from_secs(300))?;
     if code == 0 {
         Ok(output)
     } else {
@@ -260,7 +331,7 @@ fn run_powershell(script: &str) -> Result<String, String> {
     }
 }
 
-fn run_powershell_code(script: &str) -> Result<(i32, String), String> {
+fn run_powershell_code(script: &str, timeout: Duration) -> Result<(i32, String), String> {
     let mut command = Command::new("powershell.exe");
     command
         .args([
@@ -275,18 +346,16 @@ fn run_powershell_code(script: &str) -> Result<(i32, String), String> {
         .stderr(Stdio::piped());
     #[cfg(windows)]
     command.creation_flags(CREATE_NO_WINDOW);
-    let output = command
-        .output()
-        .map_err(|err| format!("启动 PowerShell 失败：{err}"))?;
-    let mut text = String::from_utf8_lossy(&output.stdout).to_string();
-    let stderr = String::from_utf8_lossy(&output.stderr);
+    let (status, stdout, stderr_bytes) = run_command_timeout(&mut command, timeout)?;
+    let mut text = String::from_utf8_lossy(&stdout).to_string();
+    let stderr = String::from_utf8_lossy(&stderr_bytes);
     if !stderr.trim().is_empty() {
         if !text.trim().is_empty() {
             text.push('\n');
         }
         text.push_str(&stderr);
     }
-    Ok((output.status.code().unwrap_or(-1), text))
+    Ok((status.code().unwrap_or(-1), text))
 }
 
 fn run_installer(
@@ -301,7 +370,7 @@ fn run_installer(
                 "/i \"{}\" /qn /norestart REBOOT=ReallySuppress",
                 installer.display()
             );
-            run_elevated("msiexec.exe", &args, log)
+            run_elevated("msiexec.exe", &args, Duration::from_secs(1_800), log)
         }
         "rust" => {
             let mut command = Command::new(installer);
@@ -318,7 +387,7 @@ fn run_installer(
                 .stderr(Stdio::piped());
             #[cfg(windows)]
             command.creation_flags(CREATE_NO_WINDOW);
-            run_process(command, log)
+            run_process(command, Duration::from_secs(1_800), log)
         }
         "vsBuildTools" => {
             log("[环境安装] Windows 会弹出 UAC；VS Build Tools 下载与安装体积较大，请耐心等待");
@@ -326,29 +395,42 @@ fn run_installer(
                 "--quiet --wait --norestart --nocache --installPath \"{VS_BUILDTOOLS_INSTALL_PATH}\" \
                  --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
             );
-            run_elevated(&installer.to_string_lossy(), &args, log)
+            run_elevated(
+                &installer.to_string_lossy(),
+                &args,
+                Duration::from_secs(3_600),
+                log,
+            )
         }
         _ => Err(format!("未知安装器：{}", spec.key)),
     }
 }
 
-fn run_elevated(program: &str, args: &str, log: &mut impl FnMut(&str)) -> Result<(), String> {
+fn run_elevated(
+    program: &str,
+    args: &str,
+    timeout: Duration,
+    log: &mut impl FnMut(&str),
+) -> Result<(), String> {
     let script = format!(
         "try {{ $p = Start-Process -FilePath {} -ArgumentList {} -Verb RunAs -Wait -PassThru -ErrorAction Stop; exit $p.ExitCode }} catch {{ Write-Output $_.Exception.Message; exit 1 }}",
         ps_quote(program),
         ps_quote(args)
     );
-    let (code, output) = run_powershell_code(&script)?;
+    let (code, output) = run_powershell_code(&script, timeout)?;
     log_process_output(&output, log);
     installer_result(code, &output)
 }
 
-fn run_process(mut command: Command, log: &mut impl FnMut(&str)) -> Result<(), String> {
-    let output = command
-        .output()
+fn run_process(
+    mut command: Command,
+    timeout: Duration,
+    log: &mut impl FnMut(&str),
+) -> Result<(), String> {
+    let (status, stdout, stderr_bytes) = run_command_timeout(&mut command, timeout)
         .map_err(|err| format!("启动官方安装器失败：{err}"))?;
-    let mut text = String::from_utf8_lossy(&output.stdout).to_string();
-    let stderr = String::from_utf8_lossy(&output.stderr);
+    let mut text = String::from_utf8_lossy(&stdout).to_string();
+    let stderr = String::from_utf8_lossy(&stderr_bytes);
     if !stderr.trim().is_empty() {
         if !text.trim().is_empty() {
             text.push('\n');
@@ -356,7 +438,7 @@ fn run_process(mut command: Command, log: &mut impl FnMut(&str)) -> Result<(), S
         text.push_str(&stderr);
     }
     log_process_output(&text, log);
-    installer_result(output.status.code().unwrap_or(-1), &text)
+    installer_result(status.code().unwrap_or(-1), &text)
 }
 
 fn log_process_output(output: &str, log: &mut impl FnMut(&str)) {
