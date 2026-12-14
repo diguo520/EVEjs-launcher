@@ -143,7 +143,44 @@ impl AppState {
     }
 }
 
+/// 崩溃取证：profile 是 panic="abort"，任何线程 panic 都会直接把整个进程 abort 掉
+/// （Windows 上表现为 0xC0000409 "int 29h" 或 0xC000001D "ud2"），而 release 又是 strip 过的，
+/// 用户能给的只有 WER 里的一个偏移地址。装个 hook，把 panic 的 file:line 和消息落到 crash/panic.log。
+fn install_panic_hook() {
+    let dir = runtime::runtime_root().join("crash");
+    std::panic::set_hook(Box::new(move |info| {
+        use std::io::Write;
+        let _ = std::fs::create_dir_all(&dir);
+        let location = info
+            .location()
+            .map(|loc| format!("{}:{}:{}", loc.file(), loc.line(), loc.column()))
+            .unwrap_or_else(|| "<unknown>".to_string());
+        let message = info
+            .payload()
+            .downcast_ref::<&str>()
+            .map(|text| (*text).to_string())
+            .or_else(|| info.payload().downcast_ref::<String>().cloned())
+            .unwrap_or_else(|| "<panic payload 不是字符串>".to_string());
+        let thread = std::thread::current()
+            .name()
+            .unwrap_or("<unnamed>")
+            .to_string();
+        if let Ok(mut file) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(dir.join("panic.log"))
+        {
+            let _ = writeln!(
+                file,
+                "[{}] thread={thread} at {location}\n{message}\n",
+                crate::process::iso_timestamp()
+            );
+        }
+    }));
+}
+
 pub fn run() {
+    install_panic_hook();
     // S4/G4：便携版没有安装器，缺 WebView2 时给中文指引（含离线办法）后退出，避免「双击没反应」
     if !webview2::ensure_installed() {
         return;

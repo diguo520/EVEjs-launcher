@@ -210,12 +210,19 @@ fn read_response(
         .get("x-oauth-scopes")
         .and_then(|value| value.to_str().ok())
         .map(|value| value.trim().to_string());
+    // 上限 64 MB：没有上限时一个坏掉/被劫持的网关能靠超大响应把进程顶到 abort
+    // （[profile.release] 是 panic="abort"，一次 OOM 就是整个启动器消失）。
+    const MAX_RESPONSE_BYTES: u64 = 64 * 1024 * 1024;
     let mut buffer = Vec::new();
     response
         .body_mut()
         .as_reader()
+        .take(MAX_RESPONSE_BYTES + 1)
         .read_to_end(&mut buffer)
         .map_err(|err| format!("读取响应失败：{err}"))?;
+    if buffer.len() as u64 > MAX_RESPONSE_BYTES {
+        return Err("响应超过 64 MB，已中止读取".to_string());
+    }
     Ok(Response {
         status,
         body: buffer,

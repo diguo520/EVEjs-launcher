@@ -1,0 +1,33 @@
+{
+  "version": "0.9.1",
+  "changelog": {
+    "zh": [
+      {
+        "type": "fix",
+        "text": "修复客户端日志暴涨时启动器占用内存失控、甚至直接崩溃退出的问题"
+      },
+      {
+        "type": "fix",
+        "text": "启动器崩溃时会写一份 _launcher/crash/panic.log（位置与原因），方便定位"
+      },
+      {
+        "type": "opt",
+        "text": "网络请求响应体超过 64 MB 直接中止，避免异常网关把启动器拖垮"
+      }
+    ],
+    "en": [
+      {
+        "type": "fix",
+        "text": "Fixed the launcher's memory blow-up and crash when client logs grow fast"
+      },
+      {
+        "type": "fix",
+        "text": "The launcher now writes _launcher/crash/panic.log (location and cause) when it panics"
+      },
+      {
+        "type": "opt",
+        "text": "Network responses over 64 MB are aborted instead of being buffered into memory"
+      }
+    ]
+  }
+}

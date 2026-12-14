@@ -1550,25 +1550,36 @@ fn pump_client_log(
     if handle.seek(SeekFrom::Start(*offset)).is_err() {
         return;
     }
+    // 每轮最多读 256 KB：客户端日志能涨到 GB 级，按剩余大小一次 read_to_end 会把内存顶爆
+    const MAX_READ: u64 = 256 * 1024;
     let mut chunk = Vec::new();
-    if handle.take(size - *offset).read_to_end(&mut chunk).is_err() {
+    let want = (size - *offset).min(MAX_READ);
+    if handle.take(want).read_to_end(&mut chunk).is_err() {
         return;
     }
     *offset += chunk.len() as u64;
     pending.extend_from_slice(&chunk);
-    match pending.iter().rposition(|byte| *byte == b'\n') {
-        Some(index) => {
-            let text = String::from_utf8_lossy(&pending[..=index]).to_string();
-            pending.drain(..=index);
-            let _ = app.emit("terminal:data", json!([tab, text]));
-        }
-        None if pending.len() >= 65_536 => {
-            let text = String::from_utf8_lossy(pending).to_string();
-            pending.clear();
-            let _ = app.emit("terminal:data", json!([tab, text]));
-        }
-        None => {}
+    if let Some(text) = take_terminal_chunk(pending) {
+        let _ = app.emit("terminal:data", json!([tab, text]));
     }
+}
+
+/// 从待推缓冲切出下一块（单块上限 64 KB，原注释承诺的就是这个数）。
+/// 不设上限时，客户端一口气刷几 GB 且没有换行，会整块塞进内存再序列化成一条 IPC 事件。
+fn take_terminal_chunk(pending: &mut Vec<u8>) -> Option<String> {
+    const MAX_CHUNK: usize = 64 * 1024;
+    let (end, flush) = match pending.iter().rposition(|byte| *byte == b'\n') {
+        Some(index) if index < MAX_CHUNK => (index + 1, true),
+        Some(_) => (MAX_CHUNK, true),
+        None if pending.len() >= MAX_CHUNK => (MAX_CHUNK, true),
+        None => (0, false),
+    };
+    if !flush {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&pending[..end]).to_string();
+    pending.drain(..end);
+    Some(text)
 }
 
 /// 当前时间（毫秒时间戳）：服务运行时长的起点用
@@ -2294,5 +2305,24 @@ mod tests {
         std::fs::create_dir_all(&root).unwrap();
         assert!(resolve_server_start_invocation(&root).is_none());
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// 客户端日志单块上限：一条超长且没有换行的日志，第一次只推 64 KB，余量留到下一轮。
+    #[test]
+    fn terminal_chunk_caps_one_emit_at_64kb() {
+        let mut pending = vec![b'x'; 100 * 1024];
+        let first = take_terminal_chunk(&mut pending).expect("应有数据可推");
+        assert_eq!(first.len(), 64 * 1024);
+        assert_eq!(pending.len(), 36 * 1024);
+        assert!(take_terminal_chunk(&mut pending).is_none());
+
+        // 换行在 10 字节处：只推到换行为止，后面那 200 KB 不动
+        let mut pending = vec![b'a'; 10];
+        pending.push(b'\n');
+        pending.extend_from_slice(&[b'b'; 200_000]);
+        assert_eq!(take_terminal_chunk(&mut pending).unwrap(), "aaaaaaaaaa\n");
+
+        // 换行远在 64 KB 之后：也只推 64 KB
+        assert_eq!(take_terminal_chunk(&mut pending).unwrap().len(), 64 * 1024);
     }
 }

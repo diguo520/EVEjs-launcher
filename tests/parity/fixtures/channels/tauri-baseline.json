@@ -25,7 +25,7 @@
       "phase": "3-4",
       "platform": "win32",
       "repoRoot": "<abs-path>",
-      "version": "0.9.0"
+      "version": "0.9.1"
     },
     "config:get": {
       "client": {
@@ -178,10 +178,10 @@
       "supported": true
     },
     "metrics:get": {
-      "cpuPercent": 55.27522659301758,
+      "cpuPercent": 22.9351806640625,
       "diskRoot": "<abs-path>",
       "diskTotalGB": 976.5624961853028,
-      "diskUsedGB": 891.3370780944824,
+      "diskUsedGB": 883.3325157165527,
       "gpuDedicatedTotalGB": null,
       "gpuDedicatedUsedGB": null,
       "gpuMemoryTotalGB": null,
@@ -189,31 +189,31 @@
       "gpuPercent": null,
       "gpuSharedUsedGB": null,
       "memTotalGB": 31.855934143066406,
-      "memUsedGB": 15.854572296142578,
+      "memUsedGB": 10.887123107910156,
       "netBytesPerSec": 0,
       "virtualMemTotalGB": 36.605934143066406,
-      "virtualMemUsedGB": 23.286624908447266,
+      "virtualMemUsedGB": 20.04189682006836,
       "volumes": [
         {
-          "freeGB": 49.66552734375,
-          "percent": 77.6628261152464,
+          "freeGB": 55.10268783569336,
+          "percent": 75.21745191218491,
           "root": "<abs-path>",
           "totalGB": 222.3447227478027,
-          "usedGB": 172.6791954040527
+          "usedGB": 167.24203491210938
         },
         {
-          "freeGB": 136.81223678588867,
-          "percent": 53.301422569028944,
+          "freeGB": 136.89017486572266,
+          "percent": 53.274819704099215,
           "root": "<abs-path>",
           "totalGB": 292.96874618530273,
-          "usedGB": 156.15650939941406
+          "usedGB": 156.07857131958008
         },
         {
-          "freeGB": 85.22541809082031,
-          "percent": 91.27291715340982,
+          "freeGB": 93.22998046875,
+          "percent": 90.453249962708,
           "root": "<abs-path>",
           "totalGB": 976.5624961853028,
-          "usedGB": 891.3370780944824
+          "usedGB": 883.3325157165527
         },
         {
           "freeGB": 281.4823112487793,
@@ -348,7 +348,7 @@
     "terminal:input": null,
     "terminal:resize": null,
     "update:state": {
-      "currentVersion": "0.9.0",
+      "currentVersion": "0.9.1",
       "state": "idle"
     }
   }
