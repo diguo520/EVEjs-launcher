@@ -671,10 +671,6 @@ export function isEmptyStore(authority: StoreAuthority | undefined): boolean {
   )
 }
 
-export function isOfficialSeedInstalled(authority: StoreAuthority | undefined): boolean {
-  const profile = String(authority?.meta?.seedProfile ?? "")
-  return profile !== "" && profile !== "empty-local"
-}
 
 /** 现金定价（收银台记录上才有）；没有就空串 */
 export function currencyTextOf(offer: StorePublicOffer): string {

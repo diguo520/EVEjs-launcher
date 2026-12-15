@@ -73,10 +73,6 @@ export async function loadCatalog(code: LocaleCode): Promise<Catalog> {
   return task
 }
 
-/** 当前目录是否已加载；`zh` 是源语言，永远视为已就绪。 */
-export function isCatalogLoaded(code: LocaleCode): boolean {
-  return code === "zh" || Boolean(CATALOGS[code])
-}
 
 export function isLocaleCode(value: unknown): value is LocaleCode {
   return typeof value === "string" && LOCALES.some((item) => item.code === value)

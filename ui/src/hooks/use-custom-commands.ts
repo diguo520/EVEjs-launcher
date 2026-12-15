@@ -66,14 +66,13 @@ export function useCustomCommands(): CustomCommandsState {
   }, [custom, hydrated])
 
   const add = useCallback<CustomCommandsState["add"]>((row) => {
-    let accepted = false
-    setCustom((prev) => {
-      if (prev.some((r) => r.cmd === row.cmd)) return prev
-      accepted = true
-      return [...prev, asCustom(row)]
-    })
-    return accepted
-  }, [])
+    // 用当前渲染出的 custom 判定「是否已存在」，而不是在 updater 里改一个外部变量——
+    // React 批处理/并发下 updater 可能延后执行，返回值会错误地一直为 false，导致
+    // 明明能新增却弹「该指令已存在」。updater 里仍保留一次去重兜底。
+    if (custom.some((r) => r.cmd === row.cmd)) return false
+    setCustom((prev) => (prev.some((r) => r.cmd === row.cmd) ? prev : [...prev, asCustom(row)]))
+    return true
+  }, [custom])
 
   const remove = useCallback<CustomCommandsState["remove"]>((cmd) => {
     setCustom((prev) => prev.filter((r) => r.cmd !== cmd))

@@ -122,14 +122,3 @@ export function tableCategory(id: string): StaticTableCategory | null {
   return TABLES[id]?.category ?? null
 }
 
-/** 分类的顺序就是界面里的排列顺序 */
-export const CATEGORY_ORDER: StaticTableCategory[] = [
-  "geography",
-  "ships",
-  "skills",
-  "industry",
-  "npc",
-  "content",
-  "character",
-  "market",
-]

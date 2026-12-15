@@ -93,7 +93,3 @@ export function startMarketOf(settings: Record<string, unknown> | null): boolean
   return settings?.startMarket !== false
 }
 
-/** `{}` 与缺省都表示「没设过」——用于判断设置项是否真被写坏过 */
-export function setSettingReplyOk(reply: unknown): boolean {
-  return !!reply && typeof reply === "object" && !Array.isArray(reply)
-}

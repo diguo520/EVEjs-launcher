@@ -8,9 +8,6 @@ import { pad2 as p } from "@/lib/time"
 /** 每个账号的角色槽上限 —— 与官方登录器一致 */
 export const MAX_CHARACTERS_PER_ACCOUNT = 3
 
-/** 新角色的起始技能点 */
-export const STARTING_SP = 400_000
-
 export type AccountStatus = "READY" | "NEW" | "SUSPENDED"
 export type AccountRole = "ADMIN" | "GM" | "PLAYER"
 export type RaceId = "caldari" | "minmatar" | "amarr" | "gallente"
@@ -196,8 +193,6 @@ export const GENDER_LABEL: Record<Gender, string> = {
   female: "女性",
 }
 
-export const GENDER_ORDER: Gender[] = ["male", "female"]
-
 /* ---------------- 判定结果 ---------------- */
 
 export interface Guard {
@@ -308,102 +303,13 @@ export function canDeleteAccount(account: Account): Guard {
   return ALLOW
 }
 
-/* ---------------- 状态迁移（纯函数，返回新账号） ---------------- */
-
-export function loginCharacter(
-  account: Account,
-  characterId: string,
-  stamp: string,
-  at: number
-): Account {
-  return {
-    ...account,
-    status: account.status === "NEW" ? "READY" : account.status,
-    lastLogin: stamp,
-    characters: account.characters.map((c) =>
-      c.id === characterId ? { ...c, online: true, onlineSince: at } : c
-    ),
-  }
-}
-
-export function logoutCharacter(account: Account, characterId: string): Account {
-  return {
-    ...account,
-    characters: account.characters.map((c) =>
-      c.id === characterId ? { ...c, online: false, onlineSince: undefined } : c
-    ),
-  }
-}
+/* ---------------- 角色草稿 ---------------- */
 
 export interface CharacterDraft {
   name: string
   race: RaceId
   bloodline: string
   gender: Gender
-}
-
-export function createCharacter(
-  account: Account,
-  draft: CharacterDraft,
-  id: string,
-  bornAt: string
-): Account {
-  const race = raceOf(draft.race)
-  const character: Character = {
-    id,
-    name: draft.name,
-    race: draft.race,
-    bloodline: draft.bloodline || race.bloodlines[0],
-    gender: draft.gender,
-    ship: race.ship,
-    sp: STARTING_SP,
-    location: race.system,
-    online: false,
-    bornAt,
-  }
-  return { ...account, characters: [...account.characters, character] }
-}
-
-/**
- * 游戏内建号时捏出来的角色池：启动器不提供捏人界面，
- * 这些是客户端那边建好后同步回来的角色，取第一个还没被占用的名字。
- */
-const IN_GAME_PILOTS: CharacterDraft[] = [
-  { name: "Aria Vex", race: "caldari", bloodline: "德泰斯", gender: "female" },
-  { name: "Corvin Hale", race: "gallente", bloodline: "因塔基", gender: "male" },
-  { name: "Mira Solace", race: "minmatar", bloodline: "布鲁特", gender: "female" },
-  { name: "Dain Oryx", race: "amarr", bloodline: "卡尼德", gender: "male" },
-  { name: "Yuki Ferro", race: "caldari", bloodline: "阿楚拉", gender: "female" },
-  { name: "Rook Severin", race: "gallente", bloodline: "金梅", gender: "male" },
-  { name: "Talia Voss", race: "minmatar", bloodline: "维赫罗基尔", gender: "female" },
-  { name: "Ivar Mechan", race: "amarr", bloodline: "尼-库尼", gender: "male" },
-]
-
-/** 客户端建号的结果：候选池里第一个没被占用的名字，全占满就按序号另起一个 */
-export function pickInGamePilot(accounts: Account[]): CharacterDraft {
-  const free = IN_GAME_PILOTS.find((p) => !characterNameTaken(accounts, p.name))
-  if (free) return free
-
-  const used = new Set(
-    accounts.flatMap((a) => a.characters.map((c) => c.name.toLowerCase()))
-  )
-  for (let n = 1; n <= 99; n++) {
-    const name = `Capsuleer ${p(n)}`
-    if (!used.has(name.toLowerCase())) return { ...IN_GAME_PILOTS[0], name }
-  }
-  return { ...IN_GAME_PILOTS[0], name: `Capsuleer ${Date.now()}` }
-}
-
-export function removeCharacter(account: Account, characterId: string): Account {
-  return {
-    ...account,
-    characters: account.characters.filter((c) => c.id !== characterId),
-  }
-}
-
-/** 删账号连角色一起走：角色只存在于账号内，不单独留档 */
-export function removeAccount(accounts: Account[], accountId: string): Account[] {
-  return accounts.filter((a) => a.id !== accountId)
 }
 
 /* ---------------- 校验 ---------------- */
@@ -565,12 +471,6 @@ export function formatIsk(isk: number): string {
   return Math.round(value).toLocaleString("en-US")
 }
 
-export function formatSp(sp: number): string {
-  if (sp >= 1_000_000) return `${(sp / 1_000_000).toFixed(2)}M`
-  if (sp >= 1_000) return `${(sp / 1_000).toFixed(1)}K`
-  return String(sp)
-}
-
 /** 启动器时间戳：2026-09-26 14:05 */
 export function formatStamp(d: Date): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
@@ -582,11 +482,6 @@ export function parseStamp(s: string): number | null {
   if (!m) return null
   const [, y, mo, d, h, mi] = m
   return new Date(+y, +mo - 1, +d, +h, +mi).getTime()
-}
-
-/** 出生日期：2026-09-26 */
-export function formatDate(d: Date): string {
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
 }
 
 /** 时长读数：不到 1 分钟 / 42 分钟 / 3 小时 20 分钟 / 2 天 5 小时 */
@@ -612,21 +507,6 @@ export function formatDuration(ms: number): string {
 export function onlineDuration(character: Character, now: number): string | null {
   if (!character.online || typeof character.onlineSince !== "number") return null
   return formatDuration(now - character.onlineSince)
-}
-
-/**
- * 老存档里在线的角色没有 onlineSince，读盘时补齐：
- * 优先按账号的上次登录时间倒推，实在没有就当刚刚上线，免得时长从负数开始算。
- */
-export function normalizeAccounts(accounts: Account[]): Account[] {
-  return accounts.map((a) => ({
-    ...a,
-    characters: a.characters.map((c) =>
-      c.online && typeof c.onlineSince !== "number"
-        ? { ...c, onlineSince: parseStamp(a.lastLogin) ?? Date.now() }
-        : c
-    ),
-  }))
 }
 
 /* ---------------- 演示种子 ---------------- */

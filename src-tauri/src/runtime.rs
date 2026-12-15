@@ -101,10 +101,6 @@ impl RuntimePaths {
     pub fn settings_file(&self) -> PathBuf {
         self.user_data.join("launcher-settings.json")
     }
-
-    pub fn window_state_file(&self) -> PathBuf {
-        self.user_data.join("launcher-window.json")
-    }
 }
 
 /// 进程级活跃运行时路径：`lib.rs::run()` 启动时装入。

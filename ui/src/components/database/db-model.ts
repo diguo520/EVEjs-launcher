@@ -1,5 +1,5 @@
 import type { DbColumn } from "@/lib/mock"
-import type { RawDbColumn, RawDbOverview, RawDbTable, RawDbTableInfo } from "@/lib/ipc"
+import type { RawDbColumn, RawDbTable, RawDbTableInfo } from "@/lib/ipc"
 
 /** 单元格可能出现的值：SQLite 里任何字段都可能是 NULL */
 export type DbValue = string | number | null
@@ -78,14 +78,6 @@ export function tableFromRaw(raw: RawDbTable): DbTableModel {
   }
 }
 
-/** 概览里的表统计 → 模型（用真 sizeBytes / indexes 补在旁注上） */
-export function overviewIndex(overview: RawDbOverview | null): Map<string, RawDbTableInfo> {
-  const map = new Map<string, RawDbTableInfo>()
-  for (const info of overview?.tables ?? []) {
-    if (info?.name) map.set(info.name, info)
-  }
-  return map
-}
 
 /** 主键展示串：多列主键用 · 连接 */
 export function primaryKeyLabel(table: DbTableModel, row: DbRow): string {

@@ -314,13 +314,6 @@ export interface RawLogotypeList {
   data?: RawLogotype[]
 }
 
-/** accounts:checkRunning：客户端进程是否在跑（端口扫描） */
-export interface RawAccountRunning {
-  running: boolean
-  ports?: number[]
-  listening?: number[]
-}
-
 /** 写通道统一回包：{ok, reason?}，有的还带更细的字段 */
 export interface RawAck {
   ok: boolean
@@ -897,29 +890,6 @@ export interface RawSubmissionRecord {
   sourceRepo: string
   sourceReviewUrl: string
   createdAt: number
-}
-
-export interface RawSubmitPrepare {
-  ok: boolean
-  reason?: string
-  item?: RawSubmissionRecord
-}
-
-/** mods:publishOwnRepo / mods:submitGithub */
-export interface RawPublishResult {
-  ok: boolean
-  reason?: string
-  owner?: string
-  repo?: string
-  repoUrl?: string
-  releaseUrl?: string | null
-  assetUrl?: string
-  repoCreated?: boolean
-  prUrl?: string
-  branch?: string
-  compareUrl?: string
-  forkRepo?: string
-  login?: string
 }
 
 /** mods:readme */

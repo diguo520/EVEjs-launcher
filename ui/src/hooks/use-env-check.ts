@@ -59,6 +59,10 @@ export function useEnvCheck(): EnvCheckState {
   jobRef.current = job
   const busyRef = useRef(false)
   busyRef.current = busy !== null || (job?.busy ?? false)
+  /** 一键修复的待跑队列：后端 init 是单任务串行，必须一项跑完再跑下一项 */
+  const fixQueue = useRef<string[]>([])
+  /** onInitChanged 订阅里要用到 fixOne，但订阅在 fixOne 之前定义，用 ref 打通 */
+  const fixOneRef = useRef<(id: string) => void>(() => {})
 
   const items = useMemo<CheckItem[]>(
     () => (live ? envItemsFrom(report) : CHECK_ITEMS).map(localizeEnvItem),
@@ -103,6 +107,9 @@ export function useEnvCheck(): EnvCheckState {
       )
       if (!next.busy) {
         void refresh()
+        // 一键修复：上一项跑完后，从队列取下一条继续（setTimeout 让本轮渲染先把 busy 清掉）
+        const nextId = fixQueue.current.shift()
+        if (nextId) setTimeout(() => fixOneRef.current(nextId), 0)
       }
     })
     return off
@@ -213,15 +220,17 @@ export function useEnvCheck(): EnvCheckState {
     },
     [ensureCert, items]
   )
+  fixOneRef.current = fixOne
 
-  /** 一键修复：把所有「缺且有初始化动作」的项依次跑一遍 */
+  /** 一键修复：把所有「缺且有初始化动作」的项依次跑一遍（后端单任务串行，靠 init:changed 驱动队列） */
   const clearWarnings = useCallback(() => {
     const pending = items.filter((item) => !item.ok && initKeyOf(item.id))
     if (pending.length === 0) {
       toast.info("没有可由启动器自动处理的项目")
       return
     }
-    pending.forEach((item) => fixOne(item.id))
+    fixQueue.current = pending.slice(1).map((item) => item.id)
+    fixOne(pending[0].id)
   }, [items, fixOne])
 
   // Node 版本与内存/线程数都取真报告；报告还没回来时用原型常量兜底，避免出现 "NaN GB"

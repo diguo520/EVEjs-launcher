@@ -340,17 +340,21 @@ export function useStoreEditor(): StoreEditorState {
     }
   }, [live, firstError, dirty, authority, drafts, centsPerPlex, applySnapshot, reloadBackups])
 
-  const restoreBackup = useCallback(
-    async (id: string): Promise<StoreSaveReply> => {
+  /** 恢复类动作的共同流程：备份恢复 / 恢复官方商城只差通道、参数与失败文案 */
+  const runRestore = useCallback(
+    async (
+      channel: "storeEditorRestore" | "storeEditorRestoreOfficial",
+      arg: unknown,
+      failReason: string,
+    ): Promise<StoreSaveReply> => {
       if (!live) return { ok: false, reason: t("当前不在启动器窗口里") }
       if (dirty) return { ok: false, reason: t("先保存或放弃当前改动，再恢复商城") }
-      if (id.trim() === "") return { ok: false, reason: t("请选择要恢复的商城备份") }
       setRestoring(true)
       try {
-        const reply = await call<StoreEditorSnapshot>("storeEditorRestore", id)
+        const reply = await call<StoreEditorSnapshot>(channel, arg)
         if (!reply) return { ok: false, reason: "后端没有回包" }
         if (reply.ok !== true) {
-          return { ok: false, reason: reply.reason ?? t("商城备份恢复失败") }
+          return { ok: false, reason: reply.reason ?? failReason }
         }
         setSnapshot((prev) => ({ ...(prev ?? { ok: true }), ...reply }))
         applySnapshot(reply)
@@ -365,28 +369,18 @@ export function useStoreEditor(): StoreEditorState {
     [live, dirty, applySnapshot, reloadBackups],
   )
 
-  const restoreOfficial = useCallback(
-    async (force = false): Promise<StoreSaveReply> => {
-      if (!live) return { ok: false, reason: t("当前不在启动器窗口里") }
-      if (dirty) return { ok: false, reason: t("先保存或放弃当前改动，再恢复商城") }
-      setRestoring(true)
-      try {
-        const reply = await call<StoreEditorSnapshot>("storeEditorRestoreOfficial", force)
-        if (!reply) return { ok: false, reason: "后端没有回包" }
-        if (reply.ok !== true) {
-          return { ok: false, reason: reply.reason ?? t("恢复官方商城失败") }
-        }
-        setSnapshot((prev) => ({ ...(prev ?? { ok: true }), ...reply }))
-        applySnapshot(reply)
-        reloadBackups()
-        return { ok: true }
-      } catch (reason) {
-        return { ok: false, reason: reason instanceof Error ? reason.message : String(reason) }
-      } finally {
-        setRestoring(false)
-      }
+  const restoreBackup = useCallback(
+    async (id: string): Promise<StoreSaveReply> => {
+      if (id.trim() === "") return { ok: false, reason: t("请选择要恢复的商城备份") }
+      return runRestore("storeEditorRestore", id, t("商城备份恢复失败"))
     },
-    [live, dirty, applySnapshot, reloadBackups],
+    [runRestore, t],
+  )
+
+  const restoreOfficial = useCallback(
+    async (force = false): Promise<StoreSaveReply> =>
+      runRestore("storeEditorRestoreOfficial", force, t("恢复官方商城失败")),
+    [runRestore, t],
   )
 
   return {

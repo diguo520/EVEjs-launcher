@@ -120,7 +120,3 @@ export function orderSpread(
   return bestAsk - bestBid
 }
 
-/** 挂单实际可成交量的显示值：总量扣除已经成交的部分 */
-export function orderRemaining(order: RawMarketOrderRow): number {
-  return Math.max(0, Number(order.volRemaining) || 0)
-}

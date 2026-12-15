@@ -8,10 +8,8 @@ import { formatBytes as formatBytesShared } from "@/lib/format"
 import { t } from "@/lib/i18n"
 import type { RawModPreflightReport } from "@/lib/ipc"
 import {
-  compatibleDeclaration,
   type ModEntry,
   type ModReview,
-  type ModReviewState,
 } from "@/lib/mock"
 
 /* ---------------- 分类与筛选 ---------------- */
@@ -432,43 +430,6 @@ export function reviewCount(mod: ModEntry): number {
   return mod.reviews.length
 }
 
-/* ---------------- 评分增减 ---------------- */
-
-/**
- * 投一票新评分。综合分按人数加权回算，不直接改小数，
- * 避免连续打分后误差越滚越大。
- */
-export function rateAdd(
-  mod: ModEntry,
-  stars: number
-): Pick<ModEntry, "ratingAvg" | "ratingCount"> {
-  const count = mod.ratingCount + 1
-  const total = mod.ratingAvg * mod.ratingCount + stars
-  return { ratingAvg: total / count, ratingCount: count }
-}
-
-/** 改自己那一票：总人数不变，只把旧分换成新分 */
-export function rateReplace(
-  mod: ModEntry,
-  oldStars: number,
-  newStars: number
-): Pick<ModEntry, "ratingAvg" | "ratingCount"> {
-  if (mod.ratingCount <= 0) return { ratingAvg: mod.ratingAvg, ratingCount: mod.ratingCount }
-  const total = mod.ratingAvg * mod.ratingCount - oldStars + newStars
-  return { ratingAvg: total / mod.ratingCount, ratingCount: mod.ratingCount }
-}
-
-/** 撤回自己那一票：没人剩了就回到未评分状态 */
-export function rateRemove(
-  mod: ModEntry,
-  stars: number
-): Pick<ModEntry, "ratingAvg" | "ratingCount"> {
-  const count = mod.ratingCount - 1
-  if (count <= 0) return { ratingAvg: 0, ratingCount: 0 }
-  const total = mod.ratingAvg * mod.ratingCount - stars
-  return { ratingAvg: total / count, ratingCount: count }
-}
-
 /* ---------------- 时间 ---------------- */
 
 /**
@@ -481,15 +442,6 @@ export function slugifyModId(name: string): string {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, 48)
-}
-
-/**
- * 密钥指纹的短形式（keyId）：去掉分组空格取末 12 位。
- * 完整指纹太长，界面上一行放不下；keyId 够认人，也是通行叫法。
- */
-export function keyIdOf(fingerprint: string): string {
-  const hex = fingerprint.replace(/[^0-9a-fA-F]/g, "")
-  return hex.length >= 12 ? hex.slice(-12).toLowerCase() : fingerprint
 }
 
 /**
@@ -511,31 +463,6 @@ export interface PublishCredential {
   token: string
   /** 临时凭据的到期时间（毫秒时间戳）；长期令牌为 0 */
   expiresAt: number
-}
-
-/** 临时凭据的有效期：一小时，够把一次发布做完 */
-export const DEVICE_TOKEN_TTL_MS = 60 * 60 * 1000
-
-/** 授权码与临时令牌共用，去掉容易看错的 I / O / 0 / 1 */
-const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-
-function randomCode(length: number): string {
-  let out = ""
-  for (let i = 0; i < length; i += 1) {
-    out += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]
-  }
-  return out
-}
-
-/** 一次性设备授权码，形如 WDJB-MJHT */
-export function makeDeviceCode(): string {
-  const raw = randomCode(8)
-  return `${raw.slice(0, 4)}-${raw.slice(4)}`
-}
-
-/** 授权成功后拿到的临时令牌，形如 gho_ 开头的一串 */
-export function makeDeviceToken(): string {
-  return `gho_${randomCode(36).toLowerCase()}`
 }
 
 /** 临时凭据还剩多少分钟；长期令牌不按分钟算，已过期返回 0 */
@@ -805,14 +732,6 @@ export function sourceRepo(modId: string, owner?: string): string {
 /** 打包产物的文件名，进度里直接把包名点出来 */
 export function packageFileName(modId: string, version: string): string {
   return `${modId}-${version}.zip`
-}
-
-/**
- * 同一个环节的进度提示原地更新（进行中→完成）：
- * 一次提交最多四条提示，不用刷一屏。
- */
-export function publishToastId(stage: PublishStageId): string {
-  return `mod-publish-${stage}`
 }
 
 /** 今天的日期，YYYY-MM-DD */
@@ -1134,101 +1053,6 @@ export function readmeParagraphs(intro: string, features: string[]): string[] {
     )
   }
   return paragraphs
-}
-
-/** 正文兜底：作者没写详细介绍与要点时用简介顶上，详情页不至于空着 */
-function readmeOrFallback(
-  intro: string,
-  features: string[],
-  desc: string
-): string[] {
-  const paragraphs = readmeParagraphs(intro, features)
-  if (paragraphs.length > 0) return paragraphs
-  return [desc.trim() || EMPTY_MOD_README]
-}
-
-/** 草稿的初始体积，创建后可在本地继续改 */
-const DRAFT_SIZE_MB = 0.1
-
-/**
- * 把创建表单变成一条草稿模组：未安装、未上架、没有评分也没有评论，
- * 字段口径跟市场里的模组完全一致，后续的提交、审核、上架都不用特殊处理。
- */
-export function draftMod(
-  input: NewModInput,
-  today: string,
-  author: string = "",
-  /** 当前服务端版本（app:info.evejsVersion）：兼容声明由它裁出来 */
-  serverVersion: string = ""
-): ModEntry {
-  const desc = input.desc.trim()
-  return {
-    id: input.id,
-    name: input.name,
-    version: input.version,
-    // 署名还没填的草稿先挂「未署名」，别在作者栏留一片空白
-    author: displayAuthor(author),
-    cat: input.cat,
-    desc: desc || EMPTY_MOD_DESC,
-    tags: input.tags,
-    installed: false,
-    // 骨架默认是禁用状态（loader.js.disabled），勾了「建好后立即启用」才反过来
-    enabled: input.build.enableAfterCreate,
-    needsRestart: input.build.restart,
-    reviews: [],
-    downloads: 0,
-    ratingAvg: 0,
-    ratingCount: 0,
-    sizeMB: DRAFT_SIZE_MB,
-    updatedAt: today,
-    // 表单不再收集这两项：新骨架按最新的服务端版本声明，权限留空
-    gameVersion: compatibleDeclaration(serverVersion) || "",
-    perms: [],
-    readme: readmeOrFallback(input.readme, input.features, desc),
-    changelog: [{ version: input.version, date: today, items: ["初始版本"] }],
-    requires: input.requires.length > 0 ? input.requires : undefined,
-    conflicts: input.conflicts.length > 0 ? input.conflicts : undefined,
-    mine: true,
-    review: "draft",
-  }
-}
-
-/** 编辑模组信息：ID 与版本不走这里，改版本要走「发布新版本」 */
-export interface ModPatch {
-  name: string
-  cat: string
-  desc: string
-  tags: string[]
-  /** 详细介绍原文，空行分段 */
-  readme: string
-  /** 功能要点，每行一条 */
-  features: string[]
-  /**
-   * 「关联模组」那一栏：写进清单 `requires` 的**依赖**模组 id，可留空。
-   * 与 `NewModInput.requires` / `NewModInput.conflicts` 同一套语义，本地乐观更新时照搬。
-   */
-  requires: string[]
-  /** 同 `NewModInput.conflicts` */
-  conflicts: string[]
-}
-
-/**
- * 改模组信息。正文由作者在表单里直接维护，不再拿简介去猜。
- * 兼容服务端与权限不在表单里，原样保留，不会被改信息顺手抹掉。
- * 也不动 updatedAt：改说明不算发版，免得市场里的「最近更新」排序被搅乱。
- */
-export function applyModPatch(mod: ModEntry, patch: ModPatch): ModEntry {
-  const desc = patch.desc.trim()
-  return {
-    ...mod,
-    name: patch.name,
-    cat: patch.cat,
-    desc: desc || mod.desc,
-    tags: patch.tags,
-    readme: readmeOrFallback(patch.readme, patch.features, desc),
-    requires: patch.requires.length > 0 ? patch.requires : undefined,
-    conflicts: patch.conflicts.length > 0 ? patch.conflicts : undefined,
-  }
 }
 
 /**
@@ -1739,22 +1563,6 @@ export function phaseOf(progress: number): DownloadPhase {
   if (progress < 94) return "verifying"
   return "installing"
 }
-
-/**
- * 每 tick（120ms）推进的百分比。体积按开方参与，让 3 MB 的小包约 2 秒、
- * 190 MB 的大包约 5 秒走完，避免大包在演示里等到失去耐心。
- */
-export function stepFor(sizeMB: number): number {
-  return 100 / (14 + Math.sqrt(Math.max(0, sizeMB)) * 2.2)
-}
-
-/** 审核状态的展示文案顺序，供徽章分组使用 */
-export const REVIEW_ORDER: ModReviewState[] = [
-  "draft",
-  "reviewing",
-  "approved",
-  "rejected",
-]
 
 /** 卡片上的重叠标记：真冲突（同文件 + 同标记）压过只是重叠 */
 export type OverlapFlag = "conflict" | "shared"

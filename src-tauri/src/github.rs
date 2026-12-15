@@ -12,19 +12,34 @@ use crate::secrets;
 use serde_json::{json, Value};
 use std::io::{Read, Write};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{LazyLock, Mutex};
 use std::time::Duration;
 
-/// `githubSubmit.ts::TIMEOUT_MS`：API 调用 20s
-const API_TIMEOUT: Duration = Duration::from_secs(20);
-/// `githubPublish.ts::TIMEOUT_MS`：发布链路 30s（上传是它的 4 倍）
-const PUBLISH_TIMEOUT: Duration = Duration::from_secs(30);
-/// GitHub **单个发布资产**的硬上限：2 GiB。超过它的包必须切片，各传一个资产。
-/// 这不是我们拍的数 —— GitHub 文档明确写明 release asset 每条要小于 2 GiB。
-pub const GITHUB_ASSET_LIMIT: u64 = 2 * 1024 * 1024 * 1024;
-/// 我们自己切片的大小：留 100 MB 余量，别正好顶在 2 GiB 上被 GitHub 拒。
-pub const UPLOAD_PART_SIZE: u64 = 1_900_000_000;
+/// `githubSubmit.ts::TIMEOUT_MS`：API 调用 60s。
+///
+/// 2026-12-15 从 20s 放宽：走代理时连 `GET /user` 都可能 15s 以上，
+/// 20s 会把「慢」报成「失败」，让用户以为令牌不对。
+const API_TIMEOUT: Duration = Duration::from_secs(60);
+/// `githubPublish.ts::TIMEOUT_MS`：发布链路 120s。
+///
+/// 建 release / 改名 / 删资产这些端点自己就要几秒，慢代理下 30s 同样偏紧
+/// （0.9.1 报障里「旧资产改名回滚」也被同一套预算卡过）。
+const PUBLISH_TIMEOUT: Duration = Duration::from_secs(120);
+/// **触发切片的阈值**：512 MiB。
+///
+/// GitHub 真实单资产上限仍是 2 GiB，这里是我们主动切小 —— 一片传失败只丢这一片，
+/// 不用把整个包重来；慢网下 2 GiB 一条长连接几乎必然断一次。切片后每片单独校验，
+/// 索引里按 `downloadParts` 记录，安装侧本来就是按片下载的，格式不变。
+///
+/// 两个常量必须一起改：只改切片大小会让「判定要不要切」和「实际切多大」错位
+/// （历史上就错过位：判 2 GiB、切 1.9 GB）。
+pub const GITHUB_ASSET_LIMIT: u64 = 512 * 1024 * 1024;
+/// 每一片的字节数，与上面的阈值保持一致（同上：两个常量一起改）。
+pub const UPLOAD_PART_SIZE: u64 = 512 * 1024 * 1024;
+/// 资产列表一页的条数：GitHub 允许的最大值，默认值只有 30。
+const ASSETS_PAGE_SIZE: usize = 100;
+/// 最多翻多少页。2000 条资产已经远超任何一次发布的需要，再加只是防列表异常时空转。
+const ASSETS_MAX_PAGES: usize = 20;
 /// 默认索引仓库（对齐 `modSubmit.ts::DEFAULT_INDEX_REPO`）
 pub const DEFAULT_INDEX_REPO: &str = "diguo520/EVEjs-mods";
 pub(crate) const TOKEN_FILE: &str = "github-token.bin";
@@ -33,7 +48,6 @@ pub(crate) const TOKEN_FILE: &str = "github-token.bin";
 
 /// DPAPI 不可用时的内存兜底（对齐现役版 `memoryToken` / `memoryOnly`）
 static MEMORY_TOKEN: LazyLock<Mutex<String>> = LazyLock::new(|| Mutex::new(String::new()));
-static MEMORY_ONLY: AtomicBool = AtomicBool::new(false);
 
 pub fn token_file(paths: &RuntimePaths) -> PathBuf {
     paths.user_data.join(TOKEN_FILE)
@@ -58,10 +72,6 @@ pub fn get_token(paths: &RuntimePaths) -> String {
         .lock()
         .map(|guard| guard.clone())
         .unwrap_or_default()
-}
-
-pub fn is_memory_only() -> bool {
-    MEMORY_ONLY.load(Ordering::Relaxed)
 }
 
 /// 令牌状态：`encrypted` 表示已加密落盘（false = 只在内存里，退出即失效）
@@ -92,7 +102,6 @@ pub fn save_token(paths: &RuntimePaths, token: &str) -> Value {
                     if let Ok(mut guard) = MEMORY_TOKEN.lock() {
                         guard.clear();
                     }
-                    MEMORY_ONLY.store(false, Ordering::Relaxed);
                     json!({ "ok": true, "encrypted": true })
                 }
                 Err(err) => {
@@ -120,14 +129,12 @@ fn keep_in_memory(value: String) {
     if let Ok(mut guard) = MEMORY_TOKEN.lock() {
         *guard = value;
     }
-    MEMORY_ONLY.store(true, Ordering::Relaxed);
 }
 
 pub fn clear_token(paths: &RuntimePaths) -> Value {
     if let Ok(mut guard) = MEMORY_TOKEN.lock() {
         guard.clear();
     }
-    MEMORY_ONLY.store(false, Ordering::Relaxed);
     let file = token_file(paths);
     if file.is_file() {
         if let Err(err) = std::fs::remove_file(&file) {
@@ -1110,6 +1117,157 @@ fn restore_asset_name(
     }
 }
 
+/// 在 release 资产列表里找「这次上传其实已经落成」的那一条。
+///
+/// 判定**四件**都要对上：名字一致、`state == "uploaded"`（`starter` 是还没传完的占位）、
+/// 字节数与本地文件一致、`digest` 与本地 sha256 一致。缺一个都不算成功 —— 尺寸对上但
+/// digest 不符，是上一次的半成品或另一个版本的**同尺寸**同名资产，拿它的地址会把一份坏包
+/// 当成发布成功（安装端逐片 sha 校验会拒绝，但用户日志里已经写着「成功」）。
+///
+/// 这里的判据与 `plan_upload` 的 `Reuse` 完全一致 —— 「已传过」只有一个口径。
+fn uploaded_asset_url(
+    items: &[Value],
+    asset_name: &str,
+    size: u64,
+    sha256: &str,
+) -> Option<String> {
+    uploaded_asset(items, asset_name, size)
+        .filter(|item| digest_sha256(item).as_deref() == Some(sha256))
+        .map(|item| object_field(item, "browser_download_url"))
+        .filter(|url| !url.is_empty())
+}
+
+/// 「名字 + `state == "uploaded"` + 字节数」三条都对上的那一条资产。
+///
+/// 这是「已传过」的唯一判据来源：`uploaded_asset_url` 与 `plan_upload` 都从这里取，
+/// 两份口径不会漂移。
+fn uploaded_asset<'a>(items: &'a [Value], asset_name: &str, size: u64) -> Option<&'a Value> {
+    items.iter().find(|item| {
+        object_field(item, "name") == asset_name
+            && object_field(item, "state") == "uploaded"
+            && item.get("size").and_then(Value::as_u64) == Some(size)
+    })
+}
+
+/// 资产自带的 `digest`（`sha256:<64 hex>`）→ 小写 hex。
+///
+/// 只认 `sha256` 算法且必须是 64 位 hex，其余（`md5:...`、长度不对、字段缺失）一律
+/// 当作「没有 digest」。没有 digest 就无从确认线上字节与本地是否同一份，
+/// 调用方只能走重传这条安全路径。
+fn digest_sha256(item: &Value) -> Option<String> {
+    let (algorithm, hex) = item.get("digest")?.as_str()?.trim().split_once(':')?;
+    if !algorithm.eq_ignore_ascii_case("sha256") {
+        return None;
+    }
+    let hex = hex.to_ascii_lowercase();
+    (hex.len() == 64 && hex.bytes().all(|byte| byte.is_ascii_hexdigit())).then_some(hex)
+}
+
+/// 一页资产列表是不是「还有下一页」：满页才继续翻。
+///
+/// 单抽成纯函数才能单测 —— 以前这里根本没带 `per_page`，GitHub 默认只回 30 条，
+/// 分片一多，「已传片核对」与「改名腾位」就只看得到前 30 个资产，
+/// 后面的片会被当成不存在而重传。
+fn page_is_full(page_len: usize) -> bool {
+    page_len >= ASSETS_PAGE_SIZE
+}
+
+/// 拉全一个 Release 的资产列表（自动翻页）。
+///
+/// 取不到（网络 / 权限 / 回包形状不对）返回 `Err`，**不再**当成空列表：把「查不了」
+/// 和「没有资产」混为一谈，会让 `plan_upload` 误判「没有同名资产 → 直接传」而撞 422
+/// `already_exists`，或让核对路径把一个坏包报成成功。查不到就如实失败，让用户重试。
+///
+/// 翻满 `ASSETS_MAX_PAGES` 仍满页说明列表被截断（>2000 条），同样报错而不是静默丢页。
+fn list_release_assets(
+    token: &str,
+    owner: &str,
+    repo_name: &str,
+    release_id: i64,
+) -> Result<Vec<Value>, String> {
+    let mut all: Vec<Value> = Vec::new();
+    for page in 1..=ASSETS_MAX_PAGES {
+        let reply = call_publish(
+            token,
+            "GET",
+            &format!(
+                "/repos/{owner}/{repo_name}/releases/{release_id}/assets?per_page={ASSETS_PAGE_SIZE}&page={page}"
+            ),
+            None,
+        );
+        if !reply.ok {
+            return Err(non_empty_or(&reply.reason, "读取资产列表失败"));
+        }
+        let Some(items) = reply.data.as_ref().and_then(Value::as_array) else {
+            return Err("资产列表回包不是数组".to_string());
+        };
+        all.extend(items.iter().cloned());
+        if !page_is_full(items.len()) {
+            return Ok(all);
+        }
+    }
+    Err(format!(
+        "资产列表超过 {ASSETS_MAX_PAGES} 页上限，无法取全（可能大于 2000 个资产）"
+    ))
+}
+
+/// 单个资产的去向：直接复用、改名腾位后重传、或者没有同名资产直接传。
+#[derive(Debug, PartialEq, Eq)]
+enum UploadPlan {
+    /// 服务端已经有**同一份字节**（名字 + `state` + 字节数 + `digest` 全对上）：直接用它的地址
+    Reuse(String),
+    /// 有同名资产但内容不对（尺寸不符 / 还没传完 / digest 对不上 / 没有 digest）：先改名腾位再传
+    Park(i64),
+    /// 没有同名资产：直接传
+    Direct,
+}
+
+/// 决定这次上传怎么走。
+///
+/// 重跑发布时绝大多数片都命中 `Reuse`，这是续传的全部收益来源。但**尺寸相同不等于
+/// 内容相同**：同版本重发时作者常常重新打包（版本号没动、字节数恰好一样），
+/// 此时复用旧地址会让索引里的 sha256（本地分片的哈希）与线上字节对不上，
+/// 安装端逐片校验必然失败。所以 `Reuse` 必须再核对 GitHub 的 `digest`；
+/// 没有 digest 的老资产一律按重传处理 —— 宁可多传一片，不可发一个装不上的包。
+fn plan_upload(items: &[Value], asset_name: &str, size: u64, sha256: &str) -> UploadPlan {
+    if let Some(item) = uploaded_asset(items, asset_name, size) {
+        if digest_sha256(item).as_deref() == Some(sha256) {
+            let url = object_field(item, "browser_download_url");
+            if !url.is_empty() {
+                return UploadPlan::Reuse(url);
+            }
+        }
+    }
+    // 同名但对不上（尺寸不符 / state 不是 uploaded / digest 不符）：可能是上一次的
+    // 半成品，也可能是另一个版本的同名资产。留着会让新上传撞 422，所以改名腾位。
+    if let Some(id) = items
+        .iter()
+        .find(|item| object_field(item, "name") == asset_name)
+        .and_then(|item| item.get("id").and_then(Value::as_i64))
+    {
+        return UploadPlan::Park(id);
+    }
+    UploadPlan::Direct
+}
+
+/// 拉一次资产列表，按 `uploaded_asset_url` 的口径核对「是不是已经传上去了」。
+///
+/// 上传超时（响应头丢了）时 GitHub 侧可能已经落成资产；此时重试会撞 422 `already_exists`，
+/// 再回滚就把一份能用的资产留在 `xxx.old-<stamp>` 上。所以失败路径先来这里核对一次。
+/// 核对同样要求 `digest` 与本次 sha256 一致 —— 仅凭名字 + 尺寸可能认错别的构建。
+fn find_uploaded_asset(
+    token: &str,
+    owner: &str,
+    repo_name: &str,
+    release_id: i64,
+    asset_name: &str,
+    size: u64,
+    sha256: &str,
+) -> Option<String> {
+    let items = list_release_assets(token, owner, repo_name, release_id).ok()?;
+    uploaded_asset_url(&items, asset_name, size, sha256)
+}
+
 /// 上传 ZIP 到 Release；同名资源已存在时先改名腾位、传成功后再删旧（便于重发同一版本）。
 ///
 /// 现役版这里有个坑：Chromium 的 `fetch` 不允许手设 `Content-Length`，
@@ -1122,6 +1280,26 @@ pub fn upload_release_asset(
     zip_path: &std::path::Path,
     asset_name: &str,
 ) -> Value {
+    // 本地哈希只算一次，作为「线上那份是不是同一份字节」的唯一判据。
+    let sha256 = match crate::mods::pkg::sha256_file(zip_path) {
+        Ok((sha, _)) => sha,
+        Err(reason) => return json!({ "ok": false, "reason": reason }),
+    };
+    upload_release_asset_with_digest(
+        token, owner, repo_name, release_id, zip_path, asset_name, &sha256,
+    )
+}
+
+/// 与 [`upload_release_asset`] 相同，但复用调用方已算好的 `sha256`（切片时每片只哈希一次）。
+fn upload_release_asset_with_digest(
+    token: &str,
+    owner: &str,
+    repo_name: &str,
+    release_id: i64,
+    zip_path: &std::path::Path,
+    asset_name: &str,
+    sha256: &str,
+) -> Value {
     // 流式上传：body 直接从磁盘按块读（net::send_file 用 ureq 的 File body，
     // 自动带 Content-Length、不分块）。几十 MB 到几 GB 都不再先进内存。
     let size = match std::fs::metadata(zip_path) {
@@ -1129,38 +1307,37 @@ pub fn upload_release_asset(
         Err(err) => return json!({ "ok": false, "reason": format!("读不到 ZIP：{err}") }),
     };
 
-    let assets = call_publish(
-        token,
-        "GET",
-        &format!("/repos/{owner}/{repo_name}/releases/{release_id}/assets"),
-        None,
-    );
+    // 先看服务端已经有什么（分页取全，别只看前 30 条）。查不到就如实失败，别当成「没有资产」。
+    // 重跑发布时绝大多数片在这一步就命中 `Reuse` 直接返回 —— 不再整包重传。
+    let assets = match list_release_assets(token, owner, repo_name, release_id) {
+        Ok(items) => items,
+        Err(reason) => {
+            return json!({ "ok": false, "reason": format!("无法读取已有资产：{reason}") })
+        }
+    };
     // 同名资源先改名腾位，而不是直接删：新包若最终传不上去，旧资产还在，
     // 只要把名字改回来就能恢复（直接删就先丢掉用户手上能用的那一份）。
     let mut backup: Option<i64> = None;
-    if let Some(items) = assets.data.as_ref().and_then(Value::as_array) {
-        if let Some(same) = items
-            .iter()
-            .find(|item| object_field(item, "name") == asset_name)
-        {
-            if let Some(id) = same.get("id").and_then(Value::as_i64) {
-                let stamp = std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map(|value| value.as_secs())
-                    .unwrap_or(0);
-                let parked = format!("{asset_name}.old-{stamp}");
-                let renamed = call_publish(
-                    token,
-                    "PATCH",
-                    &format!("/repos/{owner}/{repo_name}/releases/assets/{id}"),
-                    Some(&json!({ "name": parked })),
-                );
-                if !renamed.ok {
-                    return json!({ "ok": false, "reason": format!("同名资源改名失败：{}", renamed.reason) });
-                }
-                backup = Some(id);
+    match plan_upload(&assets, asset_name, size, sha256) {
+        UploadPlan::Reuse(url) => return json!({ "ok": true, "url": url }),
+        UploadPlan::Park(id) => {
+            let stamp = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|value| value.as_secs())
+                .unwrap_or(0);
+            let parked = format!("{asset_name}.old-{stamp}");
+            let renamed = call_publish(
+                token,
+                "PATCH",
+                &format!("/repos/{owner}/{repo_name}/releases/assets/{id}"),
+                Some(&json!({ "name": parked })),
+            );
+            if !renamed.ok {
+                return json!({ "ok": false, "reason": format!("同名资源改名失败：{}", renamed.reason) });
             }
+            backup = Some(id);
         }
+        UploadPlan::Direct => {}
     }
 
     let url = format!(
@@ -1172,6 +1349,8 @@ pub fn upload_release_asset(
     // 传输错误 / 5xx / 429（4xx 是权限或参数问题，重试没意义）。
     let mut last_reason = String::new();
     let mut response = None;
+    // 服务端其实已经收下这次上传时，这里记下它的下载地址（此时没有可用的响应体）
+    let mut confirmed_url: Option<String> = None;
     for attempt in 1..=3u32 {
         let file = match std::fs::File::open(zip_path) {
             Ok(file) => file,
@@ -1180,7 +1359,7 @@ pub fn upload_release_asset(
                 return json!({ "ok": false, "reason": format!("读不到 ZIP：{err}") });
             }
         };
-        match net::send_file(
+        let failed = match net::send_file(
             "POST",
             &url,
             &[
@@ -1201,36 +1380,65 @@ pub fn upload_release_asset(
                     reply.status,
                     reply.text().chars().take(200).collect::<String>()
                 );
-                if attempt == 3 || (reply.status < 500 && reply.status != 429) {
-                    response = Some(reply);
-                    break;
-                }
+                Some(reply)
             }
-            Err(reason) => last_reason = reason,
+            Err(reason) => {
+                last_reason = reason;
+                None
+            }
+        };
+        // 0.9.1 报障：慢代理上传时，body 送完、响应头却在预算内没回来 —— 报的是超时，
+        // 而 GitHub 侧往往已经把资产落成了（重试只会撞 422 `already_exists`，再回滚就把
+        // 一份能用的资产挂在 `.old-<stamp>` 上）。所以值得核对的失败都先核对一次资产列表。
+        // 但 401/403/404 这类权限/参数错误服务端根本没落盘，翻页核对只会徒增请求、放大限流。
+        let worth_reconcile = match &failed {
+            None => true,
+            Some(reply) => reply.status >= 500 || reply.status == 429 || reply.status == 422,
+        };
+        if worth_reconcile {
+            if let Some(found) = find_uploaded_asset(
+                token, owner, repo_name, release_id, asset_name, size, sha256,
+            ) {
+                confirmed_url = Some(found);
+                break;
+            }
+        }
+        // 4xx 是权限或参数问题，重试没意义；5xx / 429 才值得再来一次
+        if let Some(reply) = failed {
+            if attempt == 3 || (reply.status < 500 && reply.status != 429) {
+                response = Some(reply);
+                break;
+            }
         }
         std::thread::sleep(Duration::from_secs(attempt as u64));
     }
-    let response = match response {
-        Some(response) => response,
-        None => {
+    let browser_url = match (confirmed_url, response) {
+        // 核对命中：本地没拿到响应体，但服务端那份就是这次的包（名字 + state + 字节数都对上）
+        (Some(found), _) => found,
+        (None, Some(response)) => {
+            let data = response.json();
+            if !(200..300).contains(&response.status) {
+                restore_asset_name(token, owner, repo_name, backup, asset_name);
+                let message = data
+                    .as_ref()
+                    .and_then(|value| value.get("message"))
+                    .and_then(Value::as_str)
+                    .map(str::to_string)
+                    .unwrap_or_else(|| response.text().chars().take(200).collect());
+                return json!({
+                    "ok": false,
+                    "reason": format!("上传资源失败：GitHub {}：{message}{}", response.status, permission_hint(response.status)),
+                });
+            }
+            data.as_ref()
+                .map(|value| object_field(value, "browser_download_url"))
+                .unwrap_or_default()
+        }
+        (None, None) => {
             restore_asset_name(token, owner, repo_name, backup, asset_name);
             return json!({ "ok": false, "reason": format!("上传资源失败：{last_reason}") });
         }
     };
-    let data = response.json();
-    if !(200..300).contains(&response.status) {
-        restore_asset_name(token, owner, repo_name, backup, asset_name);
-        let message = data
-            .as_ref()
-            .and_then(|value| value.get("message"))
-            .and_then(Value::as_str)
-            .map(str::to_string)
-            .unwrap_or_else(|| response.text().chars().take(200).collect());
-        return json!({
-            "ok": false,
-            "reason": format!("上传资源失败：GitHub {}：{message}{}", response.status, permission_hint(response.status)),
-        });
-    }
     // 传成功了才真正删掉被改名腾位的旧资产；删不掉也不影响本次结果。
     if let Some(id) = backup {
         let _ = call_publish(
@@ -1240,21 +1448,39 @@ pub fn upload_release_asset(
             None,
         );
     }
-    let browser_url = data
-        .as_ref()
-        .map(|value| object_field(value, "browser_download_url"))
-        .unwrap_or_default();
     json!({ "ok": true, "url": browser_url })
+}
+
+/// 上传阶段的进度区间：`publish_to_own_repo` 在 75 报「开始上传」，在 100 报「完成」，
+/// 切片就把 75→95 这段按片号铺开，最后留 95→100 给收尾（写索引、回执）。
+const UPLOAD_START_PERCENT: u32 = 75;
+const UPLOAD_END_PERCENT: u32 = 95;
+
+/// 第 `done` 片（1 起）传完/开传时的百分比。
+///
+/// 单片（`total <= 1`）留在 75，与整包上传保持一致的观感；多片时按片号均分 75→95，
+/// 最后一片正好落在 95。
+fn part_progress(done: u64, total: u64) -> u32 {
+    if total <= 1 || done == 0 {
+        return UPLOAD_START_PERCENT;
+    }
+    let span = u64::from(UPLOAD_END_PERCENT - UPLOAD_START_PERCENT);
+    let step = (done.min(total) * span) / total;
+    UPLOAD_START_PERCENT + step as u32
 }
 
 /// 一次发布：确保仓库 → 写 `evejs-mod.json` → 传截图 → 建 Release → 上传 ZIP。
 /// 全程只动作者自己的仓库，**不碰索引仓库**。
 ///
-/// 上传发布产物：不超过 GitHub 的 2 GiB 就整包传；超过就切片，逐片传。
+/// 上传发布产物：不超过切片阈值（`GITHUB_ASSET_LIMIT`，512 MiB）就整包传；超过就切片，逐片传。
 ///
 /// 返回 `{ok, url, parts:[{name,url,sizeBytes,sha256,mirror}], reason}`。
 /// `parts` 非空时调用方必须把它们写进索引的 `downloadParts`，并且**不能**再把
 /// 「整包资产」的地址塞进 `downloadUrls` —— 那个资产根本不存在（整包超过上限，没传上去）。
+///
+/// `say` 是调用方传进来的进度回调（`&mut` 借用，不走全局状态）：整包上传不报片号，
+/// 切片时每片报一次「上传第 N/M 片」。`M` 事先由文件大小算好 —— 边传边报不知道总量，
+/// 用户就看不出还要多久。
 fn upload_release_payload(
     token: &str,
     owner: &str,
@@ -1262,6 +1488,7 @@ fn upload_release_payload(
     release_id: i64,
     zip_path: &std::path::Path,
     asset_name: &str,
+    say: &mut impl FnMut(&str, u32),
 ) -> Value {
     let size = std::fs::metadata(zip_path)
         .map(|meta| meta.len())
@@ -1283,6 +1510,7 @@ fn upload_release_payload(
     }
 
     // 切片：每片一个独立资产；本地分片传完即删（要留的只有作者的源码目录）
+    let total_parts = size.div_ceil(UPLOAD_PART_SIZE).max(1);
     let mut input = match std::fs::File::open(zip_path) {
         Ok(file) => file,
         Err(err) => return json!({ "ok": false, "reason": format!("读不到 ZIP：{err}") }),
@@ -1294,6 +1522,7 @@ fn upload_release_payload(
         let name = format!("{asset_name}.part{:03}", index + 1);
         let part_path = zip_path.with_file_name(&name);
         let mut written: u64 = 0;
+        let mut chunk_error: Option<String> = None;
         {
             let mut out = match std::fs::File::create(&part_path) {
                 Ok(file) => file,
@@ -1304,30 +1533,39 @@ fn upload_release_payload(
                 let read = match input.read(&mut buffer[..want]) {
                     Ok(read) => read,
                     Err(err) => {
-                        return json!({ "ok": false, "reason": format!("切片读失败：{err}") })
+                        chunk_error = Some(format!("切片读失败：{err}"));
+                        break;
                     }
                 };
                 if read == 0 {
                     break;
                 }
                 if let Err(err) = out.write_all(&buffer[..read]) {
-                    return json!({ "ok": false, "reason": format!("切片写失败：{err}") });
+                    chunk_error = Some(format!("切片写失败：{err}"));
+                    break;
                 }
                 written += read as u64;
             }
             let _ = out.sync_all();
+        }
+        // 读写失败：out 已离开作用域（Windows 上打开中的文件删不掉），到这里补删半成品分片，
+        // 否则源目录会残留一个几百 MB 的 .partNNN。
+        if let Some(reason) = chunk_error {
+            let _ = std::fs::remove_file(&part_path);
+            return json!({ "ok": false, "reason": reason });
         }
         if written == 0 {
             let _ = std::fs::remove_file(&part_path);
             break;
         }
         index += 1;
-        let uploaded = upload_release_asset(token, owner, repo_name, release_id, &part_path, &name);
-        if !uploaded.get("ok").and_then(Value::as_bool).unwrap_or(false) {
-            let reason = uploaded.get("reason").cloned().unwrap_or(json!("上传失败"));
-            let _ = std::fs::remove_file(&part_path);
-            return json!({ "ok": false, "reason": format!("第 {index} 片上传失败：{reason}") });
-        }
+        // 百分比在 75→95 之间按片号均分：整包上传占 75 那一个点，切片要占满这一段。
+        // 单片（total_parts == 1）时留在 75，与整包上传的观感一致。
+        say(
+            &format!("上传第 {index}/{total_parts} 片"),
+            part_progress(index as u64, total_parts),
+        );
+        // 每片只哈希一次：这份 sha256 既用于上传时的「已传过」判定，也写进索引的 downloadParts。
         let sha = match crate::mods::pkg::sha256_file(&part_path) {
             Ok((sha, _)) => sha,
             Err(reason) => {
@@ -1335,6 +1573,14 @@ fn upload_release_payload(
                 return json!({ "ok": false, "reason": format!("第 {index} 片校验失败：{reason}") });
             }
         };
+        let uploaded = upload_release_asset_with_digest(
+            token, owner, repo_name, release_id, &part_path, &name, &sha,
+        );
+        if !uploaded.get("ok").and_then(Value::as_bool).unwrap_or(false) {
+            let reason = uploaded.get("reason").cloned().unwrap_or(json!("上传失败"));
+            let _ = std::fs::remove_file(&part_path);
+            return json!({ "ok": false, "reason": format!("第 {index} 片上传失败：{reason}") });
+        }
         parts.push(json!({
             "name": name,
             "url": uploaded.get("url").cloned().unwrap_or(Value::Null),
@@ -1342,7 +1588,7 @@ fn upload_release_payload(
             "sha256": sha,
             "mirror": "github",
         }));
-        // 传完即删：本地不该留下 1.9 GB 的碎片
+        // 传完即删：本地不该留下几百 MB 的分片碎片
         let _ = std::fs::remove_file(&part_path);
     }
     if parts.is_empty() {
@@ -1424,8 +1670,11 @@ pub fn publish_to_own_repo(
     }
 
     say("上传 ZIP（最慢的一步，请稍候）", 75);
-    // 超过 GitHub 的 2 GiB 单资产上限就自动切片（`parts` 非空，由调用方写进索引）
-    let asset = upload_release_payload(token, owner, repo_name, release_id, zip_path, asset_name);
+    // 超过切片阈值（512 MiB）就自动切片（`parts` 非空，由调用方写进索引）。
+    // `say` 以 `&mut` 借用传进去：切片时每片报一次「上传第 N/M 片」。
+    let asset = upload_release_payload(
+        token, owner, repo_name, release_id, zip_path, asset_name, &mut say,
+    );
     let repo_url = object_field(&repo["repo"], "html_url");
     let release_url = object_field(&release["release"], "html_url");
     if !asset["ok"].as_bool().unwrap_or(false) {
@@ -1573,6 +1822,243 @@ mod tests {
         // id 里的点与下划线保留，其它非法字符压成连字符并去掉首尾
         assert_eq!(asset_name_for("a.b_c/d", "1.0"), "a.b_c-d-1.0.zip");
         assert_eq!(asset_name_for("", ""), "mod-0.zip");
+    }
+
+    /// 0.9.1 报障 + 复核后收紧：上传超时后要核对「服务端是不是其实已经收下了」，
+    /// 但核对同样要过 digest —— 仅凭名字/尺寸可能把另一个构建的同尺寸包当成这次的成功。
+    #[test]
+    fn uploaded_asset_url_requires_name_state_size_and_digest() {
+        const SHA: &str = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc";
+        let items = vec![
+            json!({
+                "name": "mod-1.0.0.zip.old-1700000000",
+                "state": "uploaded",
+                "size": 20_400_000u64,
+                "digest": format!("sha256:{SHA}"),
+                "browser_download_url": "https://github.com/o/r/releases/download/v1/mod-1.0.0.zip.old-1700000000"
+            }),
+            json!({
+                "name": "mod-1.0.0.zip",
+                "state": "starter",
+                "size": 0u64,
+                "browser_download_url": ""
+            }),
+            json!({
+                "name": "mod-1.0.0.zip",
+                "state": "uploaded",
+                "size": 20_400_000u64,
+                "digest": format!("sha256:{SHA}"),
+                "browser_download_url": "https://github.com/o/r/releases/download/v1/mod-1.0.0.zip"
+            }),
+        ];
+        assert_eq!(
+            uploaded_asset_url(&items, "mod-1.0.0.zip", 20_400_000, SHA).as_deref(),
+            Some("https://github.com/o/r/releases/download/v1/mod-1.0.0.zip"),
+            "名字 / state / 尺寸 / digest 都对上才算成功（starter 那条要跳过）"
+        );
+        // 尺寸不符：可能是上一次的半成品，不能拿来当这次的地址
+        assert_eq!(
+            uploaded_asset_url(&items, "mod-1.0.0.zip", 20_400_001, SHA),
+            None
+        );
+        // 没有这个文件名
+        assert_eq!(
+            uploaded_asset_url(&items, "other.zip", 20_400_000, SHA),
+            None
+        );
+        // digest 不符（名字/尺寸都对，但内容不同）—— 必须拒绝，否则报一个坏包成功
+        assert_eq!(
+            uploaded_asset_url(&items, "mod-1.0.0.zip", 20_400_000, OTHER_SHA),
+            None
+        );
+        // 名字与尺寸都对，但 state 不是 uploaded（还在传）
+        let starter_only = vec![json!({
+            "name": "mod-1.0.0.zip",
+            "state": "starter",
+            "size": 20_400_000u64,
+            "digest": format!("sha256:{SHA}"),
+            "browser_download_url": "https://example.invalid/x.zip"
+        })];
+        assert_eq!(
+            uploaded_asset_url(&starter_only, "mod-1.0.0.zip", 20_400_000, SHA),
+            None
+        );
+        // 老资产没有 digest：无从确认，不能当成功
+        let no_digest = vec![json!({
+            "name": "mod-1.0.0.zip",
+            "state": "uploaded",
+            "size": 20_400_000u64,
+            "browser_download_url": "https://example.invalid/y.zip"
+        })];
+        assert_eq!(
+            uploaded_asset_url(&no_digest, "mod-1.0.0.zip", 20_400_000, SHA),
+            None
+        );
+        // 空列表（还没有资产）
+        assert_eq!(
+            uploaded_asset_url(&[], "mod-1.0.0.zip", 20_400_000, SHA),
+            None
+        );
+    }
+
+    /// 资产列表分页：满页要继续翻，不满页就停。
+    /// 以前没带 `per_page`，GitHub 默认只回 30 条 —— 片一多就看不到后面的资产。
+    #[test]
+    fn assets_page_is_full_only_at_page_size() {
+        assert!(page_is_full(100), "整页 100 条要继续翻下一页");
+        assert!(!page_is_full(99), "不满 100 条就是最后一页");
+        assert!(!page_is_full(0), "空页直接停，别翻下去");
+        assert_eq!(ASSETS_PAGE_SIZE, 100);
+        assert_eq!(ASSETS_MAX_PAGES, 20, "硬上限 20 页 = 2000 条，防无限翻页");
+    }
+
+    /// 两个 64 位 hex，分别当「本地哈希」与「线上另一份内容」。
+    const LOCAL_SHA: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    const OTHER_SHA: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+
+    /// 重跑发布时「已经传过的片」必须直接复用，不再改名、不再重传。
+    #[test]
+    fn plan_upload_reuses_an_identical_uploaded_asset() {
+        let items = vec![json!({
+            "id": 7i64,
+            "name": "mod-1.0.0.zip.part001",
+            "state": "uploaded",
+            "size": 536_870_912u64,
+            "digest": format!("sha256:{LOCAL_SHA}"),
+            "browser_download_url": "https://github.com/o/r/releases/download/v1/mod-1.0.0.zip.part001"
+        })];
+        assert_eq!(
+            plan_upload(&items, "mod-1.0.0.zip.part001", 536_870_912, LOCAL_SHA),
+            UploadPlan::Reuse(
+                "https://github.com/o/r/releases/download/v1/mod-1.0.0.zip.part001".to_string()
+            )
+        );
+    }
+
+    /// 同名但尺寸不符 = 上一次的半成品或另一个版本的同名资产，必须腾位重传。
+    #[test]
+    fn plan_upload_parks_an_asset_with_a_different_size() {
+        let items = vec![json!({
+            "id": 11i64,
+            "name": "mod-1.0.0.zip.part002",
+            "state": "uploaded",
+            "size": 300_000_000u64,
+            "digest": format!("sha256:{LOCAL_SHA}"),
+            "browser_download_url": "https://github.com/o/r/releases/download/v1/mod-1.0.0.zip.part002"
+        })];
+        assert_eq!(
+            plan_upload(&items, "mod-1.0.0.zip.part002", 536_870_912, LOCAL_SHA),
+            UploadPlan::Park(11)
+        );
+        // 还在传（starter）也一样：名字对上但内容不完整，不能复用
+        let starter = vec![json!({
+            "id": 12i64,
+            "name": "mod-1.0.0.zip.part002",
+            "state": "starter",
+            "size": 0u64,
+            "browser_download_url": ""
+        })];
+        assert_eq!(
+            plan_upload(&starter, "mod-1.0.0.zip.part002", 536_870_912, LOCAL_SHA),
+            UploadPlan::Park(12)
+        );
+    }
+
+    /// 回归核心：字节数相同但内容不同（同版本重发、重新打包），绝不能复用旧地址。
+    /// 复用会让索引里的 sha256（本地分片哈希）与线上字节对不上，安装端逐片校验必失败。
+    #[test]
+    fn plan_upload_parks_an_asset_with_a_different_digest() {
+        let items = vec![json!({
+            "id": 21i64,
+            "name": "mod-1.0.0.zip.part003",
+            "state": "uploaded",
+            "size": 536_870_912u64,
+            "digest": format!("sha256:{OTHER_SHA}"),
+            "browser_download_url": "https://github.com/o/r/releases/download/v1/mod-1.0.0.zip.part003"
+        })];
+        assert_eq!(
+            plan_upload(&items, "mod-1.0.0.zip.part003", 536_870_912, LOCAL_SHA),
+            UploadPlan::Park(21),
+            "尺寸一样但 digest 不同 = 内容不同，必须重传"
+        );
+    }
+
+    /// 老资产没有 `digest`（字段缺失）时无从确认线上字节，一律退回重传。
+    #[test]
+    fn plan_upload_never_reuses_an_asset_without_a_digest() {
+        let no_digest = vec![json!({
+            "id": 31i64,
+            "name": "mod-1.0.0.zip.part004",
+            "state": "uploaded",
+            "size": 536_870_912u64,
+            "browser_download_url": "https://github.com/o/r/releases/download/v1/mod-1.0.0.zip.part004"
+        })];
+        assert_eq!(
+            plan_upload(&no_digest, "mod-1.0.0.zip.part004", 536_870_912, LOCAL_SHA),
+            UploadPlan::Park(31)
+        );
+        // 没有同名资产时就是直接传
+        assert_eq!(
+            plan_upload(&no_digest, "mod-1.0.0.zip.part005", 536_870_912, LOCAL_SHA),
+            UploadPlan::Direct
+        );
+    }
+
+    /// `digest` 只认 `sha256:` + 64 位 hex；其余一律当「没有 digest」。
+    #[test]
+    fn digest_sha256_accepts_only_well_formed_sha256() {
+        assert_eq!(
+            digest_sha256(&json!({ "digest": format!("sha256:{LOCAL_SHA}") })).as_deref(),
+            Some(LOCAL_SHA)
+        );
+        // 大写 hex 归一成小写（GitHub 回小写，但别让大小写差异导致误判重传）
+        assert_eq!(
+            digest_sha256(&json!({ "digest": format!("sha256:{}", LOCAL_SHA.to_uppercase()) }))
+                .as_deref(),
+            Some(LOCAL_SHA)
+        );
+        assert_eq!(
+            digest_sha256(&json!({ "digest": "md5:d41d8cd98f00b204e9800998ecf8427e" })),
+            None
+        );
+        assert_eq!(digest_sha256(&json!({ "digest": "sha256:abc123" })), None);
+        assert_eq!(digest_sha256(&json!({ "digest": "sha256:" })), None);
+        assert_eq!(digest_sha256(&json!({ "digest": 42 })), None);
+        assert_eq!(digest_sha256(&json!({})), None);
+    }
+
+    /// 没有同名资产就是最普通的一次上传。
+    #[test]
+    fn plan_upload_uploads_directly_when_nothing_matches() {
+        let items = vec![json!({
+            "id": 3i64,
+            "name": "mod-1.0.0.zip.part001",
+            "state": "uploaded",
+            "size": 536_870_912u64,
+            "digest": format!("sha256:{LOCAL_SHA}"),
+            "browser_download_url": "https://example.invalid/other.zip"
+        })];
+        assert_eq!(
+            plan_upload(&items, "mod-1.0.0.zip.part002", 536_870_912, LOCAL_SHA),
+            UploadPlan::Direct
+        );
+        assert_eq!(
+            plan_upload(&[], "mod-1.0.0.zip", 1024, LOCAL_SHA),
+            UploadPlan::Direct,
+            "资产列表取不到（空）时退回直接传，不卡发布"
+        );
+    }
+
+    /// 按片进度：多片在 75→95 之间均分，最后一片落在 95；单片留在 75。
+    #[test]
+    fn part_progress_spreads_parts_between_75_and_95() {
+        assert_eq!(part_progress(1, 1), 75, "单片保持 75，与整包上传一致");
+        assert_eq!(part_progress(1, 6), 78, "6 片：75 + 20*1/6 = 78");
+        assert_eq!(part_progress(3, 6), 85, "第 3/6 片到一半");
+        assert_eq!(part_progress(6, 6), 95, "最后一片正好 95");
+        // 片号越界也不该超出区间（回调重入/计数错位时不能把进度推过 95）
+        assert_eq!(part_progress(9, 6), 95);
+        assert_eq!(part_progress(0, 6), 75);
     }
 
     #[test]

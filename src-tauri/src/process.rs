@@ -1844,10 +1844,6 @@ async fn await_client_prepare(root: &Path, client: &crate::config::ClientConfig)
     prepare_client_display_safety(root, client).await;
 }
 
-pub fn repo_root_of(app: &AppHandle) -> std::path::PathBuf {
-    app.state::<AppState>().repo_root()
-}
-
 pub fn is_any_running(app: &AppHandle) -> bool {
     app.state::<AppState>()
         .services
@@ -1917,10 +1913,6 @@ pub fn schedule_warmup(app: &AppHandle) {
         }
         WARMUP_BUSY.store(false, Ordering::SeqCst);
     });
-}
-
-pub fn server_dir_of(root: &Path) -> std::path::PathBuf {
-    root.join("server")
 }
 
 #[cfg(test)]

@@ -133,13 +133,6 @@ export interface LogLine {
   parts?: LogSegment[]
 }
 
-export const LOG_SOURCES = [
-  { id: "sys", label: "系统" },
-  { id: "node", label: "主服务器" },
-  { id: "market", label: "市场服务" },
-  { id: "client", label: "客户端" },
-] as const
-
 export const LOGS: LogLine[] = [
   { id: 1, t: "14:02:11", level: "INFO", src: "sys", msg: "启动序列完成 · 4 个核心服务已就绪" },
   { id: 2, t: "14:02:09", level: "INFO", src: "gateway", msg: "TLS 握手完成 · 证书 CN=localhost 有效期 365 天" },
@@ -370,16 +363,6 @@ export function compatibleDeclaration(version: string): string {
   if (first.length >= 6 && /^\d+$/.test(first)) return `${first}.x`
   if (parts.length >= 3) return `${parts.slice(0, -1).join('.')}.x`
   return `${trimmed}.x`
-}
-
-/** 本地作者身份 */
-export const MOD_AUTHOR = {
-  id: "kaede-0421",
-  name: "Kaede",
-  corp: "月海工业",
-  fingerprint: "A3F1 9C24 7B0E D852 41AF 6E30 92C7 B15D",
-  /** 身份创建时间精确到秒：作者身份页那一栏要显示到秒 */
-  joinedAt: "2026-04-18 21:07:33",
 }
 
 export interface ModChangelog {
@@ -1150,11 +1133,6 @@ export function binDetail(version: string): string {
   return `${MARKET_BIN.file} · ${version} · ${MARKET_BIN.size}`
 }
 
-/** 二进制该跟到哪个版本：启动器的构建号取前三段（v0.12.9.0 → v0.12.9） */
-export function binTargetVersion(launcherVersion: string): string {
-  return launcherVersion.split(".").slice(0, 3).join(".")
-}
-
 /**
  * 启动前的依赖门禁：先看工具链，再看依赖与二进制，最后是客户端证书。
  * 内存 / 磁盘这类运行期读数在资源监控里看，不在这里重复。
@@ -1187,9 +1165,6 @@ export const CHECK_ITEMS: CheckItem[] = [
   },
 ]
 
-/** 世界存档文件，危险操作区引用（不再走环境自检） */
-export const WORLD_STORE = "gameStore.sqlite · 128.4 MB · 可写"
-
 export const ENV_META = {
   runtime: "Node v26.13.1",
   ram: "32 GB",
@@ -1221,30 +1196,7 @@ export const METRICS: Metric[] = [
   { key: "net", label: "网络 I/O", value: 38.0, display: "842", unit: "MB/s", tone: "primary", series: [22.4, 31.7, 44.9, 58.2, 36.5, 28.1, 41.3, 62.8, 47.6, 33.2, 25.9, 45.4, 52.1, 38.0] },
 ]
 
-/** 磁盘占用曲线用百分比采样，跟上面的指标同一套画法 */
-export const DISK_VOLUMES = [
-  { name: "C:", used: 421, total: 1024, series: [40.6, 40.7, 40.7, 40.8, 40.9, 40.9, 41.0, 41.0, 41.0, 41.1, 41.1, 41.1, 41.1, 41.1] },
-  { name: "D:", used: 812, total: 2048, series: [39.2, 39.3, 39.3, 39.4, 39.4, 39.5, 39.5, 39.5, 39.6, 39.6, 39.6, 39.6, 39.6, 39.6] },
-  { name: "E:", used: 264, total: 2048, series: [12.6, 12.6, 12.7, 12.7, 12.8, 12.8, 12.8, 12.9, 12.9, 12.9, 12.9, 12.9, 12.9, 12.9] },
-]
-
 /* ---------------- 配置 ---------------- */
-
-export const SERVER_CONFIG = {
-  gamePort: 26000,
-  imagesPort: 3001,
-  gatewayPort: 8080,
-  sourcePath: "/opt/evejs/config/server.json",
-  root: "E:\\Games\\EveJS-v0.12.8",
-}
-
-export const CLIENT_CONFIG = {
-  path: "E:\\Games\\EVE\\",
-  exe: "Exefile.exe",
-  caPem: "E:\\Games\\EVE\\bin\\ca.crt",
-  proxy: "127.0.0.1:8080",
-  scriptPath: "E:\\Games\\EVE\\EvEJSConfig.bat",
-}
 
 /* ---------------- 状态栏 / 顶栏 ---------------- */
 
@@ -1422,16 +1374,6 @@ export const LAUNCHER_RELEASE: LauncherRelease = {
 }
 
 /* ---------------- 源码包 ---------------- */
-
-/**
- * 整个工程的打包产物，放在 public/ 下，由 scripts/pack-source.mjs 生成。
- * 界面上只负责把链接给出去，不参与打包本身。
- */
-export const SOURCE_ARCHIVE = {
-  file: "evejs-command-src.zip",
-  size: "1.1 MB",
-  note: "含全部界面代码与开发说明，改完自己也能重新打包",
-}
 
 export const SESSION = {
   pilots: 3,

@@ -115,17 +115,6 @@ fn license_key(key_id: &str) -> Option<String> {
         .map(|(_, key)| (*key).to_string())
 }
 
-/// 现在是否已经有可用的签发公钥。没有就说明签发服务还没落地。
-pub fn has_license_keys() -> bool {
-    if BUILTIN_LICENSE_KEYS.iter().any(|(id, _)| !id.is_empty()) {
-        return true;
-    }
-    RUNTIME_LICENSE_KEYS
-        .lock()
-        .map(|guard| guard.keys().any(|id| !id.is_empty()))
-        .unwrap_or(false)
-}
-
 /* ------------------------------ 文件位置 ------------------------------ */
 
 pub fn license_path(runtime: &RuntimePaths) -> PathBuf {

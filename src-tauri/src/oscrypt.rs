@@ -421,11 +421,6 @@ pub(crate) fn decrypt(cipher: &[u8]) -> Option<Vec<u8>> {
     None
 }
 
-/// 给诊断用：本机拿到几把候选密钥（不泄露密钥内容）
-pub fn key_count() -> usize {
-    keys().len()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -59,6 +59,11 @@ pub struct DownloadOutcome {
 ///   · 收/发 body：按**本次请求的体积**算预算（`transfer_budget`），不是拍一个死数；
 ///   · 没有「多久没读到数据」的超时可用（ureq 只有总体预算），所以用分段来兜：
 ///     一段卡住最多浪费一段的预算，重试还能从断点接着下。
+///
+/// 上传（2026-12-15，0.9.1 报障）：`RecvResponse` 的预算在 ureq 里是从**前驱阶段的最大时间点**
+/// 起算的（`timings.rs::next_timeout`），也就是 body 发完才开始等响应头。沿用 30s 的握手口径
+/// 时，20 MB 的资产在慢代理上「body 传完 30 秒还没等到响应头」就必然报超时 —— 而 GitHub 侧
+/// 通常还在处理。所以上传单独一套：握手仍 30s，等响应按体积给预算（见 `upload_response_budget`）。
 pub const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(30);
 /// 保底速度：预算 = 60s + 体积 / 这个值。
 ///
@@ -68,6 +73,13 @@ pub const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(30);
 const MIN_TRANSFER_SPEED: u64 = 64 * 1024;
 /// 预算下限，也是「体积未知」时的兜底
 const TRANSFER_BUDGET_FLOOR: Duration = Duration::from_secs(60);
+/// 上传后「等响应头」的预算下限。
+///
+/// 上传和下载不一样：body 送完只是把字节推给了对方，GitHub 还要落盘、算校验、登记资产，
+/// 这段处理时间与服务端负载有关，不随我们的带宽变化。给一个不低于 5 分钟的底，避免
+/// 「body 传完了、响应头还没来」被当成失败 —— 那正是 0.9.1 报障的现象（20.4 MB 传了 107s，
+/// 再等 30s 就报超时，而 GitHub 侧其实还在处理）。
+pub const UPLOAD_RESPONSE_FLOOR: Duration = Duration::from_secs(300);
 /// 分段下载的段大小：每段一个独立的 Range 请求。
 ///
 /// 为什么必须分段：ureq 的 `timeout_recv_body` 是**收完整个 body 的总预算**，
@@ -85,6 +97,19 @@ pub fn transfer_budget(size_hint: Option<u64>) -> Duration {
             TRANSFER_BUDGET_FLOOR + Duration::from_secs(size / MIN_TRANSFER_SPEED)
         }
         _ => TRANSFER_BUDGET_FLOOR,
+    }
+}
+
+/// 上传请求「等响应头」的预算：按体积算，且不低于 [`UPLOAD_RESPONSE_FLOOR`]。
+///
+/// 体积越大，GitHub 侧处理（落盘 / 登记 / 校验）越久，所以继续按体积给；
+/// 下限兜住「小包但服务端很慢」的情况。20 MB ≈ 380s，1.9 GB 分片自然更长。
+pub fn upload_response_budget(size_hint: u64) -> Duration {
+    let budget = transfer_budget(Some(size_hint));
+    if budget < UPLOAD_RESPONSE_FLOOR {
+        UPLOAD_RESPONSE_FLOOR
+    } else {
+        budget
     }
 }
 
@@ -130,8 +155,32 @@ fn transfer_agent(size_hint: Option<u64>) -> ureq::Agent {
         .into()
 }
 
-/// 把底层错误翻成现役版同款文案
-fn friendly(message: &str, timeout: Duration) -> String {
+/// 上传用的 agent：握手仍快速失败，但「等响应头」按上传预算给（见 `upload_response_budget`）。
+///
+/// 只给 `send_file` 用；下载仍走 `transfer_agent`（那边 body 是流式分段读的，等响应头 30s 够）。
+fn upload_agent(size_hint: u64) -> ureq::Agent {
+    let body_budget = transfer_budget(Some(size_hint));
+    ureq::Agent::config_builder()
+        .user_agent(USER_AGENT)
+        .timeout_global(None)
+        .timeout_connect(Some(HANDSHAKE_TIMEOUT))
+        .timeout_send_request(Some(HANDSHAKE_TIMEOUT))
+        .timeout_recv_response(Some(upload_response_budget(size_hint)))
+        .timeout_await_100(Some(HANDSHAKE_TIMEOUT))
+        .timeout_recv_body(Some(body_budget))
+        .timeout_send_body(Some(body_budget))
+        .tls_config(tls_config())
+        .http_status_as_error(false)
+        .build()
+        .into()
+}
+
+/// 把底层错误翻成现役版同款文案。
+///
+/// `body_budget` / `response_budget` 是**这个请求**真实的收/发 body 与等响应头预算：
+/// 文案里的秒数必须是它们，不能拍一个全局常量 —— 否则用户看到的「30s」和真实配置无关，
+/// 排查方向会被带偏（0.9.1 报障里就是这么被误导的）。
+fn friendly(message: &str, body_budget: Duration, response_budget: Duration) -> String {
     let lower = message.to_ascii_lowercase();
     if lower.contains("timeout") || lower.contains("timed out") || lower.contains("deadline") {
         // L1（2026-10-28）：以前一律报「传输预算」的秒数 —— 实测 30s 的握手超时被写成
@@ -140,10 +189,15 @@ fn friendly(message: &str, timeout: Duration) -> String {
             ("连接", HANDSHAKE_TIMEOUT.as_secs())
         } else if lower.contains("handshake") || lower.contains("tls") {
             ("握手", HANDSHAKE_TIMEOUT.as_secs())
+        } else if lower.contains("send body") {
+            // 上传 body 阶段超时：预算按体积给（body_budget），别错报成「读数据」
+            ("发送数据", body_budget.as_secs())
+        } else if lower.contains("send request") || lower.contains("await 100") {
+            ("发送请求", HANDSHAKE_TIMEOUT.as_secs())
         } else if lower.contains("response") || lower.contains("header") {
-            ("等响应", HANDSHAKE_TIMEOUT.as_secs())
+            ("等响应", response_budget.as_secs())
         } else {
-            ("读数据", timeout.as_secs())
+            ("读数据", body_budget.as_secs())
         };
         format!("请求超时（{phase} {seconds}s）")
     } else {
@@ -195,15 +249,20 @@ pub fn send(
             .send(bytes),
         _ => return Err(format!("不支持的请求方法：{method}")),
     };
-    read_response(result, timeout)
+    read_response(result, timeout, timeout)
 }
 
 /// 把一次请求的结果收成一个 `Response`（状态码 + 整个 body + oauth scopes）。
+///
+/// `body_budget` / `response_budget` 只用于超时文案：普通请求里它们都是同一个总时限；
+/// 上传请求里等响应头的预算比 body 大得多（见 `upload_response_budget`），必须分开报。
 fn read_response(
     result: Result<ureq::http::Response<ureq::Body>, ureq::Error>,
-    timeout: Duration,
+    body_budget: Duration,
+    response_budget: Duration,
 ) -> Result<Response, String> {
-    let mut response = result.map_err(|err| friendly(&err.to_string(), timeout))?;
+    let mut response =
+        result.map_err(|err| friendly(&err.to_string(), body_budget, response_budget))?;
     let status = response.status().as_u16();
     let oauth_scopes = response
         .headers()
@@ -334,7 +393,7 @@ pub fn download_cancellable(
             .get(url)
             .header("Range", &format!("bytes={start}-{end}"))
             .call()
-            .map_err(|err| friendly(&err.to_string(), budget))?;
+            .map_err(|err| friendly(&err.to_string(), budget, HANDSHAKE_TIMEOUT))?;
         let status = response.status().as_u16();
         if status == 416 {
             // 请求范围整段落在远端末尾之外：本地这份已经到头
@@ -409,7 +468,7 @@ pub fn download_cancellable(
             }
             let read = reader
                 .read(&mut buffer)
-                .map_err(|err| friendly(&err.to_string(), budget))?;
+                .map_err(|err| friendly(&err.to_string(), budget, HANDSHAKE_TIMEOUT))?;
             if read == 0 {
                 break;
             }
@@ -476,7 +535,7 @@ pub fn send_file(
     content_type: &str,
     size_hint: u64,
 ) -> Result<Response, String> {
-    let agent = transfer_agent(Some(size_hint));
+    let agent = upload_agent(size_hint);
     let upper = method.to_ascii_uppercase();
     let result = match upper.as_str() {
         "POST" => with_headers(agent.post(url), headers)
@@ -487,7 +546,11 @@ pub fn send_file(
             .send(file),
         _ => return Err(format!("不支持的请求方法：{method}")),
     };
-    read_response(result, transfer_budget(Some(size_hint)))
+    read_response(
+        result,
+        transfer_budget(Some(size_hint)),
+        upload_response_budget(size_hint),
+    )
 }
 
 #[cfg(test)]
@@ -496,19 +559,65 @@ mod tests {
 
     #[test]
     fn friendly_translates_timeouts() {
-        // L1 之后文案带阶段名：等响应/握手用 30s 的握手超时，读数据用本次传输预算
+        // L1 之后文案带阶段名：连接/握手用 30s 的握手超时，等响应/读数据用**本次请求**的预算
         assert_eq!(
-            friendly("timed out waiting for response", Duration::from_secs(8)),
-            "请求超时（等响应 30s）"
+            friendly(
+                "timed out waiting for response",
+                Duration::from_secs(8),
+                Duration::from_secs(385)
+            ),
+            "请求超时（等响应 385s）"
         );
         assert_eq!(
-            friendly("Deadline has elapsed", Duration::from_secs(20)),
+            friendly(
+                "Deadline has elapsed",
+                Duration::from_secs(20),
+                Duration::from_secs(20)
+            ),
             "请求超时（读数据 20s）"
         );
         // 其它错误原样透出，方便用户看到 DSN / 证书之类的真实原因
         assert_eq!(
-            friendly("connection refused", Duration::from_secs(8)),
+            friendly(
+                "connection refused",
+                Duration::from_secs(8),
+                Duration::from_secs(8)
+            ),
             "connection refused"
+        );
+    }
+
+    /// 0.9.1 报障回归：上传请求的「等响应」预算必须按体积给，不能退回 30s。
+    /// 20.4 MB 的 release 资产在慢代理上传 107s 后，GitHub 还要处理一阵；
+    /// 30s 的响应头预算必然误判成失败。
+    #[test]
+    fn upload_response_budget_is_never_the_handshake_budget() {
+        let twenty_mb = 20 * 1024 * 1024;
+        assert!(
+            upload_response_budget(twenty_mb) >= Duration::from_secs(300),
+            "20 MB 的响应预算不能低于 300s"
+        );
+        assert!(
+            upload_response_budget(twenty_mb) > HANDSHAKE_TIMEOUT,
+            "上传等响应不能用握手口径"
+        );
+        // 小包也要有 5 分钟底价（服务端处理时间与我们的带宽无关）
+        assert_eq!(upload_response_budget(0), UPLOAD_RESPONSE_FLOOR);
+        assert_eq!(upload_response_budget(1024), UPLOAD_RESPONSE_FLOOR);
+        // 大包按体积继续放宽，且永远不小于体积算出来的传输预算
+        let big = 512 * 1024 * 1024;
+        assert!(upload_response_budget(big) >= transfer_budget(Some(big)));
+        // 文案里的秒数必须来自这个预算，而不是握手常量
+        assert_eq!(
+            friendly(
+                "timeout: receive response",
+                transfer_budget(Some(twenty_mb)),
+                upload_response_budget(twenty_mb)
+            ),
+            format!(
+                "请求超时（等响应 {}s）",
+                upload_response_budget(twenty_mb).as_secs()
+            )
         );
     }
 
@@ -546,16 +655,23 @@ mod tests {
     #[test]
     fn timeout_message_names_the_phase_that_fired() {
         let body = Duration::from_secs(7307);
+        let response = Duration::from_secs(30);
         assert_eq!(
-            friendly("Network Error: timed out reading response", body),
+            friendly("Network Error: timed out reading response", body, response),
             "请求超时（等响应 30s）"
         );
         assert_eq!(
-            friendly("timeout: connect timed out", body),
+            friendly("timeout: connect timed out", body, response),
             "请求超时（连接 30s）"
         );
+        // ureq 3.x 的 Timeout::SendBody 文案是 "timeout: send body"；上传 body 超时
+        // 必须报「发送数据」+ 本次 body 预算，而不是落到 else 被写成「读数据」
         assert_eq!(
-            friendly("connection reset by peer", body),
+            friendly("timeout: send body", body, response),
+            format!("请求超时（发送数据 {}s）", body.as_secs())
+        );
+        assert_eq!(
+            friendly("connection reset by peer", body, response),
             "connection reset by peer"
         );
     }

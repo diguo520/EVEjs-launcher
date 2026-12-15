@@ -1094,7 +1094,7 @@ fn assemble_download_urls(asset_url: &str, gitee_url: &str, existing: &[Value]) 
     out
 }
 
-/// 分片包的镜像清单：整包资产**没有**被传上去（超过 GitHub 的 2 GiB 上限），
+/// 分片包的镜像清单：整包资产**没有**被传上去（超过切片阈值 `github::GITHUB_ASSET_LIMIT`），
 /// 所以 `downloadUrls` 里不能留它的地址（那是 404），只留 Gitee 与作者自带的镜像；
 /// 真正的下载来源是 `downloadParts`（逐片地址 + 逐片 sha256）。
 fn assemble_mirror_urls(gitee_url: &str, existing: &[Value]) -> Vec<Value> {
@@ -1172,8 +1172,9 @@ pub fn publish_own_repo(
         .and_then(Value::as_array)
         .cloned()
         .unwrap_or_default();
-    // 超过 GitHub 单个资产 2 GiB 上限的包会被切片上传，那时整包资产并不存在，
-    // downloadUrls 里**不能**留它的地址（会 404）；下载来源改由 downloadParts 承担。
+    // 超过切片阈值（`github::GITHUB_ASSET_LIMIT`，现为 512 MiB；GitHub 真实单资产
+    // 上限仍是 2 GiB，我们主动切小以免断一次丢整包）的包会被切片上传，那时整包资产
+    // 并不存在，downloadUrls 里**不能**留它的地址（会 404）；下载来源改由 downloadParts 承担。
     // N4（2026-10-28 复核后定稿）：切片与否必须和**上传那一步**用同一份证据 ——
     // 上传看的是盘上真实字节数，这里原来看台账的 sizeBytes，两者错位就会写出
     // 「指向一个并不存在的整包资产」的下载地址。盘上文件还在就用它；
@@ -1359,7 +1360,7 @@ fn version_record_json(id: &str, source_repo: &str, item: &Value) -> Value {
             .get("downloadUrls")
             .cloned()
             .unwrap_or_else(|| item.get("downloadUrls").cloned().unwrap_or(json!([]))),
-        // 切片包（>2 GiB）的下载来源。**必须**进版本记录：市场端 build-index.mjs
+        // 切片包（超过 `github::GITHUB_ASSET_LIMIT`）的下载来源。**必须**进版本记录：市场端 build-index.mjs
         // 会把记录当作权威版本覆盖清单里的下载地址，而它现在只认 downloadUrls ——
         // 切片包恰恰没有整包 downloadUrls，不透传过去就会被 `没有可用的 https 下载地址` 拒收。
         "downloadParts": draft
