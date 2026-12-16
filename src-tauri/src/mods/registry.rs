@@ -82,7 +82,20 @@ fn is_http_url(url: &str) -> bool {
 }
 
 fn is_secure_url(url: &str) -> bool {
-    url.to_ascii_lowercase().starts_with("https://")
+    let lower = url.to_ascii_lowercase();
+    if lower.starts_with("https://") {
+        return true;
+    }
+    // 单测允许本机回环 HTTP 以便跑真实下载链；生产构建仍然只认 https。
+    #[cfg(test)]
+    if let Some(rest) = lower.strip_prefix("http://") {
+        let authority = rest.split('/').next().unwrap_or_default();
+        return authority == "127.0.0.1"
+            || authority.starts_with("127.0.0.1:")
+            || authority == "localhost"
+            || authority.starts_with("localhost:");
+    }
+    false
 }
 
 /* ------------------------------ 缓存与验签 ------------------------------ */
@@ -526,14 +539,21 @@ pub fn download_entry(
         .get("sha256")
         .and_then(Value::as_str)
         .unwrap_or_default()
+        .trim()
         .to_lowercase();
+
+    // 无摘要的多来源残片无法确认来自哪个镜像；进程被杀后留下它，下一轮
+    // 不能把它当成本地前缀交给源 0 续传。
+    if net::source_failure_clears_partial(urls.len(), &want) {
+        let _ = std::fs::remove_file(&dest);
+    }
 
     let mut failures: Vec<String> = Vec::new();
     for (index, item) in urls.iter().enumerate() {
-        // H2（2026-10-28）：**只有换到下一个来源时**才丢半截文件。
-        // 同一来源的再次尝试必须保留它 —— 断点续传就靠这个文件；
-        // 以前写在 Err 分支里，等于「任何失败都清包」，慢网上永远下不完。
-        if index > 0 {
+        // H2（2026-10-28）：**只有换到下一个来源时**才考虑丢半截文件。
+        // 有整包 sha256 兜底时保留，下一来源直接续传；没有哈希则沿用旧口径换源即删，
+        // 不能把两个来源的字节拼在一起。
+        if net::source_switch_clears_partial(index, &want) {
             let _ = std::fs::remove_file(&dest);
         }
         let url = url_of(item);
@@ -601,6 +621,9 @@ pub fn download_entry(
             Err(reason) => {
                 // 用户点了「取消下载」（H3）：立刻收手，不再试下一个镜像
                 if reason == net::CANCELLED {
+                    if net::source_failure_clears_partial(urls.len(), &want) {
+                        let _ = std::fs::remove_file(&dest);
+                    }
                     return json!({ "ok": false, "reason": "已取消下载" });
                 }
                 // **保留半截文件**：下一次重试会从这里接着下（H2）。
@@ -608,6 +631,9 @@ pub fn download_entry(
                 failures.push(format!("{mirror} → {reason}"));
             }
         }
+    }
+    if net::source_failure_clears_partial(urls.len(), &want) {
+        let _ = std::fs::remove_file(&dest);
     }
 
     // 全部镜像都 404 = 作者删除/改名了仓库或 Release 资源（索引里还留着旧地址）
@@ -625,13 +651,34 @@ pub fn download_entry(
     json!({ "ok": false, "reason": format!("所有镜像都失败了：{}", failures.join("；")) })
 }
 
-/// 分片清单：`downloadParts.parts[]`（每片一个 url，可选 sha256 / sizeBytes）。
-/// 地址必须过 `is_secure_url`（**只认 https**，与整包下载同一条尺子）；一片都不剩就当作没有分片清单。
+/// 分片候选来源：优先新 schema 的 `urls[]`（元素同 `downloadUrls`，只认 https），
+/// 缺省或没有可用地址时回退旧 schema 的 `part.url`；按 priority 升序，缺省 99。
+fn part_sources(part: &Value) -> Vec<Value> {
+    let mut sources: Vec<Value> = part
+        .get("urls")
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter(|item| is_secure_url(&url_of(item)))
+                .cloned()
+                .collect()
+        })
+        .unwrap_or_default();
+    if sources.is_empty() && is_secure_url(&url_of(part)) {
+        sources.push(part.clone());
+    }
+    sources.sort_by_key(|item| item.get("priority").and_then(Value::as_i64).unwrap_or(99));
+    sources
+}
+
+/// 分片清单：`downloadParts.parts[]`（新 schema 每片可带 `urls[]`，旧 schema 只有一个 `url`）。
+/// 可用地址必须过 `is_secure_url`（**只认 https**，与整包下载同一条尺子）；一片都不剩就当作没有分片清单。
 fn parts_of(entry: &Value) -> Option<Vec<Value>> {
     let items = entry.get("downloadParts")?.get("parts")?.as_array()?;
     let parts: Vec<Value> = items
         .iter()
-        .filter(|item| is_secure_url(&url_of(item)))
+        .filter(|item| !part_sources(item).is_empty())
         .cloned()
         .collect();
     if parts.is_empty() {
@@ -701,6 +748,7 @@ fn download_parts(
         .get("sha256")
         .and_then(Value::as_str)
         .unwrap_or_default()
+        .trim()
         .to_lowercase();
     let file_name = dest
         .file_name()
@@ -724,69 +772,132 @@ fn download_parts(
     let mut part_paths: Vec<PathBuf> = Vec::with_capacity(parts.len());
     let mut done: u64 = 0;
     for (index, part) in parts.iter().enumerate() {
-        let url = url_of(part);
-        let mirror = part
-            .get("mirror")
-            .and_then(Value::as_str)
-            .unwrap_or("分片")
-            .to_string();
         let label = format!("第 {}/{} 片", index + PART_INDEX_BASE, parts.len());
         let part_path =
             dest.with_file_name(format!("{file_name}.part{:03}", index + PART_INDEX_BASE));
         let hint = part.get("sizeBytes").and_then(Value::as_u64);
-        let outcome = match net::download_cancellable(
-            &url,
-            &part_path,
-            hint,
-            || is_download_cancelled(id),
-            |downloaded, _| {
-                let overall = done + downloaded;
-                on_progress(progress_payload(
-                    id,
-                    overall,
-                    total,
-                    &mirror,
-                    Some((index + PART_INDEX_BASE, parts.len())),
-                ));
-            },
-        ) {
-            Ok(outcome) => outcome,
-            Err(reason) => {
-                let _ = std::fs::remove_file(&part_path);
-                if reason == net::CANCELLED {
-                    // 取消：已下完的分片也一起清掉，别留 GB 级碎片（H3 + 残片清理）
-                    discard_parts(&part_paths, None);
-                    return json!({ "ok": false, "reason": "已取消下载" });
-                }
-                return json!({ "ok": false, "reason": format!("{label}下载失败：{reason}") });
-            }
-        };
         let expect = part
             .get("sha256")
             .and_then(Value::as_str)
             .unwrap_or_default()
+            .trim()
             .to_lowercase();
-        if !expect.is_empty() {
-            match pkg::sha256_file(&part_path) {
-                Ok((got, _)) if got == expect => {}
-                Ok((got, _)) => {
-                    let _ = std::fs::remove_file(&part_path);
-                    return json!({
-                        "ok": false,
-                        "reason": format!(
-                            "{label}校验失败（期望 {}… 实际 {}…）",
-                            pkg::short_sha(&expect),
-                            pkg::short_sha(&got)
-                        ),
-                    });
-                }
+        let sources = part_sources(part);
+        if sources.is_empty() {
+            return json!({ "ok": false, "reason": format!("{label}没有可用的下载地址") });
+        }
+        let multi_source = sources.len() > 1;
+        // 同上：无摘要的多来源分片残片在开始前清掉；有摘要时保留续传。
+        if want.is_empty() && expect.is_empty() && multi_source {
+            let _ = std::fs::remove_file(&part_path);
+        }
+        let mut failures: Vec<String> = Vec::new();
+        let mut saw_network_failure = false;
+        let mut completed: Option<u64> = None;
+
+        for (source_index, source) in sources.iter().enumerate() {
+            if net::source_switch_clears_partial(source_index, &expect) {
+                let _ = std::fs::remove_file(&part_path);
+            }
+            let url = url_of(source);
+            let mirror = source
+                .get("mirror")
+                .and_then(Value::as_str)
+                .unwrap_or("分片")
+                .to_string();
+            let outcome = match net::download_cancellable(
+                &url,
+                &part_path,
+                hint,
+                || is_download_cancelled(id),
+                |downloaded, _| {
+                    let overall = done + downloaded;
+                    on_progress(progress_payload(
+                        id,
+                        overall,
+                        total,
+                        &mirror,
+                        Some((index + PART_INDEX_BASE, parts.len())),
+                    ));
+                },
+            ) {
+                Ok(outcome) => outcome,
                 Err(reason) => {
-                    let _ = std::fs::remove_file(&part_path);
-                    return json!({ "ok": false, "reason": format!("{label}校验失败：{reason}") });
+                    if reason == net::CANCELLED {
+                        let _ = std::fs::remove_file(&part_path);
+                        // 取消：已下完的分片也一起清掉，别留 GB 级碎片（H3 + 残片清理）
+                        discard_parts(&part_paths, None);
+                        return json!({ "ok": false, "reason": "已取消下载" });
+                    }
+                    if expect.is_empty() {
+                        let _ = std::fs::remove_file(&part_path);
+                    }
+                    saw_network_failure = true;
+                    failures.push(if multi_source {
+                        format!("{mirror} → {reason}")
+                    } else {
+                        format!("下载失败：{reason}")
+                    });
+                    continue;
+                }
+            };
+            if !expect.is_empty() {
+                match pkg::sha256_file(&part_path) {
+                    Ok((got, _)) if got == expect => {}
+                    Ok((got, _)) => {
+                        let _ = std::fs::remove_file(&part_path);
+                        failures.push(if multi_source {
+                            format!(
+                                "{mirror} → 校验失败（期望 {}… 实际 {}…）",
+                                pkg::short_sha(&expect),
+                                pkg::short_sha(&got)
+                            )
+                        } else {
+                            format!(
+                                "校验失败（期望 {}… 实际 {}…）",
+                                pkg::short_sha(&expect),
+                                pkg::short_sha(&got)
+                            )
+                        });
+                        continue;
+                    }
+                    Err(reason) => {
+                        let _ = std::fs::remove_file(&part_path);
+                        failures.push(if multi_source {
+                            format!("{mirror} → 校验失败：{reason}")
+                        } else {
+                            format!("校验失败：{reason}")
+                        });
+                        continue;
+                    }
                 }
             }
+            completed = Some(outcome.bytes);
+            break;
         }
-        done += outcome.bytes;
+
+        let Some(bytes) = completed else {
+            if net::source_failure_clears_partial(sources.len(), &expect) {
+                let _ = std::fs::remove_file(&part_path);
+                if want.is_empty() {
+                    // 无整包/当前分片摘要时，前序分片也可能来自其它镜像，
+                    // 下一轮从源 0 开始不能复用它们。
+                    discard_parts(&part_paths, None);
+                }
+            }
+            let detail = failures.join("；");
+            let reason = if multi_source {
+                if saw_network_failure {
+                    format!("{label}下载失败：{detail}")
+                } else {
+                    format!("{label}校验失败：{detail}")
+                }
+            } else {
+                format!("{label}{detail}")
+            };
+            return json!({ "ok": false, "reason": reason });
+        };
+        done += bytes;
         part_paths.push(part_path);
     }
 
@@ -1836,6 +1947,7 @@ fn annotate_list_item(item: &Value, local_folders: &[String], listed_ids: &[Stri
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::net::test_http::{Reply, TestServer};
     use serde_json::json;
 
     fn temp_runtime(tag: &str) -> RuntimePaths {
@@ -2359,6 +2471,96 @@ mod tests {
         assert!(parts_of(&json!({})).is_none());
     }
 
+    #[test]
+    fn part_sources_use_priority_and_legacy_url_fallback() {
+        let legacy = json!({
+            "url": "https://legacy.example/a.zip.001",
+            "mirror": "旧源"
+        });
+        let legacy_sources = part_sources(&legacy);
+        assert_eq!(legacy_sources.len(), 1);
+        assert_eq!(
+            legacy_sources[0]["url"],
+            json!("https://legacy.example/a.zip.001")
+        );
+        assert_eq!(legacy_sources[0]["mirror"], json!("旧源"));
+
+        let multi = json!({
+            "url": "https://legacy.example/a.zip.001",
+            "urls": [
+                { "url": "https://slow.example/a.zip.001", "priority": 5, "mirror": "C" },
+                { "url": "https://fast.example/a.zip.001", "priority": 1, "mirror": "A" },
+                { "url": "http://insecure.example/a.zip.001", "priority": 0 },
+                { "url": "https://mid.example/a.zip.001", "priority": 2, "mirror": "B" }
+            ]
+        });
+        let sources = part_sources(&multi);
+        let urls: Vec<&str> = sources
+            .iter()
+            .filter_map(|source| source.get("url").and_then(Value::as_str))
+            .collect();
+        assert_eq!(
+            urls,
+            vec![
+                "https://fast.example/a.zip.001",
+                "https://mid.example/a.zip.001",
+                "https://slow.example/a.zip.001",
+            ]
+        );
+        assert_eq!(sources[0]["mirror"], json!("A"));
+
+        let missing_priority = json!({
+            "urls": [
+                { "url": "https://last.example/p" },
+                { "url": "https://first.example/p", "priority": 1 }
+            ]
+        });
+        let fallback_sources = part_sources(&missing_priority);
+        let urls: Vec<&str> = fallback_sources
+            .iter()
+            .filter_map(|source| source.get("url").and_then(Value::as_str))
+            .collect();
+        assert_eq!(
+            urls,
+            vec!["https://first.example/p", "https://last.example/p"]
+        );
+
+        // 新字段没有可用 https 来源时回退旧 url；两者都不安全则没有来源
+        let fallback = json!({
+            "url": "https://legacy.example/p",
+            "urls": [{ "url": "http://bad.example/p" }]
+        });
+        assert_eq!(
+            part_sources(&fallback)[0]["url"],
+            json!("https://legacy.example/p")
+        );
+        assert!(part_sources(&json!({ "url": "http://bad.example/p" })).is_empty());
+    }
+
+    #[test]
+    fn parts_of_accepts_multi_source_urls_and_legacy_url() {
+        let entry = json!({
+            "downloadParts": { "parts": [
+                {
+                    "urls": [
+                        { "url": "https://b.example/p1", "priority": 2 },
+                        { "url": "https://a.example/p1", "priority": 1, "mirror": "A" }
+                    ],
+                    "sha256": "aa"
+                },
+                { "url": "https://legacy.example/p2", "sha256": "bb" },
+                { "urls": [{ "url": "http://insecure.example/p3" }] }
+            ] }
+        });
+        let parts = parts_of(&entry).expect("两片可用");
+        assert_eq!(parts.len(), 2);
+        assert_eq!(part_sources(&parts[0])[0]["mirror"], json!("A"));
+        assert_eq!(
+            part_sources(&parts[1])[0]["url"],
+            json!("https://legacy.example/p2")
+        );
+    }
+
     /// F1 回归（2026-10-28）：`clear_cancel(id)` 必须排在分片分支**之前**。
     ///
     /// 分片包在 `parts_of` 判断处 early-return 进 `download_parts`；那时若还没清标志，
@@ -2398,6 +2600,578 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("没有可用的下载地址"));
+        let _ = std::fs::remove_dir_all(&runtime.root);
+    }
+
+    fn sample_payload(len: usize) -> Vec<u8> {
+        (0..len).map(|index| (index % 251) as u8).collect()
+    }
+
+    fn entry_with_urls(id: &str, sha: &str, size: usize, urls: Vec<(&str, String)>) -> Value {
+        let download_urls: Vec<Value> = urls
+            .into_iter()
+            .enumerate()
+            .map(|(index, (mirror, url))| {
+                json!({
+                    "mirror": mirror,
+                    "url": url,
+                    "priority": index as i64 + 1
+                })
+            })
+            .collect();
+        json!({
+            "id": id,
+            "version": "1.0.0",
+            "sha256": sha,
+            "sizeBytes": size,
+            "downloadUrls": download_urls
+        })
+    }
+
+    #[test]
+    fn download_entry_switches_to_next_source_and_resumes_with_hash() {
+        let payload = sample_payload(4096);
+        let sha = pkg::sha256_hex(&payload);
+        let first_body = payload.clone();
+        let first = TestServer::start(move |_| Reply::Payload {
+            body: first_body.clone(),
+            honor_range: true,
+            truncate_after: Some(1000),
+        });
+        let second_body = payload.clone();
+        let second = TestServer::start(move |_| Reply::Payload {
+            body: second_body.clone(),
+            honor_range: true,
+            truncate_after: None,
+        });
+        let entry = entry_with_urls(
+            "multi-resume",
+            &sha,
+            payload.len(),
+            vec![("A", first.url("/pkg.zip")), ("B", second.url("/pkg.zip"))],
+        );
+        let runtime = temp_runtime("multi-resume");
+
+        let result = download_entry(&entry, &runtime, |_| {});
+        assert_eq!(result["ok"], json!(true), "{result}");
+        let zip_path = PathBuf::from(result["zipPath"].as_str().unwrap_or_default());
+        assert_eq!(std::fs::read(&zip_path).unwrap(), payload);
+        let second_ranges = second.ranges();
+        assert_eq!(
+            second_ranges.len(),
+            1,
+            "第二源应一次续传完成：{second_ranges:?}"
+        );
+        assert!(
+            second_ranges[0]
+                .as_deref()
+                .unwrap_or_default()
+                .contains("bytes=1000-"),
+            "第二源必须从第一源留下的断点续传：{second_ranges:?}"
+        );
+        let _ = std::fs::remove_dir_all(&runtime.root);
+    }
+
+    #[test]
+    fn download_entry_restarts_from_zero_when_mirror_ignores_range() {
+        let payload = sample_payload(4096);
+        let sha = pkg::sha256_hex(&payload);
+        let first_body = payload.clone();
+        let first = TestServer::start(move |_| Reply::Payload {
+            body: first_body.clone(),
+            honor_range: true,
+            truncate_after: Some(1200),
+        });
+        let second_body = payload.clone();
+        let second = TestServer::start(move |_| Reply::Payload {
+            body: second_body.clone(),
+            honor_range: false,
+            truncate_after: None,
+        });
+        let entry = entry_with_urls(
+            "multi-ignore-range",
+            &sha,
+            payload.len(),
+            vec![("A", first.url("/pkg.zip")), ("B", second.url("/pkg.zip"))],
+        );
+        let runtime = temp_runtime("multi-ignore-range");
+
+        let result = download_entry(&entry, &runtime, |_| {});
+        assert_eq!(result["ok"], json!(true), "{result}");
+        let zip_path = PathBuf::from(result["zipPath"].as_str().unwrap_or_default());
+        assert_eq!(
+            std::fs::read(&zip_path).unwrap(),
+            payload,
+            "镜像回 200 时必须从零重写，不能把旧残片拼在前面"
+        );
+        let second_ranges = second.ranges();
+        assert!(
+            second_ranges[0]
+                .as_deref()
+                .unwrap_or_default()
+                .contains("bytes=1200-"),
+            "客户端仍按断点请求了 Range：{second_ranges:?}"
+        );
+        let _ = std::fs::remove_dir_all(&runtime.root);
+    }
+
+    #[test]
+    fn download_entry_switches_source_after_sha_mismatch() {
+        let good = sample_payload(4096);
+        let bad = vec![0x5Au8; 4096];
+        let sha = pkg::sha256_hex(&good);
+        let bad_body = bad.clone();
+        let first = TestServer::start(move |_| Reply::Payload {
+            body: bad_body.clone(),
+            honor_range: true,
+            truncate_after: None,
+        });
+        let good_body = good.clone();
+        let second = TestServer::start(move |_| Reply::Payload {
+            body: good_body.clone(),
+            honor_range: true,
+            truncate_after: None,
+        });
+        let entry = entry_with_urls(
+            "multi-hash",
+            &sha,
+            good.len(),
+            vec![("A", first.url("/pkg.zip")), ("B", second.url("/pkg.zip"))],
+        );
+        let runtime = temp_runtime("multi-hash");
+
+        let result = download_entry(&entry, &runtime, |_| {});
+        assert_eq!(result["ok"], json!(true), "{result}");
+        let zip_path = PathBuf::from(result["zipPath"].as_str().unwrap_or_default());
+        assert_eq!(std::fs::read(&zip_path).unwrap(), good);
+        assert_eq!(first.ranges().len(), 1);
+        let second_ranges = second.ranges();
+        assert!(
+            second_ranges[0]
+                .as_deref()
+                .unwrap_or_default()
+                .contains("bytes=0-"),
+            "坏包已删，下一源必须从零开始：{second_ranges:?}"
+        );
+        let _ = std::fs::remove_dir_all(&runtime.root);
+    }
+
+    #[test]
+    fn download_entry_cancel_does_not_try_next_source() {
+        let payload = sample_payload(128 * 1024);
+        let sha = pkg::sha256_hex(&payload);
+        let first_body = payload.clone();
+        let first = TestServer::start(move |_| Reply::Payload {
+            body: first_body.clone(),
+            honor_range: true,
+            truncate_after: None,
+        });
+        let second_body = payload.clone();
+        let second = TestServer::start(move |_| Reply::Payload {
+            body: second_body.clone(),
+            honor_range: true,
+            truncate_after: None,
+        });
+        let entry = entry_with_urls(
+            "multi-cancel",
+            &sha,
+            payload.len(),
+            vec![("A", first.url("/pkg.zip")), ("B", second.url("/pkg.zip"))],
+        );
+        let runtime = temp_runtime("multi-cancel");
+
+        let mut cancelled = false;
+        let result = download_entry(&entry, &runtime, |_| {
+            if !cancelled {
+                cancelled = true;
+                cancel_download("multi-cancel");
+            }
+        });
+        assert_eq!(result["ok"], json!(false), "{result}");
+        assert_eq!(result["reason"], json!("已取消下载"));
+        assert!(
+            second.ranges().is_empty(),
+            "用户取消后不应继续尝试下一个来源"
+        );
+        clear_cancel("multi-cancel");
+        let _ = std::fs::remove_dir_all(&runtime.root);
+    }
+
+    #[test]
+    fn download_entry_without_hash_clears_partial_across_sources() {
+        let payload = sample_payload(4096);
+        let first_body = payload.clone();
+        let first = TestServer::start(move |index| Reply::Payload {
+            body: first_body.clone(),
+            honor_range: true,
+            truncate_after: if index == 0 { Some(700) } else { None },
+        });
+        let second_body = payload.clone();
+        let second = TestServer::start(move |_| Reply::Payload {
+            body: second_body.clone(),
+            honor_range: true,
+            truncate_after: Some(900),
+        });
+        let entry = entry_with_urls(
+            "multi-nohash",
+            "",
+            payload.len(),
+            vec![("A", first.url("/pkg.zip")), ("B", second.url("/pkg.zip"))],
+        );
+        let runtime = temp_runtime("multi-nohash");
+        let dest = runtime.temp.join("market").join(format!(
+            "{}.zip",
+            safe_package_name("multi-nohash", "1.0.0")
+        ));
+
+        let first_round = download_entry(&entry, &runtime, |_| {});
+        assert_eq!(first_round["ok"], json!(false), "{first_round}");
+        assert!(!dest.exists(), "无摘要多源全失败后必须清掉残片");
+        let second_ranges = second.ranges();
+        assert!(
+            second_ranges[0]
+                .as_deref()
+                .unwrap_or_default()
+                .contains("bytes=0-"),
+            "空摘要不能把源 0 的残片喂给源 1：{second_ranges:?}"
+        );
+
+        let second_round = download_entry(&entry, &runtime, |_| {});
+        assert_eq!(second_round["ok"], json!(true), "{second_round}");
+        let zip_path = PathBuf::from(second_round["zipPath"].as_str().unwrap_or_default());
+        assert_eq!(std::fs::read(&zip_path).unwrap(), payload);
+        let first_ranges = first.ranges();
+        assert_eq!(first_ranges.len(), 2, "{first_ranges:?}");
+        assert!(
+            first_ranges[1]
+                .as_deref()
+                .unwrap_or_default()
+                .contains("bytes=0-"),
+            "下一轮必须从零开始，不能接着源 1 的残片续传：{first_ranges:?}"
+        );
+        let _ = std::fs::remove_dir_all(&runtime.root);
+    }
+
+    #[test]
+    fn download_entry_keeps_partial_for_resume_when_hash_is_present() {
+        let payload = sample_payload(4096);
+        let sha = pkg::sha256_hex(&payload);
+        let first_body = payload.clone();
+        let first = TestServer::start(move |_| Reply::Payload {
+            body: first_body.clone(),
+            honor_range: true,
+            truncate_after: Some(600),
+        });
+        let second = TestServer::start(|_| Reply::Raw {
+            status: 500,
+            body: Vec::new(),
+        });
+        let entry = entry_with_urls(
+            "multi-keep",
+            &sha,
+            payload.len(),
+            vec![("A", first.url("/pkg.zip")), ("B", second.url("/pkg.zip"))],
+        );
+        let runtime = temp_runtime("multi-keep");
+        let dest = runtime
+            .temp
+            .join("market")
+            .join(format!("{}.zip", safe_package_name("multi-keep", "1.0.0")));
+
+        let result = download_entry(&entry, &runtime, |_| {});
+        assert_eq!(result["ok"], json!(false), "{result}");
+        let metadata = std::fs::metadata(&dest).expect("有 sha 时残片应保留用于续传");
+        assert_eq!(metadata.len(), 600);
+        let _ = std::fs::remove_dir_all(&runtime.root);
+    }
+
+    #[test]
+    fn download_parts_switches_source_and_resumes_with_part_hash() {
+        let payload = sample_payload(3072);
+        let sha = pkg::sha256_hex(&payload);
+        let first_body = payload.clone();
+        let first = TestServer::start(move |_| Reply::Payload {
+            body: first_body.clone(),
+            honor_range: true,
+            truncate_after: Some(800),
+        });
+        let second_body = payload.clone();
+        let second = TestServer::start(move |_| Reply::Payload {
+            body: second_body.clone(),
+            honor_range: true,
+            truncate_after: None,
+        });
+        let entry = json!({
+            "id": "parts-resume",
+            "version": "1.0.0",
+            "sha256": sha,
+            "downloadParts": {
+                "parts": [{
+                    "urls": [
+                        { "url": first.url("/pkg.part1"), "priority": 1, "mirror": "A" },
+                        { "url": second.url("/pkg.part1"), "priority": 2, "mirror": "B" }
+                    ],
+                    "sha256": sha,
+                    "sizeBytes": payload.len()
+                }]
+            }
+        });
+        let runtime = temp_runtime("parts-resume");
+
+        let result = download_entry(&entry, &runtime, |_| {});
+        assert_eq!(result["ok"], json!(true), "{result}");
+        let zip_path = PathBuf::from(result["zipPath"].as_str().unwrap_or_default());
+        assert_eq!(std::fs::read(&zip_path).unwrap(), payload);
+        let second_ranges = second.ranges();
+        assert!(
+            second_ranges[0]
+                .as_deref()
+                .unwrap_or_default()
+                .contains("bytes=800-"),
+            "分片第二个来源应从断点续传：{second_ranges:?}"
+        );
+        let _ = std::fs::remove_dir_all(&runtime.root);
+    }
+
+    #[test]
+    fn download_parts_clears_partial_without_hash_after_all_sources_fail() {
+        let payload = sample_payload(2048);
+        let first_body = payload.clone();
+        let first = TestServer::start(move |_| Reply::Payload {
+            body: first_body.clone(),
+            honor_range: true,
+            truncate_after: Some(500),
+        });
+        let second_body = payload.clone();
+        let second = TestServer::start(move |_| Reply::Payload {
+            body: second_body.clone(),
+            honor_range: true,
+            truncate_after: Some(700),
+        });
+        let entry = json!({
+            "id": "parts-nohash",
+            "version": "1.0.0",
+            "downloadParts": {
+                "parts": [{
+                    "urls": [
+                        { "url": first.url("/pkg.part1"), "priority": 1, "mirror": "A" },
+                        { "url": second.url("/pkg.part1"), "priority": 2, "mirror": "B" }
+                    ]
+                }]
+            }
+        });
+        let runtime = temp_runtime("parts-nohash");
+        let dest = runtime.temp.join("market").join(format!(
+            "{}.zip",
+            safe_package_name("parts-nohash", "1.0.0")
+        ));
+        let part_path = dest.with_file_name(format!(
+            "{}.part001",
+            dest.file_name().unwrap_or_default().to_string_lossy()
+        ));
+
+        let result = download_entry(&entry, &runtime, |_| {});
+        assert_eq!(result["ok"], json!(false), "{result}");
+        assert!(!part_path.exists(), "无摘要分片全失败后也必须清掉残片");
+        let second_ranges = second.ranges();
+        assert!(
+            second_ranges[0]
+                .as_deref()
+                .unwrap_or_default()
+                .contains("bytes=0-"),
+            "空摘要分片不能跨源续传：{second_ranges:?}"
+        );
+        let _ = std::fs::remove_dir_all(&runtime.root);
+    }
+
+    #[test]
+    fn download_parts_without_digest_clears_previous_parts_when_later_part_fails() {
+        let first_payload = sample_payload(1024);
+        let second_payload = sample_payload(1024);
+        let first_body = first_payload.clone();
+        let first = TestServer::start(move |_| Reply::Payload {
+            body: first_body.clone(),
+            honor_range: true,
+            truncate_after: None,
+        });
+        let second_a_body = second_payload.clone();
+        let second_a = TestServer::start(move |_| Reply::Payload {
+            body: second_a_body.clone(),
+            honor_range: true,
+            truncate_after: Some(400),
+        });
+        let second_b_body = second_payload.clone();
+        let second_b = TestServer::start(move |_| Reply::Payload {
+            body: second_b_body.clone(),
+            honor_range: true,
+            truncate_after: Some(400),
+        });
+        let entry = json!({
+            "id": "parts-two-nohash",
+            "version": "1.0.0",
+            "downloadParts": {
+                "parts": [
+                    {
+                        "urls": [{ "url": first.url("/pkg.part1"), "priority": 1, "mirror": "A" }],
+                        "sizeBytes": first_payload.len()
+                    },
+                    {
+                        "urls": [
+                            { "url": second_a.url("/pkg.part2"), "priority": 1, "mirror": "B" },
+                            { "url": second_b.url("/pkg.part2"), "priority": 2, "mirror": "C" }
+                        ],
+                        "sizeBytes": second_payload.len()
+                    }
+                ]
+            }
+        });
+        let runtime = temp_runtime("parts-two-nohash");
+        let dest = runtime.temp.join("market").join(format!(
+            "{}.zip",
+            safe_package_name("parts-two-nohash", "1.0.0")
+        ));
+        let part1 = dest.with_file_name(format!(
+            "{}.part001",
+            dest.file_name().unwrap_or_default().to_string_lossy()
+        ));
+        let part2 = dest.with_file_name(format!(
+            "{}.part002",
+            dest.file_name().unwrap_or_default().to_string_lossy()
+        ));
+
+        let result = download_entry(&entry, &runtime, |_| {});
+        assert_eq!(result["ok"], json!(false), "{result}");
+        assert!(!part1.exists(), "后一片失败时前序第 1 片也必须清掉");
+        assert!(!part2.exists(), "失败的第 2 片不能留下");
+        let _ = std::fs::remove_dir_all(&runtime.root);
+    }
+
+    #[test]
+    fn download_entry_without_hash_clears_stale_partial_before_multi_source_retry() {
+        let payload = sample_payload(2048);
+        let first_body = payload.clone();
+        let first = TestServer::start(move |_| Reply::Payload {
+            body: first_body.clone(),
+            honor_range: true,
+            truncate_after: None,
+        });
+        let second_body = payload.clone();
+        let second = TestServer::start(move |_| Reply::Payload {
+            body: second_body.clone(),
+            honor_range: true,
+            truncate_after: None,
+        });
+        let entry = entry_with_urls(
+            "multi-stale",
+            "",
+            payload.len(),
+            vec![("A", first.url("/pkg.zip")), ("B", second.url("/pkg.zip"))],
+        );
+        let runtime = temp_runtime("multi-stale");
+        let dest = runtime
+            .temp
+            .join("market")
+            .join(format!("{}.zip", safe_package_name("multi-stale", "1.0.0")));
+        std::fs::create_dir_all(dest.parent().unwrap()).unwrap();
+        std::fs::write(&dest, vec![0xAAu8; 500]).unwrap();
+
+        let result = download_entry(&entry, &runtime, |_| {});
+        assert_eq!(result["ok"], json!(true), "{result}");
+        let zip_path = PathBuf::from(result["zipPath"].as_str().unwrap_or_default());
+        assert_eq!(std::fs::read(&zip_path).unwrap(), payload);
+        let ranges = first.ranges();
+        assert!(
+            ranges[0]
+                .as_deref()
+                .unwrap_or_default()
+                .contains("bytes=0-"),
+            "无摘要多源残片必须先清掉，不能把旧字节交给源 0：{ranges:?}"
+        );
+        let _ = std::fs::remove_dir_all(&runtime.root);
+    }
+
+    #[test]
+    fn download_parts_without_hash_clears_stale_partials_before_multi_source_retry() {
+        let first_payload = sample_payload(1024);
+        let second_payload = sample_payload(1024);
+        let first_a_body = first_payload.clone();
+        let first_a = TestServer::start(move |_| Reply::Payload {
+            body: first_a_body.clone(),
+            honor_range: true,
+            truncate_after: None,
+        });
+        let first_b_body = first_payload.clone();
+        let first_b = TestServer::start(move |_| Reply::Payload {
+            body: first_b_body.clone(),
+            honor_range: true,
+            truncate_after: None,
+        });
+        let second_a_body = second_payload.clone();
+        let second_a = TestServer::start(move |_| Reply::Payload {
+            body: second_a_body.clone(),
+            honor_range: true,
+            truncate_after: None,
+        });
+        let second_b_body = second_payload.clone();
+        let second_b = TestServer::start(move |_| Reply::Payload {
+            body: second_b_body.clone(),
+            honor_range: true,
+            truncate_after: None,
+        });
+        let entry = json!({
+            "id": "parts-stale-nohash",
+            "version": "1.0.0",
+            "downloadParts": {
+                "parts": [
+                    {
+                        "urls": [
+                            { "url": first_a.url("/pkg.part1"), "priority": 1, "mirror": "A" },
+                            { "url": first_b.url("/pkg.part1"), "priority": 2, "mirror": "B" }
+                        ],
+                        "sizeBytes": first_payload.len()
+                    },
+                    {
+                        "urls": [
+                            { "url": second_a.url("/pkg.part2"), "priority": 1, "mirror": "A" },
+                            { "url": second_b.url("/pkg.part2"), "priority": 2, "mirror": "B" }
+                        ],
+                        "sizeBytes": second_payload.len()
+                    }
+                ]
+            }
+        });
+        let runtime = temp_runtime("parts-stale-nohash");
+        let dest = runtime.temp.join("market").join(format!(
+            "{}.zip",
+            safe_package_name("parts-stale-nohash", "1.0.0")
+        ));
+        let part1 = dest.with_file_name(format!(
+            "{}.part001",
+            dest.file_name().unwrap_or_default().to_string_lossy()
+        ));
+        let part2 = dest.with_file_name(format!(
+            "{}.part002",
+            dest.file_name().unwrap_or_default().to_string_lossy()
+        ));
+        std::fs::create_dir_all(dest.parent().unwrap()).unwrap();
+        std::fs::write(&part1, vec![0xAAu8; 300]).unwrap();
+        std::fs::write(&part2, vec![0xAAu8; 300]).unwrap();
+
+        let result = download_entry(&entry, &runtime, |_| {});
+        assert_eq!(result["ok"], json!(true), "{result}");
+        let zip_path = PathBuf::from(result["zipPath"].as_str().unwrap_or_default());
+        let mut expected = first_payload.clone();
+        expected.extend_from_slice(&second_payload);
+        assert_eq!(std::fs::read(&zip_path).unwrap(), expected);
+        for ranges in [first_a.ranges(), second_a.ranges()] {
+            assert!(
+                ranges[0]
+                    .as_deref()
+                    .unwrap_or_default()
+                    .contains("bytes=0-"),
+                "无摘要分片残片必须先清掉，不能续传旧字节：{ranges:?}"
+            );
+        }
         let _ = std::fs::remove_dir_all(&runtime.root);
     }
 

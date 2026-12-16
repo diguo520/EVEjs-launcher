@@ -347,6 +347,22 @@ pub fn download(
     download_cancellable(url, dest, size_hint, || false, on_progress)
 }
 
+/// 切换到下一个来源前是否必须清掉半成品。
+///
+/// 有最终 sha256 兜底时才允许跨来源续传；没有哈希时沿用旧口径「换源就删」，
+/// 避免把两个来源的字节拼成一个无法校验的包。
+pub fn source_switch_clears_partial(source_index: usize, expected_sha256: &str) -> bool {
+    source_index > 0 && expected_sha256.trim().is_empty()
+}
+
+/// 全部来源都失败后是否必须清掉残片。
+///
+/// 多来源但缺摘要时，残片可能来自任意一个镜像；下一次重试又从第一个来源开始，
+/// 若保留它就会被 Range 接着当成本地前缀，拼出跨来源的坏包。
+pub fn source_failure_clears_partial(source_count: usize, expected_sha256: &str) -> bool {
+    source_count > 1 && expected_sha256.trim().is_empty()
+}
+
 /// `download` 的可取消 + 可续传版本。
 ///
 /// 三件事：
@@ -406,8 +422,32 @@ pub fn download_cancellable(
             .map_err(|err| friendly(&err.to_string(), budget, HANDSHAKE_TIMEOUT))?;
         let status = response.status().as_u16();
         if status == 416 {
-            // 请求范围整段落在远端末尾之外：本地这份已经到头
-            break;
+            // 416 必须用 Content-Range 的 `bytes */<total>` 证明本地已经到头；
+            // 只凭 416 就 break 会把超长/来源不明的残片当成完整包（毒缓存）。
+            let reported_total = response
+                .headers()
+                .get("content-range")
+                .and_then(|value| value.to_str().ok())
+                .and_then(parse_unsatisfied_range_total);
+            if reported_total == Some(written) {
+                break;
+            }
+            let _ = std::fs::remove_file(dest);
+            restarted += 1;
+            if restarted > 1 {
+                return Err(match reported_total {
+                    Some(total) => {
+                        format!("服务端返回 HTTP 416（本地 {written} 字节，远端 {total} 字节）")
+                    }
+                    None => "服务端返回 HTTP 416，且 Content-Range 未给出有效总长".to_string(),
+                });
+            }
+            if let Some(size) = reported_total {
+                total = Some(size);
+            }
+            written = 0;
+            resumed_from = 0;
+            continue;
         }
         if !(200..300).contains(&status) {
             return Err(format!("HTTP {status}"));
@@ -532,6 +572,14 @@ fn parse_range_total(value: &str) -> Option<u64> {
         .and_then(|part| part.parse::<u64>().ok())
 }
 
+/// 416 的 `Content-Range: bytes */<total>` → 远端总长；其它形状一律不认。
+fn parse_unsatisfied_range_total(value: &str) -> Option<u64> {
+    let trimmed = value.trim();
+    let after_unit = trimmed.strip_prefix("bytes")?.trim_start();
+    let total = after_unit.strip_prefix("*/")?.trim();
+    total.parse::<u64>().ok()
+}
+
 /// 流式上传一个文件：body 从磁盘按块读，**不把整个文件读进内存**。
 ///
 /// 为什么传 `File` 而不是 `&[u8]`：ureq 对 `File` 走 `LengthDelimited`（自动带上
@@ -564,7 +612,160 @@ pub fn send_file(
 }
 
 #[cfg(test)]
+pub(crate) mod test_http {
+    use std::io::{Read, Write};
+    use std::net::{Shutdown, SocketAddr, TcpListener};
+    use std::sync::{Arc, Mutex};
+
+    pub(crate) enum Reply {
+        Payload {
+            body: Vec<u8>,
+            honor_range: bool,
+            truncate_after: Option<usize>,
+        },
+        Raw {
+            status: u16,
+            body: Vec<u8>,
+        },
+        Close,
+    }
+
+    pub(crate) struct TestServer {
+        addr: SocketAddr,
+        ranges: Arc<Mutex<Vec<Option<String>>>>,
+    }
+
+    impl TestServer {
+        pub(crate) fn start<F>(handler: F) -> Self
+        where
+            F: Fn(usize) -> Reply + Send + 'static,
+        {
+            let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+            let addr = listener.local_addr().expect("addr");
+            let ranges = Arc::new(Mutex::new(Vec::new()));
+            let records = ranges.clone();
+            std::thread::spawn(move || {
+                for stream in listener.incoming() {
+                    let Ok(mut stream) = stream else { break };
+                    let mut head = Vec::new();
+                    let mut chunk = [0u8; 1024];
+                    loop {
+                        let read = stream.read(&mut chunk).unwrap_or(0);
+                        if read == 0 {
+                            break;
+                        }
+                        head.extend_from_slice(&chunk[..read]);
+                        if head.windows(4).any(|window| window == b"\r\n\r\n")
+                            || head.len() >= 64 * 1024
+                        {
+                            break;
+                        }
+                    }
+                    let head_text = String::from_utf8_lossy(&head);
+                    let range = head_text
+                        .lines()
+                        .find(|line| line.to_ascii_lowercase().starts_with("range:"))
+                        .and_then(|line| line.split_once(':'))
+                        .map(|(_, value)| value.trim().to_string());
+                    let index = {
+                        let mut recorded = records.lock().unwrap();
+                        let index = recorded.len();
+                        recorded.push(range.clone());
+                        index
+                    };
+                    let (head, body) = match handler(index) {
+                        Reply::Close => {
+                            let _ = stream.shutdown(Shutdown::Both);
+                            continue;
+                        }
+                        Reply::Raw { status, body } => (
+                            format!(
+                                "HTTP/1.1 {status}\r\nContent-Length: {}\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n",
+                                body.len()
+                            ),
+                            body,
+                        ),
+                        Reply::Payload {
+                            body,
+                            honor_range,
+                            truncate_after,
+                        } => {
+                            let total = body.len() as u64;
+                            let mut status = 200u16;
+                            let mut start = 0u64;
+                            let mut end = total.saturating_sub(1);
+                            let mut slice: &[u8] = &body;
+                            if honor_range {
+                                if let Some((from, to)) =
+                                    range.as_deref().and_then(parse_range_header)
+                                {
+                                    if from >= total {
+                                        status = 416;
+                                        start = 0;
+                                        end = 0;
+                                        slice = &[];
+                                    } else {
+                                        status = 206;
+                                        start = from;
+                                        end = to.min(total.saturating_sub(1));
+                                        slice = &body[start as usize..=end as usize];
+                                    }
+                                }
+                            }
+                            let mut response_head = format!(
+                                "HTTP/1.1 {status}\r\nContent-Length: {}\r\nAccept-Ranges: bytes\r\nConnection: close\r\n",
+                                slice.len()
+                            );
+                            if status == 206 {
+                                response_head.push_str(&format!(
+                                    "Content-Range: bytes {start}-{end}/{total}\r\n"
+                                ));
+                            } else if status == 416 {
+                                response_head
+                                    .push_str(&format!("Content-Range: bytes */{total}\r\n"));
+                            }
+                            response_head.push_str("\r\n");
+                            let send_len = truncate_after
+                                .map(|limit| limit.min(slice.len()))
+                                .unwrap_or(slice.len());
+                            (response_head, slice[..send_len].to_vec())
+                        }
+                    };
+                    let _ = stream.write_all(head.as_bytes());
+                    let _ = stream.write_all(&body);
+                    let _ = stream.flush();
+                    let _ = stream.shutdown(Shutdown::Both);
+                }
+            });
+            TestServer { addr, ranges }
+        }
+
+        pub(crate) fn url(&self, path: &str) -> String {
+            format!("http://{}{}", self.addr, path)
+        }
+
+        pub(crate) fn ranges(&self) -> Vec<Option<String>> {
+            self.ranges.lock().unwrap().clone()
+        }
+    }
+
+    fn parse_range_header(value: &str) -> Option<(u64, u64)> {
+        let spec = value.trim().strip_prefix("bytes=")?;
+        let (from, to) = spec.split_once('-')?;
+        let from = from.trim().parse::<u64>().ok()?;
+        let to = to.trim();
+        let to = if to.is_empty() {
+            u64::MAX
+        } else {
+            to.parse::<u64>().ok()?
+        };
+        Some((from, to))
+    }
+}
+
+#[cfg(test)]
 mod tests {
+    use super::test_http::{Reply, TestServer};
     use super::*;
 
     #[test]
@@ -595,6 +796,25 @@ mod tests {
             ),
             "connection refused"
         );
+    }
+
+    #[test]
+    fn source_switch_only_clears_partial_without_a_hash() {
+        // 同一个来源重试不清：断点续传靠它
+        assert!(!source_switch_clears_partial(0, ""));
+        assert!(!source_switch_clears_partial(0, "abc"));
+        // 换来源：没有整包/分片 sha256 才清，有哈希则保留续传
+        assert!(source_switch_clears_partial(1, ""));
+        assert!(source_switch_clears_partial(2, "   "));
+        assert!(!source_switch_clears_partial(1, "abc"));
+    }
+
+    #[test]
+    fn source_failure_only_clears_partial_for_unverified_multi_source() {
+        assert!(source_failure_clears_partial(2, ""));
+        assert!(source_failure_clears_partial(3, "   "));
+        assert!(!source_failure_clears_partial(1, ""));
+        assert!(!source_failure_clears_partial(2, "abc"));
     }
 
     /// 0.9.1 报障回归：上传请求的「等响应」预算必须按体积给，不能退回 30s。
@@ -733,87 +953,113 @@ mod tests {
         assert_eq!(parse_range_total("garbage"), None);
     }
 
+    #[test]
+    fn parse_unsatisfied_range_total_requires_star_form() {
+        assert_eq!(
+            parse_unsatisfied_range_total("bytes */5368709120"),
+            Some(5368709120)
+        );
+        assert_eq!(parse_unsatisfied_range_total("bytes */0"), Some(0));
+        assert_eq!(parse_unsatisfied_range_total("bytes 0-1/123"), None);
+        assert_eq!(parse_unsatisfied_range_total("bytes */*"), None);
+        assert_eq!(parse_unsatisfied_range_total("garbage"), None);
+    }
+
+    #[test]
+    fn download_restarts_when_416_reports_a_different_total() {
+        let payload: Vec<u8> = (0..3000u32).map(|n| (n % 251) as u8).collect();
+        let server = TinyServer::start(payload.clone(), true);
+        let dest = temp_dest("416-diff");
+        let mut stale = payload.clone();
+        stale.extend_from_slice(b"stale-tail");
+        std::fs::write(&dest, &stale).unwrap();
+
+        let outcome = download(&server.url(), &dest, None, |_, _| {}).unwrap();
+        assert_eq!(outcome.bytes, payload.len() as u64);
+        assert_eq!(std::fs::read(&dest).unwrap(), payload);
+        let ranges = server.ranges();
+        assert!(ranges.len() >= 2, "416 后应当清残片并从头重下：{ranges:?}");
+        assert!(
+            ranges[0]
+                .as_deref()
+                .unwrap_or_default()
+                .contains("bytes=3010-"),
+            "{ranges:?}"
+        );
+        assert!(
+            ranges[1]
+                .as_deref()
+                .unwrap_or_default()
+                .contains("bytes=0-"),
+            "{ranges:?}"
+        );
+        let _ = std::fs::remove_file(&dest);
+    }
+
+    #[test]
+    fn download_accepts_416_only_when_local_size_matches_reported_total() {
+        let payload: Vec<u8> = (0..3000u32).map(|n| (n % 251) as u8).collect();
+        let server = TinyServer::start(payload.clone(), true);
+        let dest = temp_dest("416-match");
+        std::fs::write(&dest, &payload).unwrap();
+
+        let outcome = download(&server.url(), &dest, None, |_, _| {}).unwrap();
+        assert_eq!(outcome.bytes, payload.len() as u64);
+        assert_eq!(std::fs::read(&dest).unwrap(), payload);
+        assert_eq!(server.ranges().len(), 1, "本地已完整时不该重下");
+        let _ = std::fs::remove_file(&dest);
+    }
+
+    #[test]
+    fn download_does_not_trust_416_without_content_range_total() {
+        let payload: Vec<u8> = (0..2048u32).map(|n| (n % 239) as u8).collect();
+        let body = payload.clone();
+        let server = TestServer::start(move |index| {
+            if index == 0 {
+                Reply::Raw {
+                    status: 416,
+                    body: Vec::new(),
+                }
+            } else {
+                Reply::Payload {
+                    body: body.clone(),
+                    honor_range: true,
+                    truncate_after: None,
+                }
+            }
+        });
+        let dest = temp_dest("416-no-header");
+        std::fs::write(&dest, b"stale bytes").unwrap();
+
+        let outcome = download(&server.url("/pkg.zip"), &dest, None, |_, _| {}).unwrap();
+        assert_eq!(outcome.bytes, payload.len() as u64);
+        assert_eq!(std::fs::read(&dest).unwrap(), payload);
+        let _ = std::fs::remove_file(&dest);
+    }
+
     /// 一个只会发文件的最小 HTTP 靶子：支持 / 不支持 Range 两种行为都造得出来。
     /// 只用于测试 —— 真网链路由 `live_https_round_trip`（ignored）冒烟。
     struct TinyServer {
-        addr: std::net::SocketAddr,
-        ranges: std::sync::Arc<std::sync::Mutex<Vec<Option<String>>>>,
+        server: TestServer,
     }
 
     impl TinyServer {
         fn start(payload: Vec<u8>, support_range: bool) -> Self {
-            let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
-            let addr = listener.local_addr().expect("addr");
-            let ranges = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-            let records = ranges.clone();
-            std::thread::spawn(move || {
-                for stream in listener.incoming() {
-                    let Ok(mut stream) = stream else { break };
-                    let mut buf = vec![0u8; 4096];
-                    let read = stream.read(&mut buf).unwrap_or(0);
-                    let head = String::from_utf8_lossy(&buf[..read]).to_string();
-                    let range = head
-                        .lines()
-                        .find(|line| line.to_ascii_lowercase().starts_with("range:"))
-                        .map(|line| line.trim().to_string());
-                    records.lock().unwrap().push(range.clone());
-                    let total = payload.len() as u64;
-                    let requested = range.as_deref().and_then(parse_test_range);
-                    let (status, start, end) = match (support_range, requested) {
-                        (true, Some((from, to))) => {
-                            if from >= total {
-                                (416u16, 0u64, 0u64)
-                            } else {
-                                (206, from, to.min(total.saturating_sub(1)))
-                            }
-                        }
-                        _ => (200, 0, total.saturating_sub(1)),
-                    };
-                    let body: &[u8] = if status == 416 {
-                        &[]
-                    } else {
-                        &payload[start as usize..=end as usize]
-                    };
-                    let mut head_text = format!(
-                        "HTTP/1.1 {status}\r\nContent-Length: {}\r\nAccept-Ranges: bytes\r\nConnection: close\r\n",
-                        body.len()
-                    );
-                    if status == 206 {
-                        head_text
-                            .push_str(&format!("Content-Range: bytes {start}-{end}/{total}\r\n"));
-                    }
-                    head_text.push_str("\r\n");
-                    let _ = stream.write_all(head_text.as_bytes());
-                    let _ = stream.write_all(body);
-                    let _ = stream.flush();
-                }
+            let server = TestServer::start(move |_| Reply::Payload {
+                body: payload.clone(),
+                honor_range: support_range,
+                truncate_after: None,
             });
-            TinyServer { addr, ranges }
+            TinyServer { server }
         }
 
         fn url(&self) -> String {
-            format!("http://{}/pkg.zip", self.addr)
+            self.server.url("/pkg.zip")
         }
 
         fn ranges(&self) -> Vec<Option<String>> {
-            self.ranges.lock().unwrap().clone()
+            self.server.ranges()
         }
-    }
-
-    /// `bytes=1234-67108963` / `bytes=1234-` → (1234, 上界)
-    fn parse_test_range(value: &str) -> Option<(u64, u64)> {
-        let spec = value.to_ascii_lowercase();
-        let spec = spec.trim_start_matches("range:").trim();
-        let spec = spec.strip_prefix("bytes=")?;
-        let mut parts = spec.splitn(2, '-');
-        let from = parts.next()?.trim().parse::<u64>().ok()?;
-        let to = parts.next().unwrap_or("").trim();
-        let to = if to.is_empty() {
-            u64::MAX
-        } else {
-            to.parse::<u64>().ok()?
-        };
-        Some((from, to))
     }
 
     fn temp_dest(tag: &str) -> std::path::PathBuf {

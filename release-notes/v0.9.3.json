@@ -1,0 +1,57 @@
+{
+  "version": "0.9.3",
+  "changelog": {
+    "zh": [
+      {
+        "type": "new",
+        "text": "模组与启动器更新支持多节点双源下载：主线路失败自动切换备用线路，并尽量断点续传"
+      },
+      {
+        "type": "fix",
+        "text": "只有带 sha256 校验的资产才允许跨线路续传；没有摘要时换源即清掉半成品，避免拼出坏包"
+      },
+      {
+        "type": "fix",
+        "text": "备用镜像仅用于带摘要校验的 GitHub Release 资产；清单缺 sha256 时只用官方源，不经过第三方镜像"
+      },
+      {
+        "type": "fix",
+        "text": "服务端返回 HTTP 416 时严格核对 Content-Range 总长，不再把残缺文件误判为下载完成"
+      },
+      {
+        "type": "fix",
+        "text": "多线路全部失败或取消后清理无摘要的整包与分片残留，下次下载不会把别的线路的半成品接在源 0 上"
+      },
+      {
+        "type": "opt",
+        "text": "更新清单读取遇到网络或验签失败时自动切换到下一个候选地址"
+      }
+    ],
+    "en": [
+      {
+        "type": "new",
+        "text": "Mod and launcher update downloads now use dual-source CDN fallback: when the primary line fails, the next source is tried automatically and resumes where possible"
+      },
+      {
+        "type": "fix",
+        "text": "Cross-source resume is only allowed for assets with a sha256 digest; without one, switching sources clears the partial file so bytes from different sources are never stitched together"
+      },
+      {
+        "type": "fix",
+        "text": "The fallback mirror is only used for GitHub Release assets with a verified sha256; when the manifest has no digest, only the official source is used"
+      },
+      {
+        "type": "fix",
+        "text": "HTTP 416 responses now validate the Content-Range total, so a short or stale partial file is no longer treated as a completed download"
+      },
+      {
+        "type": "fix",
+        "text": "When all sources fail or the download is cancelled, digest-less whole-package and part leftovers are cleaned up so the next attempt cannot resume another source's bytes from source 0"
+      },
+      {
+        "type": "opt",
+        "text": "Manifest loading now falls back to the next candidate URL on network or signature verification failure"
+      }
+    ]
+  }
+}

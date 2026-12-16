@@ -36,6 +36,13 @@ use tauri::{AppHandle, Emitter, Manager};
 pub const DEFAULT_MANIFEST_URL: &str =
     "https://github.com/diguo520/EVEjs-launcher/releases/download/stable/update-manifest.json";
 
+/// GitHub Release 的备用镜像前缀（官方地址永远排第一，按顺序回退）。
+///
+/// ghfast.top 是第三方公共加速服务，不是自建 CDN，可随时替换成自有 CDN 前缀；
+/// 只有 https 前缀会被采用，且不拼接任何 token。镜像下载到的清单和资产仍分别经过
+/// 内置公钥验签与 sha256 校验，失败就丢弃换下一个来源。
+const DEFAULT_RELEASE_MIRROR_PREFIXES: [&str; 1] = ["https://ghfast.top/"];
+
 /// 清单很小，超时按 API 口径给 30s
 const MANIFEST_TIMEOUT: Duration = Duration::from_secs(30);
 /// 用户刚点过「取消」或校验失败的那个版本（M8/M9，2026-10-28）。
@@ -300,6 +307,93 @@ fn manifest_url_from(
     DEFAULT_MANIFEST_URL.to_string()
 }
 
+fn is_github_release_download(url: &str) -> bool {
+    let Some(rest) = url.strip_prefix("https://") else {
+        return false;
+    };
+    if rest.is_empty()
+        || rest
+            .chars()
+            .any(|ch| matches!(ch, '?' | '#' | '@' | '\\') || ch.is_control() || ch.is_whitespace())
+    {
+        return false;
+    }
+    let Some((host, path)) = rest.split_once('/') else {
+        return false;
+    };
+    if !host.eq_ignore_ascii_case("github.com") {
+        return false;
+    }
+    let segments: Vec<&str> = path.split('/').collect();
+    segments.len() >= 5
+        && segments
+            .iter()
+            .all(|segment| !segment.is_empty() && *segment != "." && *segment != "..")
+        && segments[2] == "releases"
+        && segments[3] == "download"
+}
+
+/// 多来源候选：原地址（官方/自定义）第一，GitHub Release 地址再按顺序追加镜像。
+/// 自定义域名与本地 file:/// 路径不会被第三方前缀改写；空地址没有候选。
+fn download_candidates(url: &str) -> Vec<String> {
+    if url.is_empty() {
+        return Vec::new();
+    }
+    let mut candidates = vec![url.to_string()];
+    if is_github_release_download(url) {
+        for prefix in DEFAULT_RELEASE_MIRROR_PREFIXES {
+            if !prefix.starts_with("https://") {
+                continue;
+            }
+            let mirrored = format!("{prefix}{url}");
+            if !candidates.contains(&mirrored) {
+                candidates.push(mirrored);
+            }
+        }
+    }
+    candidates
+}
+
+/// 没有资产 sha256 时只允许原始/官方地址，绝不让第三方镜像参与（否则任意字节都会被接受）。
+fn limit_candidates_for_asset(mut candidates: Vec<String>, expected_sha256: &str) -> Vec<String> {
+    if expected_sha256.trim().is_empty() {
+        candidates.truncate(1);
+    }
+    candidates
+}
+
+fn select_update_candidates(url: &str, expected_sha256: &str) -> Vec<String> {
+    limit_candidates_for_asset(download_candidates(url), expected_sha256)
+}
+
+/// 更新包失败/取消退出时是否清掉 `.part`。
+///
+/// 取消只清已经切过源的残片；普通失败只在多来源且没有摘要兜底时清。
+fn should_clear_update_partial(
+    candidate_count: usize,
+    expected_sha256: &str,
+    source_index: usize,
+    cancelled: bool,
+) -> bool {
+    if cancelled {
+        source_index > 0 && net::source_switch_clears_partial(source_index, expected_sha256)
+    } else {
+        net::source_failure_clears_partial(candidate_count, expected_sha256)
+    }
+}
+
+fn clear_update_partial_if_needed(
+    destination: &Path,
+    candidate_count: usize,
+    expected_sha256: &str,
+    source_index: usize,
+    cancelled: bool,
+) {
+    if should_clear_update_partial(candidate_count, expected_sha256, source_index, cancelled) {
+        let _ = fs::remove_file(destination);
+    }
+}
+
 fn resolve_manifest_url(runtime: &RuntimePaths) -> String {
     let from_env = std::env::var("EVEJS_UPDATE_MANIFEST_URL").ok();
     let settings = config::read_settings(&runtime.settings_file());
@@ -332,6 +426,28 @@ fn file_url_path(url: &str) -> Option<PathBuf> {
     Some(PathBuf::from(normalized))
 }
 
+#[cfg(test)]
+fn is_loopback_http(url: &str) -> bool {
+    let Some(rest) = url.strip_prefix("http://") else {
+        return false;
+    };
+    let authority = rest.split('/').next().unwrap_or_default();
+    authority == "127.0.0.1"
+        || authority.starts_with("127.0.0.1:")
+        || authority == "localhost"
+        || authority.starts_with("localhost:")
+}
+
+#[cfg(test)]
+fn manifest_url_allowed(url: &str) -> bool {
+    url.starts_with("https://") || is_loopback_http(url)
+}
+
+#[cfg(not(test))]
+fn manifest_url_allowed(url: &str) -> bool {
+    url.starts_with("https://")
+}
+
 /// 读清单：默认**只认 HTTPS**；`allow_local` 打开时才允许 `file://` 与绝对路径
 /// （A1：本地文件是能被第三方改写的输入，只有 smoke / 本地演练该用它）
 fn read_manifest(url: &str, allow_local: bool) -> Result<Value, String> {
@@ -354,7 +470,7 @@ fn read_manifest(url: &str, allow_local: bool) -> Result<Value, String> {
             std::fs::read_to_string(&path).map_err(|err| format!("读取更新清单失败：{err}"))?;
         return parse_manifest(&raw);
     }
-    if !url.starts_with("https://") {
+    if !manifest_url_allowed(url) {
         return Err(format!(
             "更新清单地址必须是 https 或 file://，当前：{url}（本地清单需设置 {ALLOW_LOCAL_ENV}=1）"
         ));
@@ -364,6 +480,32 @@ fn read_manifest(url: &str, allow_local: bool) -> Result<Value, String> {
         return Err(format!("更新服务器返回 HTTP {}", response.status));
     }
     parse_manifest(&response.text())
+}
+
+/// 按候选顺序拉清单并逐份验签；失败（网络/HTTP/解析/签名）就换下一个来源。
+/// 只有验签通过的清单会被接受，绝不降级放行。
+fn read_verified_manifest(candidates: &[String], allow_local: bool) -> Result<Value, String> {
+    if candidates.is_empty() {
+        return Err("没有可用的更新清单来源".to_string());
+    }
+    if candidates.len() == 1 {
+        let remote = read_manifest(&candidates[0], allow_local)?;
+        verify_update_manifest(&remote).map_err(|reason| format!("更新清单校验失败：{reason}"))?;
+        return Ok(remote);
+    }
+    let mut failures: Vec<String> = Vec::new();
+    for candidate in candidates {
+        match read_manifest(candidate, allow_local) {
+            Ok(remote) => match verify_update_manifest(&remote) {
+                Ok(()) => return Ok(remote),
+                Err(reason) => {
+                    failures.push(format!("{candidate} → 更新清单校验失败：{reason}"));
+                }
+            },
+            Err(reason) => failures.push(format!("{candidate} → {reason}")),
+        }
+    }
+    Err(format!("所有更新清单来源都失败：{}", failures.join("；")))
 }
 
 /// 现役版 `parseVersion`：去 `v` 前缀、按 `.` 切、每段取前导数字（取不到算 0）
@@ -500,15 +642,13 @@ pub fn check_for_updates(app: &AppHandle, runtime: &RuntimePaths) -> Value {
     if manifest_url.is_empty() {
         return check_failure(app, &current, "未配置 updateManifestUrl");
     }
-    let remote = match read_manifest(&manifest_url, local_manifest_allowed()) {
+    let remote = match read_verified_manifest(
+        &download_candidates(&manifest_url),
+        local_manifest_allowed(),
+    ) {
         Ok(value) => value,
         Err(reason) => return check_failure(app, &current, &reason),
     };
-    // A1：验签先行 —— 签名不过，清单里的任何字段（版本号、URL、哈希）都不看
-    if let Err(reason) = verify_update_manifest(&remote) {
-        let reason = format!("更新清单校验失败：{reason}");
-        return check_failure(app, &current, &reason);
-    }
     let Some(asset) = platform_asset(&remote) else {
         return check_failure(app, &current, "更新清单中没有当前平台");
     };
@@ -679,14 +819,15 @@ pub fn download_update(app: &AppHandle, runtime: &RuntimePaths) -> Value {
     // 就直接进 ready —— **一个字节都不重下**。这样即使将来状态判断又出错，
     // 也不会把用户已经下好的更新包重下一遍（N2 这类只靠状态机的判断已经栽过两次）。
     let final_path = directory.join(format!("launcher-{version}.exe"));
-    let expected_sha = asset
+    let expected = asset
         .get("sha256")
         .and_then(Value::as_str)
         .unwrap_or("")
+        .trim()
         .to_lowercase();
-    if final_path.is_file() && !expected_sha.is_empty() {
+    if final_path.is_file() && !expected.is_empty() {
         if let Ok((digest, size)) = crate::mods::pkg::sha256_file(&final_path) {
-            if digest == expected_sha {
+            if digest == expected {
                 patch(app, |store| {
                     store.downloaded_path = Some(final_path.clone());
                     store.state = "ready".to_string();
@@ -703,43 +844,87 @@ pub fn download_update(app: &AppHandle, runtime: &RuntimePaths) -> Value {
     // 这样「启动时清理」能只凭文件名区分「下完待装的包」与「半截包」，
     // 不必像以前那样整目录删掉（那会把用户已经下好、只差点一下安装的包也删了）。
     let destination = directory.join(format!("launcher-{version}.exe.part"));
-    let url = asset
-        .get("url")
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .to_string();
+    let url = asset.get("url").and_then(Value::as_str).unwrap_or("");
+    let candidates = select_update_candidates(url, &expected);
+    if candidates.is_empty() {
+        let reason = "更新清单没有可用的下载地址".to_string();
+        patch(app, |store| {
+            store.state = "error".to_string();
+            store.message = Some(reason.clone());
+        });
+        return json!({ "ok": false, "reason": reason });
+    }
     let expected_size = asset.get("size").and_then(Value::as_u64);
     CANCEL.store(false, Ordering::SeqCst);
     let started = Instant::now();
 
-    let digest = match download_to_file(app, &url, &destination, expected_size, started) {
-        Ok(digest) => digest,
-        Err(reason) => {
-            // 半截文件**留着**：net 层下次会从这里断点续传（2026-10-27 起）。
-            // 校验不过或用户取消才删（下面 sha256 分支与 cancel 分支各自处理）。
-            let cancelled = CANCEL.load(Ordering::SeqCst);
+    let multi_source = candidates.len() > 1;
+    let mut failures: Vec<String> = Vec::new();
+    let mut matched = false;
+    let mut saw_hash_failure = false;
+    for (source_index, candidate) in candidates.iter().enumerate() {
+        // 有资产 sha256 兜底才允许跨来源保留 .part 续传；否则沿用换源即删。
+        if net::source_switch_clears_partial(source_index, &expected) {
+            let _ = std::fs::remove_file(&destination);
+        }
+        let digest = match download_to_file(app, candidate, &destination, expected_size, started) {
+            Ok(digest) => digest,
+            Err(reason) => {
+                let cancelled = CANCEL.load(Ordering::SeqCst) || reason == net::CANCELLED;
+                if cancelled || !multi_source {
+                    clear_update_partial_if_needed(
+                        &destination,
+                        candidates.len(),
+                        &expected,
+                        source_index,
+                        cancelled,
+                    );
+                    // 半截文件留着：net 层下次会从这里断点续传。
+                    patch(app, |store| {
+                        store.state = if cancelled {
+                            "idle".to_string()
+                        } else {
+                            "error".to_string()
+                        };
+                        store.message = Some(reason.clone());
+                    });
+                    return json!({ "ok": false, "reason": reason });
+                }
+                // 半截 .part 保留，下一来源继续 Range 续传。
+                failures.push(format!("{candidate} → {reason}"));
+                continue;
+            }
+        };
+        if expected.is_empty() || digest.to_lowercase() == expected {
+            matched = true;
+            break;
+        }
+        // 校验不过的包绝不放行：删掉坏字节，下一来源从零重下。
+        let _ = std::fs::remove_file(&destination);
+        saw_hash_failure = true;
+        failures.push(format!("{candidate} → 更新包 SHA256 校验失败"));
+    }
+
+    if !matched {
+        if net::source_failure_clears_partial(candidates.len(), &expected) {
+            let _ = std::fs::remove_file(&destination);
+        }
+        if saw_hash_failure {
+            let _ = std::fs::remove_file(&destination);
+            // M8：校验失败多半是链路问题，别让 30 分钟一次的检查白重下一整包
+            hold_version(&version);
+            let reason = if multi_source {
+                format!("更新包 SHA256 校验失败（{}）", failures.join("；"))
+            } else {
+                "更新包 SHA256 校验失败".to_string()
+            };
             patch(app, |store| {
-                store.state = if cancelled {
-                    "idle".to_string()
-                } else {
-                    "error".to_string()
-                };
+                store.state = "error".to_string();
                 store.message = Some(reason.clone());
             });
             return json!({ "ok": false, "reason": reason });
         }
-    };
-
-    let expected = asset
-        .get("sha256")
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .to_lowercase();
-    if !expected.is_empty() && digest.to_lowercase() != expected {
-        let _ = std::fs::remove_file(&destination);
-        // M8：校验失败多半是链路问题，别让 30 分钟一次的检查白重下一整包
-        hold_version(&version);
-        let reason = "更新包 SHA256 校验失败".to_string();
+        let reason = format!("所有更新来源都失败了：{}", failures.join("；"));
         patch(app, |store| {
             store.state = "error".to_string();
             store.message = Some(reason.clone());
@@ -1073,6 +1258,7 @@ fn updater_helper_path() -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::net::test_http::{Reply, TestServer};
 
     fn temp_dir(tag: &str) -> PathBuf {
         // B1（2026-10-29）：唯一的实现收在 crate::testdir
@@ -1152,6 +1338,238 @@ mod tests {
             !DEFAULT_MANIFEST_URL.contains("/releases/latest/"),
             "内置清单地址绝不能指向 releases/latest：{DEFAULT_MANIFEST_URL}"
         );
+    }
+
+    #[test]
+    fn download_candidates_put_official_first_then_https_mirrors() {
+        assert!(DEFAULT_RELEASE_MIRROR_PREFIXES
+            .iter()
+            .all(|prefix| prefix.starts_with("https://")));
+
+        let manifest = download_candidates(DEFAULT_MANIFEST_URL);
+        assert_eq!(manifest[0], DEFAULT_MANIFEST_URL);
+        assert!(manifest.len() >= 2, "默认应有官方 + 镜像双源");
+        assert_eq!(
+            manifest[1],
+            format!(
+                "{}{}",
+                DEFAULT_RELEASE_MIRROR_PREFIXES[0], DEFAULT_MANIFEST_URL
+            )
+        );
+        assert!(manifest.iter().all(|url| url.starts_with("https://")));
+        assert!(manifest
+            .iter()
+            .all(|url| !url.contains("/releases/latest/")));
+
+        let asset =
+            "https://github.com/example/EVEjs-launcher/releases/download/v0.9.2/EvEJSLauncher.exe";
+        let asset_candidates = download_candidates(asset);
+        assert_eq!(asset_candidates[0], asset);
+        assert_eq!(
+            asset_candidates[1],
+            format!("{}{}", DEFAULT_RELEASE_MIRROR_PREFIXES[0], asset)
+        );
+
+        // 自定义域名与本地演练文件不改写
+        let custom = "https://cdn.example/update-manifest.json";
+        assert_eq!(download_candidates(custom), vec![custom.to_string()]);
+        let local = "file:///C:/tmp/update-manifest.json";
+        assert_eq!(download_candidates(local), vec![local.to_string()]);
+        assert!(download_candidates("").is_empty());
+    }
+
+    #[test]
+    fn download_candidates_without_asset_sha_stay_on_official_source_only() {
+        let asset =
+            "https://github.com/example/EVEjs-launcher/releases/download/v0.9.2/EvEJSLauncher.exe";
+        let all = download_candidates(asset);
+        assert!(all.len() >= 2);
+
+        assert_eq!(
+            limit_candidates_for_asset(all.clone(), ""),
+            vec![asset.to_string()]
+        );
+        assert_eq!(
+            limit_candidates_for_asset(all.clone(), " \t "),
+            vec![asset.to_string()]
+        );
+
+        let hashed = limit_candidates_for_asset(all, "a4b4");
+        assert_eq!(hashed[0], asset);
+        assert!(hashed.len() >= 2, "有 sha 时仍应启用备用镜像");
+        assert_eq!(
+            hashed[1],
+            format!("{}{}", DEFAULT_RELEASE_MIRROR_PREFIXES[0], asset)
+        );
+
+        let custom = "https://cdn.example/app.exe";
+        assert_eq!(
+            limit_candidates_for_asset(download_candidates(custom), "a4b4"),
+            vec![custom.to_string()]
+        );
+    }
+
+    /// 失败/取消时 .part 的去留：无 sha 单官方候选必须保留，取消未切源也必须保留；
+    /// 切源后失败或取消才清，有摘要时始终保留续传。
+    #[test]
+    fn update_partial_cleanup_uses_trimmed_candidates_and_source_switch_state() {
+        let asset =
+            "https://github.com/example/EVEjs-launcher/releases/download/v0.9.2/EvEJSLauncher.exe";
+        let no_sha = select_update_candidates(asset, "");
+        assert_eq!(no_sha, vec![asset.to_string()]);
+        let hashed = select_update_candidates(asset, "a4b4");
+        assert!(hashed.len() >= 2, "有 sha 时才允许镜像候选");
+
+        let dir = temp_dir("partial-policy");
+        let part = dir.join("launcher-9.9.9.exe.part");
+        std::fs::write(&part, b"half").unwrap();
+
+        clear_update_partial_if_needed(&part, no_sha.len(), "", 0, false);
+        assert!(part.exists(), "无 sha 单官方候选失败必须保留 .part");
+
+        clear_update_partial_if_needed(&part, 2, "", 0, true);
+        assert!(part.exists(), "取消尚未切换来源时必须保留 .part");
+
+        clear_update_partial_if_needed(&part, 2, "", 1, false);
+        assert!(!part.exists(), "切换来源后失败必须清掉无摘要残片");
+
+        std::fs::write(&part, b"half").unwrap();
+        clear_update_partial_if_needed(&part, 2, "", 1, true);
+        assert!(!part.exists(), "切换来源后取消也要清掉无摘要残片");
+
+        std::fs::write(&part, b"half").unwrap();
+        clear_update_partial_if_needed(&part, 2, "a4b4", 1, false);
+        assert!(part.exists(), "有摘要时残片必须保留用于续传");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn github_release_urls_require_exact_host_and_download_path() {
+        assert!(is_github_release_download(DEFAULT_MANIFEST_URL));
+        assert!(is_github_release_download(
+            "https://github.com/example/EVEjs-launcher/releases/download/v0.9.2/EvEJSLauncher.exe"
+        ));
+        assert!(is_github_release_download(
+            "https://GITHUB.COM/example/EVEjs-launcher/releases/download/stable/update-manifest.json"
+        ));
+
+        let rejected = [
+            "http://github.com/example/EVEjs-launcher/releases/download/v1/a.exe",
+            "https://github.com.evil.example/example/EVEjs-launcher/releases/download/v1/a.exe",
+            "https://github.com:443/example/EVEjs-launcher/releases/download/v1/a.exe",
+            "https://github.com@evil.example/example/EVEjs-launcher/releases/download/v1/a.exe",
+            "https://github.com/example/EVEjs-launcher/releases/download/v1/a.exe?token=x",
+            "https://github.com/example/EVEjs-launcher/releases/download/v1/a.exe#frag",
+            "https://github.com/example/EVEjs-launcher/releases/latest/download/a.exe",
+            "https://github.com/example/EVEjs-launcher/releases/download/",
+            "https://github.com//EVEjs-launcher/releases/download/v1/a.exe",
+            "https://github.com/example/../releases/download/v1/a.exe",
+            "https://github.com/example/EVEjs-launcher/releases/download/v1/../a.exe",
+        ];
+        for url in rejected {
+            assert!(
+                !is_github_release_download(url),
+                "不应识别为可镜像地址：{url}"
+            );
+            assert_eq!(
+                download_candidates(url),
+                vec![url.to_string()],
+                "非法地址不能被改写为镜像：{url}"
+            );
+        }
+    }
+
+    #[test]
+    fn read_verified_manifest_switches_candidates_on_network_and_signature_failure() {
+        struct EnvGuard {
+            key: &'static str,
+            old: Option<String>,
+        }
+        impl EnvGuard {
+            fn set(key: &'static str, value: &str) -> Self {
+                let old = std::env::var(key).ok();
+                std::env::set_var(key, value);
+                Self { key, old }
+            }
+        }
+        impl Drop for EnvGuard {
+            fn drop(&mut self) {
+                match &self.old {
+                    Some(value) => std::env::set_var(self.key, value),
+                    None => std::env::remove_var(self.key),
+                }
+            }
+        }
+
+        const FIXTURE_KEY_ID: &str = "evejs-parity-fixture";
+        const FIXTURE_PUBKEY: &str = "fDkGYSbWJoAYFSHj/TRjZm3NXx+7Rr4scyJLPN/5mdc=";
+        let _key_guard = EnvGuard::set("EVEJS_UPDATE_KEY_ID", FIXTURE_KEY_ID);
+        let _pubkey_guard = EnvGuard::set("EVEJS_UPDATE_PUBKEY", FIXTURE_PUBKEY);
+
+        let valid_body = include_str!("../../tests/parity/fixtures/manifest/valid.json")
+            .as_bytes()
+            .to_vec();
+        let tampered_body = include_str!("../../tests/parity/fixtures/manifest/tampered.json")
+            .as_bytes()
+            .to_vec();
+        let valid_manifest: Value = serde_json::from_slice(&valid_body).unwrap();
+
+        // 1) 第一候选网络失败（不回包直接断开），第二候选有效并验签通过
+        let good_body = valid_body.clone();
+        let server = TestServer::start(move |index| {
+            if index == 0 {
+                Reply::Close
+            } else {
+                Reply::Raw {
+                    status: 200,
+                    body: good_body.clone(),
+                }
+            }
+        });
+        let candidates = vec![server.url("/down.json"), server.url("/valid.json")];
+        let manifest =
+            read_verified_manifest(&candidates, false).expect("网络失败后应切到备用候选");
+        assert_eq!(manifest["version"], valid_manifest["version"]);
+        assert_eq!(server.ranges().len(), 2);
+
+        // 2) 第一候选返回被篡改清单（验签失败），第二候选有效
+        let tampered = tampered_body.clone();
+        let good_body = valid_body.clone();
+        let server = TestServer::start(move |index| Reply::Raw {
+            status: 200,
+            body: if index == 0 {
+                tampered.clone()
+            } else {
+                good_body.clone()
+            },
+        });
+        let candidates = vec![server.url("/bad.json"), server.url("/valid.json")];
+        let manifest =
+            read_verified_manifest(&candidates, false).expect("验签失败后应切到备用候选");
+        assert_eq!(manifest["version"], valid_manifest["version"]);
+        assert_eq!(server.ranges().len(), 2);
+
+        // 3) 全部失败：错误保留每个候选并合并上报
+        let tampered = tampered_body.clone();
+        let server = TestServer::start(move |index| {
+            if index == 0 {
+                Reply::Raw {
+                    status: 503,
+                    body: Vec::new(),
+                }
+            } else {
+                Reply::Raw {
+                    status: 200,
+                    body: tampered.clone(),
+                }
+            }
+        });
+        let candidates = vec![server.url("/down.json"), server.url("/tampered.json")];
+        let err = read_verified_manifest(&candidates, false).expect_err("全失败必须报错");
+        assert!(err.contains("所有更新清单来源都失败"), "{err}");
+        assert!(err.contains(&candidates[0]), "{err}");
+        assert!(err.contains(&candidates[1]), "{err}");
+        assert!(err.contains("更新清单校验失败"), "{err}");
     }
 
     /// 通道隔离的安全前提（S7 §2.1）：现役 Electron 0.1.28 发的清单**没有 signature 字段**，
@@ -1302,6 +1720,9 @@ mod tests {
 
         // 默认只认 https：本地路径必须显式开开关（A1）
         assert!(read_manifest(&path.to_string_lossy(), false)
+            .unwrap_err()
+            .contains("必须是 https"));
+        assert!(read_manifest("http://example.com/m.json", true)
             .unwrap_err()
             .contains("必须是 https"));
         let direct = read_manifest(&path.to_string_lossy(), true).unwrap();
