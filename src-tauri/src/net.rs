@@ -80,6 +80,13 @@ const TRANSFER_BUDGET_FLOOR: Duration = Duration::from_secs(60);
 /// 「body 传完了、响应头还没来」被当成失败 —— 那正是 0.9.1 报障的现象（20.4 MB 传了 107s，
 /// 再等 30s 就报超时，而 GitHub 侧其实还在处理）。
 pub const UPLOAD_RESPONSE_FLOOR: Duration = Duration::from_secs(300);
+/// 上传「等响应头」预算的硬上限：body 送完后 GitHub 的落盘 / 登记不该以小时计；封顶避免
+/// 死代理、半死连接让我们空等到几小时（P3）。15 分钟足够大包在慢网传完后等服务端。
+pub const UPLOAD_RESPONSE_CEILING: Duration = Duration::from_secs(15 * 60);
+/// 上传 body 发送预算的兜底上限：只是安全网，对正常上传**永不触发** —— 单片最大 512 MiB，
+/// 即使按保底速度 64 KB/s 也只需 ~2.3h，远小于这个 3h 上限。它只在「单次传输异常巨大」时兜底，
+/// 避免真的把发送阶段拖到十几小时（P3）。
+pub const UPLOAD_BODY_CEILING: Duration = Duration::from_secs(3 * 60 * 60);
 /// 分段下载的段大小：每段一个独立的 Range 请求。
 ///
 /// 为什么必须分段：ureq 的 `timeout_recv_body` 是**收完整个 body 的总预算**，
@@ -103,14 +110,17 @@ pub fn transfer_budget(size_hint: Option<u64>) -> Duration {
 /// 上传请求「等响应头」的预算：按体积算，且不低于 [`UPLOAD_RESPONSE_FLOOR`]。
 ///
 /// 体积越大，GitHub 侧处理（落盘 / 登记 / 校验）越久，所以继续按体积给；
-/// 下限兜住「小包但服务端很慢」的情况。20 MB ≈ 380s，1.9 GB 分片自然更长。
+/// 下限兜住「小包但服务端很慢」，上限 [`UPLOAD_RESPONSE_CEILING`] 兜住「大包但服务端没响应」
+/// 的空等。20 MB ≈ 380s；再大也不会超过 15 分钟。
 pub fn upload_response_budget(size_hint: u64) -> Duration {
-    let budget = transfer_budget(Some(size_hint));
-    if budget < UPLOAD_RESPONSE_FLOOR {
-        UPLOAD_RESPONSE_FLOOR
-    } else {
-        budget
-    }
+    transfer_budget(Some(size_hint))
+        .max(UPLOAD_RESPONSE_FLOOR)
+        .min(UPLOAD_RESPONSE_CEILING)
+}
+
+/// 上传 body 预算：按体积算，但封顶 [`UPLOAD_BODY_CEILING`]（防止死连接空等几小时）。
+fn upload_body_budget(size_hint: u64) -> Duration {
+    transfer_budget(Some(size_hint)).min(UPLOAD_BODY_CEILING)
 }
 
 /// TLS 三件套缺一不可：provider 选 native-tls（未开 rustls 特性时默认值是 rustls，
@@ -159,7 +169,7 @@ fn transfer_agent(size_hint: Option<u64>) -> ureq::Agent {
 ///
 /// 只给 `send_file` 用；下载仍走 `transfer_agent`（那边 body 是流式分段读的，等响应头 30s 够）。
 fn upload_agent(size_hint: u64) -> ureq::Agent {
-    let body_budget = transfer_budget(Some(size_hint));
+    let body_budget = upload_body_budget(size_hint);
     ureq::Agent::config_builder()
         .user_agent(USER_AGENT)
         .timeout_global(None)
@@ -548,7 +558,7 @@ pub fn send_file(
     };
     read_response(
         result,
-        transfer_budget(Some(size_hint)),
+        upload_body_budget(size_hint),
         upload_response_budget(size_hint),
     )
 }
@@ -604,9 +614,9 @@ mod tests {
         // 小包也要有 5 分钟底价（服务端处理时间与我们的带宽无关）
         assert_eq!(upload_response_budget(0), UPLOAD_RESPONSE_FLOOR);
         assert_eq!(upload_response_budget(1024), UPLOAD_RESPONSE_FLOOR);
-        // 大包按体积继续放宽，且永远不小于体积算出来的传输预算
+        // 大包按体积放宽但有硬上限：512 MiB 的传输预算约 8252s，等响应预算封顶到 15 分钟
         let big = 512 * 1024 * 1024;
-        assert!(upload_response_budget(big) >= transfer_budget(Some(big)));
+        assert_eq!(upload_response_budget(big), UPLOAD_RESPONSE_CEILING);
         // 文案里的秒数必须来自这个预算，而不是握手常量
         assert_eq!(
             friendly(
@@ -619,6 +629,20 @@ mod tests {
                 upload_response_budget(twenty_mb).as_secs()
             )
         );
+    }
+
+    /// P3：上传 body / 等响应预算都有硬上限，死代理 / 半死连接不会把我们拖几小时。
+    #[test]
+    fn upload_budgets_are_capped_against_dead_links() {
+        let huge = 2 * 1024 * 1024 * 1024u64; // 2 GiB
+        assert_eq!(upload_response_budget(huge), UPLOAD_RESPONSE_CEILING);
+        assert_eq!(upload_body_budget(huge), UPLOAD_BODY_CEILING);
+        assert!(
+            UPLOAD_RESPONSE_CEILING < UPLOAD_BODY_CEILING,
+            "等响应上限应短于 body 上限"
+        );
+        // 中等体积仍按体积走、不触顶
+        assert!(upload_response_budget(20 * 1024 * 1024) < UPLOAD_RESPONSE_CEILING);
     }
 
     /// 传输预算按体积走：小包是分钟级，5 GB 这种大包也不再是「一个 120s 的死数」。

@@ -1125,16 +1125,26 @@ fn restore_asset_name(
 /// 当成发布成功（安装端逐片 sha 校验会拒绝，但用户日志里已经写着「成功」）。
 ///
 /// 这里的判据与 `plan_upload` 的 `Reuse` 完全一致 —— 「已传过」只有一个口径。
+///
+/// 例外：如果整批资产都没有 `digest`（老 GHES / 未升级的主机不提供），就没有可比的摘要，
+/// 只能退回按尺寸兜底（`list_has_digest == false`）。这是有意的降级：在没 digest 的主机上，
+/// 要么按尺寸续传（可能误判同尺寸不同内容），要么永远续不上、每次整包重传 —— 选前者并记录。
 fn uploaded_asset_url(
     items: &[Value],
     asset_name: &str,
     size: u64,
     sha256: &str,
 ) -> Option<String> {
-    uploaded_asset(items, asset_name, size)
-        .filter(|item| digest_sha256(item).as_deref() == Some(sha256))
-        .map(|item| object_field(item, "browser_download_url"))
-        .filter(|url| !url.is_empty())
+    let item = uploaded_asset(items, asset_name, size)?;
+    let same_bytes = match digest_sha256(item) {
+        Some(digest) => digest == sha256,
+        None => !list_has_digest(items),
+    };
+    if !same_bytes {
+        return None;
+    }
+    let url = object_field(item, "browser_download_url");
+    (!url.is_empty()).then_some(url)
 }
 
 /// 「名字 + `state == "uploaded"` + 字节数」三条都对上的那一条资产。
@@ -1161,6 +1171,17 @@ fn digest_sha256(item: &Value) -> Option<String> {
     }
     let hex = hex.to_ascii_lowercase();
     (hex.len() == 64 && hex.bytes().all(|byte| byte.is_ascii_hexdigit())).then_some(hex)
+}
+
+/// 这批资产里是否存在 `digest` 字段 —— 用来区分「GitHub.com / 新 GHES 会给 digest」与
+/// 「老主机完全不提供 digest」。后者没有可比的摘要，续传 / 核对只能退回按尺寸兜底。
+fn list_has_digest(items: &[Value]) -> bool {
+    items.iter().any(|item| {
+        item.get("digest")
+            .and_then(Value::as_str)
+            .map(|value| !value.trim().is_empty())
+            .unwrap_or(false)
+    })
 }
 
 /// 一页资产列表是不是「还有下一页」：满页才继续翻。
@@ -1227,11 +1248,16 @@ enum UploadPlan {
 /// 重跑发布时绝大多数片都命中 `Reuse`，这是续传的全部收益来源。但**尺寸相同不等于
 /// 内容相同**：同版本重发时作者常常重新打包（版本号没动、字节数恰好一样），
 /// 此时复用旧地址会让索引里的 sha256（本地分片的哈希）与线上字节对不上，
-/// 安装端逐片校验必然失败。所以 `Reuse` 必须再核对 GitHub 的 `digest`；
-/// 没有 digest 的老资产一律按重传处理 —— 宁可多传一片，不可发一个装不上的包。
+/// 安装端逐片校验必然失败。所以 `Reuse` 必须再核对 GitHub 的 `digest`；单条缺 digest 但整批
+/// 有 digest（新主机）时按重传处理 —— 宁可多传一片，不可发一个装不上的包。整批都没有
+/// digest（老 GHES）时才退回按尺寸复用（见 `list_has_digest`），否则在那种主机上永远续不上。
 fn plan_upload(items: &[Value], asset_name: &str, size: u64, sha256: &str) -> UploadPlan {
     if let Some(item) = uploaded_asset(items, asset_name, size) {
-        if digest_sha256(item).as_deref() == Some(sha256) {
+        let same_bytes = match digest_sha256(item) {
+            Some(digest) => digest == sha256,
+            None => !list_has_digest(items),
+        };
+        if same_bytes {
             let url = object_field(item, "browser_download_url");
             if !url.is_empty() {
                 return UploadPlan::Reuse(url);
@@ -1248,6 +1274,45 @@ fn plan_upload(items: &[Value], asset_name: &str, size: u64, sha256: &str) -> Up
         return UploadPlan::Park(id);
     }
     UploadPlan::Direct
+}
+
+/// 删除同一 Release 里「另一种形态」的遗留资产：整包↔切片切换后，旧形态的资产会一直留在
+/// Release 上（切到整包后旧的 `xxx.partNNN` 还在；切回切片后旧的整包资产还在）。
+///
+/// 只动「同一个 base 名」及其 `.partNNN` 分片，绝不碰 `.old-<stamp>` 备份或别的版本资产；
+/// best-effort：清理失败不影响发布结果。
+fn prune_stale_release_assets(
+    token: &str,
+    owner: &str,
+    repo_name: &str,
+    release_id: i64,
+    base_name: &str,
+    keep: &[String],
+) {
+    let Ok(items) = list_release_assets(token, owner, repo_name, release_id) else {
+        return; // 取不到列表就跳过清理，别因为收尾失败把已成功的发布报成失败
+    };
+    for item in &items {
+        let name = object_field(item, "name");
+        if !is_stale_form_asset(&name, base_name, keep) {
+            continue;
+        }
+        if let Some(id) = item.get("id").and_then(Value::as_i64) {
+            let _ = call_publish(
+                token,
+                "DELETE",
+                &format!("/repos/{owner}/{repo_name}/releases/assets/{id}"),
+                None,
+            );
+        }
+    }
+}
+
+/// 某条资产是不是「本次发布要清掉的旧形态」：属于同一个 base 名（整包或 `.partNNN` 分片）、
+/// 且不在本次保留名单里。`.old-<stamp>` 备份、别的版本 / 别的名字都不算。
+fn is_stale_form_asset(name: &str, base_name: &str, keep: &[String]) -> bool {
+    let is_this_form = name == base_name || name.starts_with(&format!("{base_name}.part"));
+    is_this_form && !keep.iter().any(|kept| kept == name)
 }
 
 /// 拉一次资产列表，按 `uploaded_asset_url` 的口径核对「是不是已经传上去了」。
@@ -1502,6 +1567,15 @@ fn upload_release_payload(
                 "reason": single.get("reason").cloned().unwrap_or(json!("上传失败")),
             });
         }
+        // 切到整包后，清掉上一次「切片」形态残留的 .partNNN
+        prune_stale_release_assets(
+            token,
+            owner,
+            repo_name,
+            release_id,
+            asset_name,
+            &[asset_name.to_string()],
+        );
         return json!({
             "ok": true,
             "url": single.get("url").cloned().unwrap_or(Value::Null),
@@ -1594,6 +1668,12 @@ fn upload_release_payload(
     if parts.is_empty() {
         return json!({ "ok": false, "reason": "切片后没有得到任何分片" });
     }
+    // 切到分片后，清掉上一次「整包」残留的旧资产与多余的旧片（保留本次的 parts）
+    let keep: Vec<String> = parts
+        .iter()
+        .filter_map(|part| part.get("name").and_then(Value::as_str).map(str::to_string))
+        .collect();
+    prune_stale_release_assets(token, owner, repo_name, release_id, asset_name, &keep);
     json!({
         "ok": true,
         "url": parts[0].get("url").cloned().unwrap_or(Value::Null),
@@ -1883,16 +1963,28 @@ mod tests {
             uploaded_asset_url(&starter_only, "mod-1.0.0.zip", 20_400_000, SHA),
             None
         );
-        // 老资产没有 digest：无从确认，不能当成功
-        let no_digest = vec![json!({
+        // 整批都没有 digest（老 GHES 不提供）：退回按尺寸兜底，算成功
+        let no_digest_batch = vec![json!({
             "name": "mod-1.0.0.zip",
             "state": "uploaded",
             "size": 20_400_000u64,
             "browser_download_url": "https://example.invalid/y.zip"
         })];
         assert_eq!(
-            uploaded_asset_url(&no_digest, "mod-1.0.0.zip", 20_400_000, SHA),
-            None
+            uploaded_asset_url(&no_digest_batch, "mod-1.0.0.zip", 20_400_000, SHA).as_deref(),
+            Some("https://example.invalid/y.zip"),
+            "老主机无 digest 时按尺寸兜底"
+        );
+        // 但整批里有别的资产带 digest（主机支持 digest）→ 这条没 digest 的不能复用
+        let mixed = vec![
+            json!({ "name": "x.zip", "state": "uploaded", "size": 1u64, "digest": format!("sha256:{SHA}") }),
+            json!({ "name": "mod-1.0.0.zip", "state": "uploaded", "size": 20_400_000u64,
+                    "browser_download_url": "https://example.invalid/z.zip" }),
+        ];
+        assert_eq!(
+            uploaded_asset_url(&mixed, "mod-1.0.0.zip", 20_400_000, SHA),
+            None,
+            "主机支持 digest 时，缺 digest 的资产不能复用"
         );
         // 空列表（还没有资产）
         assert_eq!(
@@ -1910,6 +2002,41 @@ mod tests {
         assert!(!page_is_full(0), "空页直接停，别翻下去");
         assert_eq!(ASSETS_PAGE_SIZE, 100);
         assert_eq!(ASSETS_MAX_PAGES, 20, "硬上限 20 页 = 2000 条，防无限翻页");
+    }
+
+    /// 切换整包↔分片时，只清理同一 base 名的另一种形态，不碰备份 / 别的版本。
+    #[test]
+    fn is_stale_form_asset_only_matches_same_form() {
+        let keep = vec![
+            "mod-1.0.0.zip.part001".to_string(),
+            "mod-1.0.0.zip.part002".to_string(),
+        ];
+        assert!(!is_stale_form_asset(
+            "mod-1.0.0.zip.part001",
+            "mod-1.0.0.zip",
+            &keep
+        ));
+        assert!(is_stale_form_asset(
+            "mod-1.0.0.zip.part003",
+            "mod-1.0.0.zip",
+            &keep
+        ));
+        assert!(is_stale_form_asset("mod-1.0.0.zip", "mod-1.0.0.zip", &keep));
+        assert!(!is_stale_form_asset(
+            "mod-1.0.0.zip.old-1700000000",
+            "mod-1.0.0.zip",
+            &keep
+        ));
+        assert!(!is_stale_form_asset(
+            "mod-1.0.1.zip",
+            "mod-1.0.0.zip",
+            &keep
+        ));
+        assert!(!is_stale_form_asset(
+            "other.zip.part001",
+            "mod-1.0.0.zip",
+            &keep
+        ));
     }
 
     /// 两个 64 位 hex，分别当「本地哈希」与「线上另一份内容」。
@@ -1985,22 +2112,45 @@ mod tests {
 
     /// 老资产没有 `digest`（字段缺失）时无从确认线上字节，一律退回重传。
     #[test]
-    fn plan_upload_never_reuses_an_asset_without_a_digest() {
-        let no_digest = vec![json!({
+    fn plan_upload_reuse_without_digest_only_when_host_lacks_digest() {
+        let no_digest_only = vec![json!({
             "id": 31i64,
             "name": "mod-1.0.0.zip.part004",
             "state": "uploaded",
             "size": 536_870_912u64,
             "browser_download_url": "https://github.com/o/r/releases/download/v1/mod-1.0.0.zip.part004"
         })];
+        // 整批都没有 digest（老 GHES）：退回按尺寸复用
         assert_eq!(
-            plan_upload(&no_digest, "mod-1.0.0.zip.part004", 536_870_912, LOCAL_SHA),
-            UploadPlan::Park(31)
+            plan_upload(
+                &no_digest_only,
+                "mod-1.0.0.zip.part004",
+                536_870_912,
+                LOCAL_SHA
+            ),
+            UploadPlan::Reuse(
+                "https://github.com/o/r/releases/download/v1/mod-1.0.0.zip.part004".to_string()
+            )
         );
         // 没有同名资产时就是直接传
         assert_eq!(
-            plan_upload(&no_digest, "mod-1.0.0.zip.part005", 536_870_912, LOCAL_SHA),
+            plan_upload(
+                &no_digest_only,
+                "mod-1.0.0.zip.part005",
+                536_870_912,
+                LOCAL_SHA
+            ),
             UploadPlan::Direct
+        );
+        // 整批里有别的资产带 digest（主机支持 digest）：缺 digest 的同名资产得重传
+        let mixed = vec![
+            json!({ "id": 40i64, "name": "other.zip", "state": "uploaded", "size": 1u64, "digest": format!("sha256:{LOCAL_SHA}") }),
+            json!({ "id": 41i64, "name": "mod-1.0.0.zip.part006", "state": "uploaded", "size": 536_870_912u64,
+                    "browser_download_url": "https://example.invalid/p6" }),
+        ];
+        assert_eq!(
+            plan_upload(&mixed, "mod-1.0.0.zip.part006", 536_870_912, LOCAL_SHA),
+            UploadPlan::Park(41)
         );
     }
 

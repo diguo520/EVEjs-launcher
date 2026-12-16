@@ -1,0 +1,65 @@
+{
+  "version": "0.9.2",
+  "changelog": {
+    "zh": [
+      {
+        "type": "fix",
+        "text": "发布/上传更可靠：上传超时不再误报失败，同名同尺寸的其它构建也不会被错当成本次成功"
+      },
+      {
+        "type": "fix",
+        "text": "GitHub 响应较慢时不再空等数小时：上传后等待响应头的预算封顶 15 分钟"
+      },
+      {
+        "type": "fix",
+        "text": "切成整包或切片后，自动清理 Release 上另一种形态的遗留资产"
+      },
+      {
+        "type": "fix",
+        "text": "不支持 digest 的老 GitHub 企业版也能断点续传并确认上传结果"
+      },
+      {
+        "type": "fix",
+        "text": "环境自检「一键修复」改为按顺序逐个执行（原来并发时只有一项能成功）"
+      },
+      {
+        "type": "fix",
+        "text": "新增自定义指令不再误报「该指令已存在」"
+      },
+      {
+        "type": "opt",
+        "text": "精简了一批无用的死代码与重复实现"
+      }
+    ],
+    "en": [
+      {
+        "type": "fix",
+        "text": "More reliable publishing/uploads: upload timeouts are no longer misreported as failures, and a different build with the same name and size is no longer mistaken for success"
+      },
+      {
+        "type": "fix",
+        "text": "No more multi-hour stalls when GitHub is slow: the wait for the response header after uploading is capped at 15 minutes"
+      },
+      {
+        "type": "fix",
+        "text": "After switching between a single package and split chunks, leftover assets of the other form are cleaned up automatically"
+      },
+      {
+        "type": "fix",
+        "text": "Older GitHub Enterprise hosts without digest support can now resume and confirm uploads"
+      },
+      {
+        "type": "fix",
+        "text": "The environment check's fix-all now runs items one by one (previously only one succeeded under concurrent calls)"
+      },
+      {
+        "type": "fix",
+        "text": "Adding a custom command no longer falsely reports that the command already exists"
+      },
+      {
+        "type": "opt",
+        "text": "Removed a batch of dead code and duplicate implementations"
+      }
+    ]
+  }
+}
