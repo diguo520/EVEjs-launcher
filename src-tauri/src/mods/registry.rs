@@ -503,13 +503,14 @@ pub fn download_entry(
     if let Some(parts) = parts_of(entry) {
         return download_parts(entry, &parts, &dest, id, &mut on_progress);
     }
-    let mut urls: Vec<&Value> = entry
+    let mut urls: Vec<Value> = entry
         .get("downloadUrls")
         .and_then(Value::as_array)
         .map(|items| {
             items
                 .iter()
                 .filter(|item| is_secure_url(&url_of(item)))
+                .cloned()
                 .collect()
         })
         .unwrap_or_default();
@@ -541,6 +542,8 @@ pub fn download_entry(
         .unwrap_or_default()
         .trim()
         .to_lowercase();
+
+    add_mirror_candidates(&mut urls, &want);
 
     // 无摘要的多来源残片无法确认来自哪个镜像；进程被杀后留下它，下一轮
     // 不能把它当成本地前缀交给源 0 续传。
@@ -782,7 +785,11 @@ fn download_parts(
             .unwrap_or_default()
             .trim()
             .to_lowercase();
-        let sources = part_sources(part);
+        let mut sources = part_sources(part);
+        add_mirror_candidates(
+            &mut sources,
+            if expect.is_empty() { &want } else { &expect },
+        );
         if sources.is_empty() {
             return json!({ "ok": false, "reason": format!("{label}没有可用的下载地址") });
         }
@@ -982,6 +989,32 @@ fn url_of(item: &Value) -> String {
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_string()
+}
+
+/// 索引里很多 GitHub 条目只登记一个 `github` 源，多节点等于没有备用线路。
+/// 与启动器更新同一套镜像：给 GitHub Release 地址补加速候选，只在有 sha256 时补，
+/// 换了来源也能校验出坏包。
+fn add_mirror_candidates(sources: &mut Vec<Value>, expected_sha256: &str) {
+    if expected_sha256.trim().is_empty() {
+        return;
+    }
+    let mut seen: HashSet<String> = sources.iter().map(url_of).collect();
+    let mut extra = Vec::new();
+    for item in sources.iter() {
+        let url = url_of(item);
+        let priority = item.get("priority").and_then(Value::as_i64).unwrap_or(99);
+        for candidate in crate::updater::download_candidates(&url)
+            .into_iter()
+            .skip(1)
+        {
+            if !seen.insert(candidate.clone()) {
+                continue;
+            }
+            let host = candidate.split('/').nth(2).unwrap_or("镜像").to_string();
+            extra.push(json!({ "mirror": host, "url": candidate, "priority": priority }));
+        }
+    }
+    sources.extend(extra);
 }
 
 /// 记下「这个目录是从模组市场下载安装的」，供已安装详情里的「来源」字段使用。
@@ -2535,6 +2568,39 @@ mod tests {
             json!("https://legacy.example/p")
         );
         assert!(part_sources(&json!({ "url": "http://bad.example/p" })).is_empty());
+    }
+
+    #[test]
+    fn github_only_source_gets_mirror_candidate_when_hash_present() {
+        let mut sources = vec![json!({
+            "mirror": "github",
+            "priority": 1,
+            "url": "https://github.com/o/r/releases/download/v1/a.zip"
+        })];
+        add_mirror_candidates(&mut sources, "abc123");
+        assert_eq!(sources.len(), 2);
+        assert_eq!(sources[1]["mirror"], json!("ghfast.top"));
+        assert_eq!(
+            sources[1]["url"],
+            json!("https://ghfast.top/https://github.com/o/r/releases/download/v1/a.zip")
+        );
+    }
+
+    #[test]
+    fn mirror_candidates_require_a_hash_and_skip_non_github_urls() {
+        let mut unhashed = vec![json!({
+            "mirror": "github",
+            "url": "https://github.com/o/r/releases/download/v1/a.zip"
+        })];
+        add_mirror_candidates(&mut unhashed, "");
+        assert_eq!(unhashed.len(), 1);
+
+        let mut custom = vec![json!({
+            "mirror": "作者站",
+            "url": "https://cdn.example/a.zip"
+        })];
+        add_mirror_candidates(&mut custom, "abc123");
+        assert_eq!(custom.len(), 1);
     }
 
     #[test]

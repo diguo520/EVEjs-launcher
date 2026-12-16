@@ -272,12 +272,9 @@ pub fn run() {
                 });
             }
             let page = resolve_ui_page();
-            // 启动动画带语音：WebView2 默认要用户手势才放音，开机无手势；Tauri 2.11
-            // 没有暴露 autoplay 开关，只能在 WebView 环境创建前用环境变量注入 Chromium 开关。
-            std::env::set_var(
-                "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
-                "--autoplay-policy=no-user-gesture-required",
-            );
+            // 启动动画带语音：WebView2 默认要用户手势才放音。走 builder 的
+            // additional_browser_args，而不是进程级环境变量 —— 后者会覆盖 wry 自己的
+            // 浏览器参数，Edge 159 上实测会让 msedge.dll 启动即 CHECK 崩溃（0x80000003）。
             let mut shell = WebviewWindowBuilder::new(app, "main", WebviewUrl::App(page.into()))
                 .title("EVEJS COMMAND")
                 .inner_size(1360.0, 860.0)
@@ -285,6 +282,7 @@ pub fn run() {
                 .decorations(false)
                 .background_color(tauri::window::Color(11, 17, 32, 255))
                 .visible(false)
+                .additional_browser_args("--autoplay-policy=no-user-gesture-required")
                 .center()
                 // 必须关掉：Tauri 默认开着 WebView 的原生拖放（接文件拖进来那套），
                 // 在 Windows 上它会把 WebView 内的 HTML5 拖拽整个吃掉 ——

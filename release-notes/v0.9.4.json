@@ -1,0 +1,25 @@
+{
+  "version": "0.9.4",
+  "changelog": {
+    "zh": [
+      {
+        "type": "new",
+        "text": "模组下载增加多节点备用源：GitHub 线路超时或失败时自动切换到加速镜像并校验 sha256"
+      },
+      {
+        "type": "fix",
+        "text": "修复部分 Windows 机器上启动器进程在、窗口不显示的问题（WebView2 浏览器参数改为按窗口传入，避免 Edge 159 启动崩溃）"
+      }
+    ],
+    "en": [
+      {
+        "type": "new",
+        "text": "Mod downloads now fall back to mirror sources: when a GitHub line times out or fails, an accelerated mirror is tried and the sha256 is still verified"
+      },
+      {
+        "type": "fix",
+        "text": "Fixed startup with no window on some Windows machines (WebView2 browser args are now passed per window, avoiding a crash in Edge 159)"
+      }
+    ]
+  }
+}

@@ -335,7 +335,7 @@ fn is_github_release_download(url: &str) -> bool {
 
 /// 多来源候选：原地址（官方/自定义）第一，GitHub Release 地址再按顺序追加镜像。
 /// 自定义域名与本地 file:/// 路径不会被第三方前缀改写；空地址没有候选。
-fn download_candidates(url: &str) -> Vec<String> {
+pub(crate) fn download_candidates(url: &str) -> Vec<String> {
     if url.is_empty() {
         return Vec::new();
     }
