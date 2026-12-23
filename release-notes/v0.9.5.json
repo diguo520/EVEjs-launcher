@@ -1,0 +1,41 @@
+{
+  "version": "0.9.5",
+  "changelog": {
+    "zh": [
+      {
+        "type": "fix",
+        "text": "账号列表改为直读底层数据，角色历史数据再多也不会卡到超时（新版服务端的兼容视图不再参与列表查询）"
+      },
+      {
+        "type": "fix",
+        "text": "账号页读取中显示「正在读取」；读取失败会给出原因和重试按钮，不再显示成「玩家账号 0 / 玩家角色 0」"
+      },
+      {
+        "type": "opt",
+        "text": "账号列表只按需读取必要字段和飞船名，减少打开账号页的耗时"
+      },
+      {
+        "type": "opt",
+        "text": "旧服务端（实体表结构）仍沿用原来的读取方式，保持兼容"
+      }
+    ],
+    "en": [
+      {
+        "type": "fix",
+        "text": "The account list now reads the underlying tables directly, so a large character history can no longer make it time out (the new server's compatibility views are no longer used for listing)"
+      },
+      {
+        "type": "fix",
+        "text": "The account page now shows a loading state while reading; on failure it shows the reason and a retry button instead of '0 accounts / 0 characters'"
+      },
+      {
+        "type": "opt",
+        "text": "The list reads only the fields it needs and looks up ship names on demand, reducing the cost of opening the account page"
+      },
+      {
+        "type": "opt",
+        "text": "Older servers (plain table schema) still use the original read path for compatibility"
+      }
+    ]
+  }
+}

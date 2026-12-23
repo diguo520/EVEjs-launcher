@@ -198,40 +198,206 @@ function walletBalanceIndex(db) {
 }
 
 /* ---------------- list ---------------- */
+
+/**
+ * 新版服务端把 characters / items / corporations / alliances 都换成了
+ * 「重建旧 JSON」的兼容视图（sqlite_master.type = 'view'）。角色历史数据一多，
+ * `SELECT key, json FROM characters` 就会慢到把 list 的 60s 预算耗穿。
+ * 有规范化表时直接读少量列；老服务端（实体表）仍走原 JSON 查询。
+ */
+function objectType(db, name) {
+  try {
+    const row = db.prepare("SELECT type FROM sqlite_master WHERE name=?").get(name);
+    return row ? row.type : null;
+  } catch {
+    return null;
+  }
+}
+
+function canReadCharactersLite(db) {
+  if (objectType(db, "character_records") !== "table") return false;
+  try {
+    // 非 record 的老角色只存在于兼容辅助视图里：有就退回完整视图，保证不漏角色
+    if (db.prepare("SELECT 1 FROM character_legacy_auxiliary LIMIT 1").get()) return false;
+  } catch {
+    /* 没有这张表就是没有辅助角色 */
+  }
+  return true;
+}
+
+function readCharacters(db, lite) {
+  if (lite) {
+    const rows = db
+      .prepare(
+        `SELECT legacy_key, account_id, character_name, ship_id, ship_name, ship_type_id,
+                station_id, solar_system_id, world_space_id, security_status,
+                legacy_security_rating, race_id, bloodline_id, gender, corporation_id,
+                alliance_id, legacy_balance_cents, legacy_skill_points
+           FROM character_records`
+      )
+      .all();
+    return rows.map((row) => ({
+      key: row.legacy_key,
+      data: {
+        characterID: row.legacy_key,
+        accountId: row.account_id,
+        characterName: row.character_name,
+        shipID: row.ship_id,
+        shipName: row.ship_name,
+        shipTypeID: row.ship_type_id,
+        stationID: row.station_id,
+        solarSystemID: row.solar_system_id,
+        worldSpaceID: row.world_space_id,
+        securityStatus: row.security_status ?? row.legacy_security_rating,
+        raceID: row.race_id,
+        bloodlineID: row.bloodline_id,
+        gender: row.gender,
+        corporationID: row.corporation_id,
+        allianceID: row.alliance_id,
+        balance: row.legacy_balance_cents == null ? null : row.legacy_balance_cents / 100,
+        skillPoints: row.legacy_skill_points
+      }
+    }));
+  }
+  return db
+    .prepare("SELECT key, json FROM characters")
+    .all()
+    .map((row) => {
+      try {
+        const data = JSON.parse(row.json);
+        return data && typeof data === "object" ? { key: row.key, data } : null;
+      } catch {
+        return null;
+      }
+    })
+    .filter(Boolean);
+}
+
+/** 只取卡片要用的名字 / 简称，不再读整张兼容视图重建 JSON。 */
+function identityMaps(db, lite) {
+  const corporationNames = new Map();
+  const corporationTickers = new Map();
+  const allianceNames = new Map();
+  const allianceTickers = new Map();
+  let corporationsDone = false;
+  if (lite && objectType(db, "corporation_profiles") === "table") {
+    try {
+      for (const row of db
+        .prepare("SELECT corporation_id, corporation_name, ticker_name FROM corporation_profiles")
+        .all()) {
+        const id = row.corporation_id == null ? "" : String(row.corporation_id);
+        if (!id) continue;
+        if (row.corporation_name) corporationNames.set(id, String(row.corporation_name));
+        if (row.ticker_name) corporationTickers.set(id, String(row.ticker_name));
+      }
+      corporationsDone = true;
+    } catch {
+      /* 表结构不符时退回兼容视图 */
+    }
+  }
+  if (!corporationsDone) {
+    for (const [id, name] of nameIndex(db, "corporations", "corporationID", "corporationName")) {
+      corporationNames.set(id, name);
+    }
+    for (const [id, ticker] of nameIndex(db, "corporations", "corporationID", "tickerName")) {
+      corporationTickers.set(id, ticker);
+    }
+  }
+  let alliancesDone = false;
+  if (lite && objectType(db, "alliance_profiles") === "table") {
+    try {
+      for (const row of db
+        .prepare("SELECT alliance_id, alliance_name, short_name FROM alliance_profiles")
+        .all()) {
+        const id = row.alliance_id == null ? "" : String(row.alliance_id);
+        if (!id) continue;
+        if (row.alliance_name) allianceNames.set(id, String(row.alliance_name));
+        if (row.short_name) allianceTickers.set(id, String(row.short_name));
+      }
+      alliancesDone = true;
+    } catch {
+      /* 表结构不符时退回兼容视图 */
+    }
+  }
+  if (!alliancesDone) {
+    for (const [id, name] of nameIndex(db, "alliances", "allianceID", "allianceName")) {
+      allianceNames.set(id, name);
+    }
+    for (const [id, ticker] of nameIndex(db, "alliances", "allianceID", "shortName")) {
+      allianceTickers.set(id, ticker);
+    }
+  }
+  return { corporationNames, corporationTickers, allianceNames, allianceTickers };
+}
+
+/** 只有角色缺 shipName 时才按 shipID 单点查物品名，不再扫整张 items 视图。 */
+function shipNameIndex(db, chars, lite) {
+  const index = new Map();
+  const needs = Array.from(
+    new Set(
+      chars
+        .map((c) => c.data)
+        .filter((d) => !d.shipName && d.shipID)
+        .map((d) => String(d.shipID))
+    )
+  );
+  if (needs.length === 0) return index;
+  const marks = needs.map(() => "?").join(",");
+  try {
+    if (lite && objectType(db, "inventory_items") === "table") {
+      for (const row of db
+        .prepare(`SELECT legacy_key, item_name FROM inventory_items WHERE legacy_key IN (${marks})`)
+        .all(...needs)) {
+        if (row.item_name) index.set(String(row.legacy_key), String(row.item_name));
+      }
+      return index;
+    }
+    for (const row of db
+      .prepare(`SELECT key, json FROM items WHERE key IN (${marks})`)
+      .all(...needs)) {
+      try {
+        const data = JSON.parse(row.json);
+        if (data && data.itemName) index.set(String(row.key), String(data.itemName));
+      } catch {
+        /* 坏行跳过 */
+      }
+    }
+  } catch {
+    /* 物品表不可用：只是少了飞船名兜底，不影响账号列表 */
+  }
+  return index;
+}
+
 function listAccounts(root) {
   const Database = betterSqlite(root);
   const db = new Database(dbOf(root), { readonly: true });
+  const lite = canReadCharactersLite(db);
   const accounts = db.prepare("SELECT key, json FROM accounts").all();
-  const chars = db.prepare("SELECT key, json FROM characters").all();
-  const items = db.prepare("SELECT key, json FROM items").all();
-  // 角色行里只有 corporationID / allianceID，名字得从这两张表反查（拿不到就留空）
-  const corporationNames = nameIndex(db, "corporations", "corporationID", "corporationName");
-  const allianceNames = nameIndex(db, "alliances", "allianceID", "allianceName");
-  // 徽标那枚 20px 小图看不清字，卡片上再给一个短标识（军团 ticker / 联盟简称）
-  const corporationTickers = nameIndex(db, "corporations", "corporationID", "tickerName");
-  const allianceTickers = nameIndex(db, "alliances", "allianceID", "shortName");
+  let chars;
+  try {
+    chars = readCharacters(db, lite);
+  } catch {
+    // 规范化表结构变了：退回兼容视图，慢但能读出来
+    chars = readCharacters(db, false);
+  }
+  const identity = identityMaps(db, lite);
+  const corporationNames = identity.corporationNames;
+  const corporationTickers = identity.corporationTickers;
+  const allianceNames = identity.allianceNames;
+  const allianceTickers = identity.allianceTickers;
   // 钱包真值在 walletAuthorityState（key = "character:<角色ID>"）；characters.balance 只是
   // 建号时的初始值，之后在游戏里赚的钱只写钱包表 —— 两个都读，以钱包为准
   const walletBalances = walletBalanceIndex(db);
+  const itemNames = shipNameIndex(db, chars, lite);
   db.close();
-  const itemNames = new Map();
-  for (const item of items) {
-    try {
-      const data = JSON.parse(item.json);
-      if (data.itemName) itemNames.set(String(item.key), data.itemName);
-    } catch { /* ignore malformed item */ }
-  }
   const out = [];
   for (const a of accounts) {
     let ad;
     try { ad = JSON.parse(a.json); } catch { continue; }
     const roles = chars
-      .map((c) => ({ key: c.key, json: c.json }))
-      .filter((c) => {
-        try { return String(JSON.parse(c.json).accountId) === String(ad.id); } catch { return false; }
-      })
+      .filter((c) => String(c.data.accountId) === String(ad.id))
       .map((c) => {
-        const d = JSON.parse(c.json);
+        const d = c.data;
         const shipName = d.shipName || itemNames.get(String(d.shipID)) || (d.shipTypeID ? `Type ${d.shipTypeID}` : "Unknown");
         // 军团 / 联盟：0 表示"没有"，统一换成 null，界面按"没记录"处理
         const corporationID = asNumber(d.corporationID, 0) || null;

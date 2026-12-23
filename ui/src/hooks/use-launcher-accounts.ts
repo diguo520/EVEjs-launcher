@@ -122,6 +122,10 @@ export interface LauncherAccountsState {
   accounts: Account[]
   stats: AccountStats
   hydrated: boolean
+  /** 正在读取账号列表（首屏、重试期间） */
+  loading: boolean
+  /** 最近一次读取失败的原因；null = 正常 */
+  loadError: string | null
   /** 真后端读不到时（浏览器预览）用种子数据，界面照样能看 */
   offline: boolean
   addAccount: (input: {
@@ -157,8 +161,8 @@ export interface LauncherAccountsState {
   submitCredential: (password: string, remember: boolean) => Promise<Guard>
   /** 关掉输入框（用户放弃），什么都不做 */
   cancelCredential: () => void
-  /** 重新从后端读一遍账号列表 */
-  reload: () => void
+  /** 重新从后端读一遍账号列表；true = 这次读成功 */
+  reload: () => Promise<boolean>
   /** 只刷新 host 写入的在线角色快照，不启动 Node、不读完整账号库 */
   reloadOnline: () => void
   /**
@@ -185,6 +189,8 @@ export function useLauncherAccounts(): LauncherAccountsState {
   /** 等着补密码的账号：本机没存过密文的号，输一次就能进，顺手补存到本机 */
   const [pendingCredential, setPendingCredential] = useState<PendingCredential | null>(null)
   const [hydrated, setHydrated] = useState(false)
+  const [loading, setLoading] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
   /** 本启动器这轮拉起过的角色：accountId → characterId；服务端在线状态不可用时的兜底 */
   const [onlineByAccount, setOnlineByAccount] = useState<Record<string, string>>({})
   /** 军团 / 联盟专属徽标：`kind:id` → data URL（null = 服务端没有专属徽标） */
@@ -249,11 +255,15 @@ export function useLauncherAccounts(): LauncherAccountsState {
     })
   }, [applyOnline, ipc])
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (): Promise<boolean> => {
     if (!ipc) {
       setHydrated(true)
-      return
+      setLoading(false)
+      setLoadError(null)
+      return true
     }
+    setLoading(true)
+    let lastReason = "没有读取到账号列表"
     // 游玩时主服务器/Node 侧车负载高，accounts:list 偶发一次失败就会把账号页显示成空。
     // 这里失败自动重试一次；仍失败则保留旧数据（点“同步”可再试），不要把已有账号清空。
     for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -269,12 +279,19 @@ export function useLauncherAccounts(): LauncherAccountsState {
           }
         })
         setAccounts(mapped)
+        setLoadError(null)
         setHydrated(true)
-        return
+        setLoading(false)
+        return true
       }
+      lastReason = reasonOf(reply, lastReason)
       if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, 1200))
     }
+    // 两次都失败：保留旧数据不动，但把失败原因交给页面显示 —— 不能再装成「0 个账号」
+    setLoadError(lastReason)
     setHydrated(true)
+    setLoading(false)
+    return false
   }, [ipc])
 
   useEffect(() => {
@@ -375,7 +392,7 @@ export function useLauncherAccounts(): LauncherAccountsState {
   const stats = useMemo(() => accountStats(accounts), [accounts])
 
   const reload = useCallback(() => {
-    void load()
+    return load()
   }, [load])
 
   const addAccount = useCallback<LauncherAccountsState["addAccount"]>(
@@ -741,6 +758,8 @@ export function useLauncherAccounts(): LauncherAccountsState {
     accounts,
     stats,
     hydrated,
+    loading,
+    loadError,
     offline: !ipc,
     addAccount,
     createInGame,

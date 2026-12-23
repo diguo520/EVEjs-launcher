@@ -4195,5 +4195,11 @@
   "这页由模组自己的本机面板渲染；若显示空白，请确认模组已启动其面板服务。": "This page is rendered by the mod's own local panel; if it is blank, make sure the mod's panel service is running.",
   "放弃未保存的改动？": "Niet-opgeslagen wijzigingen weggooien?",
   "加载顺序第 {rank} 位，按 Alt 加上下方向键调整": "Laadvolgorde positie {rank}. Gebruik Alt+pijl omhoog/omlaag om te verplaatsen.",
-  "用这份快照覆盖当前数据？": "Huidige gegevens overschrijven met deze snapshot?"
+  "用这份快照覆盖当前数据？": "Huidige gegevens overschrijven met deze snapshot?",
+  "没有读取到账号列表": "Kon de accountlijst niet lezen",
+  "正在读取账号列表…": "Accountlijst laden…",
+  "账号列表读取失败：{reason}": "Accountlijst laden mislukt: {reason}",
+  "账号数据没有丢，只是这次读取没有在时限内完成。": "Je accountgegevens zijn niet verdwenen; deze keer is het lezen alleen niet op tijd klaar.",
+  "账号列表读取失败": "Accountlijst laden mislukt",
+  "账号数据没有丢，可以点「同步」再试一次。": "Je accountgegevens zijn niet verdwenen — klik op 'Synchroniseren' om het opnieuw te proberen."
 }

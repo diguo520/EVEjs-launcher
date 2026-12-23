@@ -4195,5 +4195,11 @@
   "这页由模组自己的本机面板渲染；若显示空白，请确认模组已启动其面板服务。": "This page is rendered by the mod's own local panel; if it is blank, make sure the mod's panel service is running.",
   "放弃未保存的改动？": "Nicht gespeicherte Änderungen verwerfen?",
   "加载顺序第 {rank} 位，按 Alt 加上下方向键调整": "Ladereihenfolge Position {rank}. Mit Alt+Pfeil hoch/runter verschieben.",
-  "用这份快照覆盖当前数据？": "Aktuelle Daten mit diesem Snapshot überschreiben?"
+  "用这份快照覆盖当前数据？": "Aktuelle Daten mit diesem Snapshot überschreiben?",
+  "没有读取到账号列表": "Die Kontoliste konnte nicht gelesen werden",
+  "正在读取账号列表…": "Kontoliste wird geladen…",
+  "账号列表读取失败：{reason}": "Kontoliste konnte nicht geladen werden: {reason}",
+  "账号数据没有丢，只是这次读取没有在时限内完成。": "Ihre Kontodaten sind nicht verloren; dieser Lesevorgang wurde nur nicht rechtzeitig fertig.",
+  "账号列表读取失败": "Kontoliste konnte nicht geladen werden",
+  "账号数据没有丢，可以点「同步」再试一次。": "Ihre Kontodaten sind nicht verloren — klicken Sie auf „Synchronisieren“, um es erneut zu versuchen."
 }

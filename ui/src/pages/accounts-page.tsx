@@ -85,14 +85,49 @@ export function AccountsPage({ store }: { store: LauncherAccountsState }) {
     setVisibleCount(PAGE_SIZE)
   }, [scope, simulationFilter, query, status])
 
+  // 首次读取还没回来：不能先画 0 个账号 / 0 个角色，那会被当成「账号全没了」
+  if (!store.hydrated || (store.loading && allAccounts.length === 0)) {
+    return (
+      <div className="space-y-4">
+        <SectionHeading title="账号管理" sub="// ACCOUNTS & CHARACTERS" />
+        <Panel tag="// ACCOUNTS" title="账号列表">
+          <p className="py-8 text-center text-[12px] text-tertiary">{t("正在读取账号列表…")}</p>
+        </Panel>
+      </div>
+    )
+  }
+
+  // 读取失败且手里没有任何旧数据：如实报错并给重试入口，不显示「尚无账号」
+  if (store.loadError && allAccounts.length === 0) {
+    return (
+      <div className="space-y-4">
+        <SectionHeading title="账号管理" sub="// ACCOUNTS & CHARACTERS" />
+        <Panel tag="// ACCOUNTS" title="账号列表">
+          <div role="alert" className="space-y-3 py-8 text-center text-[12px]">
+            <p className="text-destructive">
+              {t("账号列表读取失败：{reason}", { reason: store.loadError })}
+            </p>
+            <p className="text-tertiary">账号数据没有丢，只是这次读取没有在时限内完成。</p>
+            <Button size="sm" variant="outline" onClick={() => void store.reload()} disabled={store.loading}>
+              {t("重试")}
+            </Button>
+          </div>
+        </Panel>
+      </div>
+    )
+  }
+
   function refresh() {
     setRefreshing(true)
-    store.reload()
-    // 真数据是异步回来的：给一点点时间让列表刷完再收起转圈
-    window.setTimeout(() => {
+    void (async () => {
+      const ok = await store.reload()
       setRefreshing(false)
-      toast.success("账号列表已从服务端同步")
-    }, 700)
+      if (ok) {
+        toast.success("账号列表已从服务端同步")
+      } else {
+        toast.error("账号列表读取失败", { description: "账号数据没有丢，可以点「同步」再试一次。" })
+      }
+    })()
   }
 
   function createAccount(payload: NewAccountPayload) {
@@ -171,6 +206,18 @@ export function AccountsPage({ store }: { store: LauncherAccountsState }) {
           </div>
         }
       />
+
+      {store.loadError ? (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-[12px] text-destructive"
+        >
+          <span>{t("账号列表读取失败：{reason}", { reason: store.loadError })}</span>
+          <button type="button" className="underline" onClick={() => void store.reload()}>
+            {t("重试")}
+          </button>
+        </div>
+      ) : null}
 
       <div className="flex flex-wrap items-center gap-2">
         <Tabs

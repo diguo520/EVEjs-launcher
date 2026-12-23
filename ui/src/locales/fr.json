@@ -4195,5 +4195,11 @@
   "这页由模组自己的本机面板渲染；若显示空白，请确认模组已启动其面板服务。": "This page is rendered by the mod's own local panel; if it is blank, make sure the mod's panel service is running.",
   "放弃未保存的改动？": "Abandonner les modifications non enregistrées ?",
   "加载顺序第 {rank} 位，按 Alt 加上下方向键调整": "Position {rank} dans l'ordre de chargement. Alt+Haut/Bas pour déplacer.",
-  "用这份快照覆盖当前数据？": "Remplacer les données actuelles par cet instantané ?"
+  "用这份快照覆盖当前数据？": "Remplacer les données actuelles par cet instantané ?",
+  "没有读取到账号列表": "Impossible de lire la liste des comptes",
+  "正在读取账号列表…": "Chargement de la liste des comptes…",
+  "账号列表读取失败：{reason}": "Échec du chargement de la liste des comptes : {reason}",
+  "账号数据没有丢，只是这次读取没有在时限内完成。": "Vos données de compte sont intactes ; cette lecture n'a simplement pas abouti à temps.",
+  "账号列表读取失败": "Échec du chargement de la liste des comptes",
+  "账号数据没有丢，可以点「同步」再试一次。": "Vos données de compte sont intactes — cliquez sur « Synchroniser » pour réessayer."
 }

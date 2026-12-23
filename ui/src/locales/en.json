@@ -4195,5 +4195,11 @@
   "这页由模组自己的本机面板渲染；若显示空白，请确认模组已启动其面板服务。": "This page is rendered by the mod's own local panel; if it is blank, make sure the mod's panel service is running.",
   "放弃未保存的改动？": "Discard unsaved changes?",
   "加载顺序第 {rank} 位，按 Alt 加上下方向键调整": "Load order position {rank}. Press Alt+Up/Down to move.",
-  "用这份快照覆盖当前数据？": "Overwrite the current data with this snapshot?"
+  "用这份快照覆盖当前数据？": "Overwrite the current data with this snapshot?",
+  "没有读取到账号列表": "Could not read the account list",
+  "正在读取账号列表…": "Loading accounts…",
+  "账号列表读取失败：{reason}": "Failed to load the account list: {reason}",
+  "账号数据没有丢，只是这次读取没有在时限内完成。": "Your account data is safe; this read just didn't finish in time.",
+  "账号列表读取失败": "Failed to load the account list",
+  "账号数据没有丢，可以点「同步」再试一次。": "Your account data is safe — click Sync to try again."
 }
