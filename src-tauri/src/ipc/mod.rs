@@ -598,7 +598,7 @@ async fn dispatch(
         "author:setName" => Ok(author::set_name(&state.runtime, &arg_str(args, 0))),
         // 导出 / 导入要弹 Win32 原生对话框（主线程），所以是 async
         "author:exportKey" => Ok(author::export_key(app, &state.runtime).await),
-        "author:importKey" => Ok(author::import_key(app, &state.runtime).await),
+        "author:importKey" => Ok(author::import_key(app, &state.runtime, &root).await),
         "author:openKeyFolder" => Ok(author::open_key_folder(app, &state.runtime)),
 
         /* ----------------------------- 数据库管理 ----------------------------- */

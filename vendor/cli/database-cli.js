@@ -157,9 +157,10 @@ function normalizeValue(value) {
 
 function ensureBackup(root, db) {
   const dbPath = dbOf(root);
-  const backup = dbPath + ".launcher-backup";
+  const backup = path.join(backupDirectory(root), "gamestore.sqlite.launcher-backup");
   if (!fs.existsSync(backup)) {
     try { db.pragma("wal_checkpoint(FULL)"); } catch { /* best effort */ }
+    fs.mkdirSync(path.dirname(backup), { recursive: true });
     fs.copyFileSync(dbPath, backup);
   }
   return backup;

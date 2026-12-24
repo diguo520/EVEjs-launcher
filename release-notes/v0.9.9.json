@@ -1,0 +1,33 @@
+{
+  "version": "0.9.9",
+  "changelog": {
+    "zh": [
+      {
+        "type": "fix",
+        "text": "市场更新 MOD 的备份现在写到服务端 __backup\\mods；修复 0.9.8 写到 _launcher\\__backup 的错误位置"
+      },
+      {
+        "type": "fix",
+        "text": "游戏数据自动备份改用服务端根目录，不再报「数据库不存在」而一直备份失败"
+      },
+      {
+        "type": "fix",
+        "text": "作者身份备份与数据库行编辑保护副本也统一进 __backup；迁移会识别并并回 0.9.8 误建的 _launcher\\__backup"
+      }
+    ],
+    "en": [
+      {
+        "type": "fix",
+        "text": "Market mod updates now back up into the server's __backup\\mods; fixes 0.9.8 writing to the wrong _launcher\\__backup path"
+      },
+      {
+        "type": "fix",
+        "text": "Automatic game data backup now uses the server root, so it no longer fails with \"database not found\""
+      },
+      {
+        "type": "fix",
+        "text": "Author identity backups and the database row-edit guard now also live under __backup; migration detects and merges the stray _launcher\\__backup from 0.9.8"
+      }
+    ]
+  }
+}

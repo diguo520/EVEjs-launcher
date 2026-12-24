@@ -134,12 +134,13 @@ fn modified_millis(path: &Path) -> u64 {
 
 /// 待迁移的旧备份（只列出有内容的目录）。
 pub fn legacy_items(repo_root: &Path) -> Vec<LegacyItem> {
-    let fixed: [(&'static str, &'static str, &str); 5] = [
+    let fixed: [(&'static str, &'static str, &str); 6] = [
         ("db", "世界数据库", "__backup/databackup"),
         ("config", "服务端配置", "_local/config-backups"),
         ("store", "商城快照", "_local/gameStore/store-backups"),
         ("mods", "模组备份", "_launcher/temp/mod-backup"),
         ("server-program", "服务端程序备份", "_backup"),
+        ("launcher", "启动器内误建的备份", "_launcher/__backup"),
     ];
     let mut items = Vec::new();
     for (key, label, relative) in fixed {
@@ -306,6 +307,52 @@ pub fn migrate_legacy(repo_root: &Path) -> (Vec<String>, Vec<String>) {
         let _ = fs::remove_dir(&mods_legacy);
     }
 
+    // 0.9.8 早期把备份错写到 <exe>/_launcher/__backup（runtime.root 是 _launcher），一并并回。
+    let launcher_legacy = repo_root.join("_launcher").join("__backup");
+    if launcher_legacy.is_dir() {
+        const CATEGORIES: [&str; 7] = [
+            "db",
+            "config",
+            "store",
+            "world",
+            "mods",
+            "server-program",
+            "identity",
+        ];
+        let mut clean = true;
+        for entry in fs::read_dir(&launcher_legacy)
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            let path = entry.path();
+            let name = entry.file_name().to_string_lossy().to_string();
+            if !path.is_dir() || !CATEGORIES.contains(&name.as_str()) {
+                continue;
+            }
+            let mut moved_all = true;
+            for child in fs::read_dir(&path).into_iter().flatten().flatten() {
+                let child_name = child.file_name().to_string_lossy().to_string();
+                match move_into(&category(repo_root, &name), &child.path(), &child_name) {
+                    Ok(()) => moved.push(format!("{name}/{child_name}")),
+                    Err(err) => {
+                        moved_all = false;
+                        failed.push(format!("{name}/{child_name}: {err}"));
+                    }
+                }
+            }
+            if moved_all {
+                let _ = fs::remove_dir(&path);
+            } else {
+                clean = false;
+            }
+        }
+        // 只剩日志一类散文件时整目录删掉；有未搬成功的就留着不动。
+        if clean {
+            let _ = fs::remove_dir_all(&launcher_legacy);
+        }
+    }
+
     let program_legacy = repo_root.join("_backup");
     if program_legacy.is_dir() {
         for entry in fs::read_dir(&program_legacy)
@@ -406,11 +453,18 @@ mod tests {
             .join("gameStore.bak-2026-12-24T09-45-00");
         fs::create_dir_all(&old_world).unwrap();
         fs::write(old_world.join("gamestore.sqlite"), b"x").unwrap();
+        let wrong_mod = root
+            .join("_launcher")
+            .join("__backup")
+            .join("mods")
+            .join("demo_9.9.9_2026-12-24_000000");
+        fs::create_dir_all(&wrong_mod).unwrap();
+        fs::write(wrong_mod.join("mod.json"), b"{}").unwrap();
 
-        assert_eq!(legacy_items(&root).len(), 3);
+        assert_eq!(legacy_items(&root).len(), 4);
         let (moved, failed) = migrate_legacy(&root);
         assert!(failed.is_empty(), "{failed:?}");
-        assert_eq!(moved.len(), 3);
+        assert_eq!(moved.len(), 4);
         assert!(root
             .join("__backup")
             .join("db")
@@ -418,17 +472,23 @@ mod tests {
             .is_file());
         assert!(!old_db.exists());
         let mods = category(&root, "mods");
-        let mod_name = fs::read_dir(&mods)
+        let mod_names: Vec<String> = fs::read_dir(&mods)
             .unwrap()
             .flatten()
-            .next()
-            .unwrap()
-            .file_name()
-            .to_string_lossy()
-            .to_string();
-        assert!(mod_name.starts_with("evejs-demo_1.2.3_"), "{mod_name}");
+            .map(|entry| entry.file_name().to_string_lossy().to_string())
+            .collect();
+        assert!(
+            mod_names
+                .iter()
+                .any(|name| name.starts_with("evejs-demo_1.2.3_")),
+            "{mod_names:?}"
+        );
         assert!(!old_mod.exists());
         assert!(!old_world.exists());
+        assert!(category(&root, "mods")
+            .join("demo_9.9.9_2026-12-24_000000")
+            .is_dir());
+        assert!(!root.join("_launcher").join("__backup").exists());
         assert!(legacy_items(&root).is_empty());
     }
 }

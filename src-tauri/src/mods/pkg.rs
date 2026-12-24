@@ -850,7 +850,7 @@ pub fn update_mod(repo_root: &Path, zip_path: &str, runtime: &RuntimePaths) -> V
     } else {
         previous.version.clone()
     };
-    let backup_dir = crate::backup::category(&runtime.root, "mods").join(format!(
+    let backup_dir = crate::backup::category(repo_root, "mods").join(format!(
         "{folder}_{previous_version}_{}",
         crate::backup::stamp()
     ));
@@ -950,7 +950,7 @@ pub fn update_mod(repo_root: &Path, zip_path: &str, runtime: &RuntimePaths) -> V
 
     // 每个模组只留最近 2 份旧版本备份。
     crate::backup::prune_prefix_keep(
-        &crate::backup::category(&runtime.root, "mods"),
+        &crate::backup::category(repo_root, "mods"),
         &format!("{folder}_"),
         2,
     );
@@ -1456,6 +1456,10 @@ mod tests {
         // 备份留在 __backup/mods 下
         let backup = PathBuf::from(updated["backupDir"].as_str().unwrap());
         assert!(backup.is_dir());
+        assert!(
+            backup.starts_with(repo.join("__backup").join("mods")),
+            "{backup:?}"
+        );
         assert!(backup.join(scan::LOADER_ENABLED).is_file());
 
         // 未装过的 id → 当作新装

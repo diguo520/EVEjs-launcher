@@ -481,7 +481,7 @@ fn backup_file(source: &Path, destination: &Path) {
     let _ = fs::copy(source, destination);
 }
 
-fn import_from(paths: &RuntimePaths, source: &Path) -> Value {
+fn import_from(paths: &RuntimePaths, repo_root: &Path, source: &Path) -> Value {
     let Ok(content) = fs::read_to_string(source) else {
         return json!({ "ok": false, "reason": "读不到密钥文件（路径无效或没有权限）" });
     };
@@ -509,7 +509,7 @@ fn import_from(paths: &RuntimePaths, source: &Path) -> Value {
     }
 
     let _ = fs::create_dir_all(data_dir(paths));
-    let identity = crate::backup::category(&paths.root, "identity");
+    let identity = crate::backup::category(repo_root, "identity");
     backup_file(&author_file(paths), &identity.join("author.json.bak"));
     backup_file(
         &data_dir(paths).join(key_rel_path(&derived)),
@@ -546,13 +546,13 @@ fn import_from(paths: &RuntimePaths, source: &Path) -> Value {
 }
 
 /// `author:importKey`（弹「打开文件」）
-pub async fn import_key(app: &AppHandle, paths: &RuntimePaths) -> Value {
+pub async fn import_key(app: &AppHandle, paths: &RuntimePaths, repo_root: &Path) -> Value {
     let spec = DialogSpec::open("导入作者密钥")
         .filter("EveJS author key", &[KEY_EXTENSION, "pem", "key"])
         .filter("所有文件", &["*"])
         .initial_dir(data_dir(paths).to_string_lossy().to_string());
     match dialog::pick(app, spec).await {
-        Ok(Some(source)) => import_from(paths, &source),
+        Ok(Some(source)) => import_from(paths, repo_root, &source),
         Ok(None) => json!({ "ok": false, "canceled": true }),
         Err(reason) => json!({ "ok": false, "reason": reason }),
     }
@@ -848,7 +848,7 @@ mod tests {
         assert!(text.contains("-----BEGIN PRIVATE KEY-----"));
 
         // 导入到另一台「机器」，keyId / id 必须原样还原
-        let imported = import_from(&target, &file);
+        let imported = import_from(&target, &target.root, &file);
         assert_eq!(imported["ok"], json!(true));
         assert_eq!(imported["keyId"], json!(key_id));
         let restored = get_state(&target);
@@ -865,16 +865,16 @@ mod tests {
     #[test]
     fn import_rejects_unsupported_and_mismatched_files() {
         let paths = temp_paths("import-bad");
-        let missing = import_from(&paths, Path::new("Z:\\nope\\none.eve-key"));
+        let missing = import_from(&paths, &paths.root, Path::new("Z:\\nope\\none.eve-key"));
         assert_eq!(missing["ok"], json!(false));
 
         let junk = paths.root.join("junk.eve-key");
         fs::write(&junk, "hello").unwrap();
-        assert_eq!(import_from(&paths, &junk)["ok"], json!(false));
+        assert_eq!(import_from(&paths, &paths.root, &junk)["ok"], json!(false));
 
         let wrong_id = paths.root.join("mismatch.eve-key");
         fs::write(&wrong_id, format!("# keyId: 000000000000\n{GOLDEN_PEM}")).unwrap();
-        let result = import_from(&paths, &wrong_id);
+        let result = import_from(&paths, &paths.root, &wrong_id);
         assert_eq!(result["ok"], json!(false));
         assert!(
             result["reason"].as_str().unwrap().contains("不一致"),

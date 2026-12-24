@@ -31,7 +31,7 @@ fn tick(app: &tauri::AppHandle) {
     let Some(state) = app.try_state::<crate::AppState>() else {
         return;
     };
-    let root = state.runtime.root.clone();
+    let root = state.repo_root();
     let settings = crate::config::read_settings(&state.runtime.settings_file());
     let enabled = settings
         .get("autoBackup")

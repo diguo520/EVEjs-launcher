@@ -253,7 +253,7 @@ function commandSave(root, rawStdin) {
  *
  * 默认值只在服务端 schema 里，这里不抄第二套：拿 getConfigStateSnapshot().defaults
  * 当整份 patch 交给 saveConfig，由服务端校验 + 原子写回。写前整份备份到
- * _local/config-backups/reset-<时间戳>/，失败不动盘。
+ * __backup/config/<时间戳>_reset/，失败不动盘。
  */
 function commandReset(root) {
   const loaded = loadManager(root);
