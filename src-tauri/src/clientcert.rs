@@ -292,6 +292,7 @@ async fn prepare_client_ini(root: &Path, client_path: &str) -> Result<(), String
             "服务端目录里没有 ClientPreparation.ps1（无法应用 start.ini 设置）".to_string(),
         );
     }
+    let _ = crate::ps_script::ensure_bom(&prep);
     let script = format!(
         ". {}; Set-EvEJSClientIni -Path {}",
         ps_literal(&prep.to_string_lossy()),

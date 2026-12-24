@@ -391,6 +391,9 @@ async fn run_setup(
     log_path: &Path,
     cancel_file: &Path,
 ) -> Result<(i32, String), String> {
+    // 包内 ps1 可能是 LF 无 BOM，中文系统下 PowerShell 5.1 按 GBK 读会解析失败；先补 BOM。
+    crate::ps_script::ensure_bom_tree(&root.join("tools"));
+    crate::ps_script::ensure_bom_tree(&root.join("externalservices"));
     let args = setup_arguments(root, options, cancel_file);
     let mut command = tokio::process::Command::new("powershell.exe");
     command

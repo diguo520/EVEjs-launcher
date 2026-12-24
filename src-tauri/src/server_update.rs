@@ -649,6 +649,8 @@ async fn run_updater(
     root: &Path,
     zip: &Path,
 ) -> Result<UpdaterOutcome, String> {
+    // 包内 ps1 可能是 LF 无 BOM，中文系统下 PowerShell 5.1 按 GBK 读会解析失败；先补 BOM。
+    crate::ps_script::ensure_bom_tree(&root.join("tools"));
     let mut command = tokio::process::Command::new("powershell.exe");
     command
         .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
@@ -699,6 +701,8 @@ async fn run_setup(app: &AppHandle, root: &Path) -> Result<(), String> {
             setup.to_string_lossy()
         ));
     }
+    // 更新器刚换进来的新版 ps1 仍是 LF 无 BOM，续跑前同样要补。
+    let _ = crate::ps_script::ensure_bom(&setup);
     let mut command = tokio::process::Command::new("powershell.exe");
     command
         .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])

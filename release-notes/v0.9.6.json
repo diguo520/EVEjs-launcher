@@ -1,0 +1,25 @@
+{
+  "version": "0.9.6",
+  "changelog": {
+    "zh": [
+      {
+        "type": "fix",
+        "text": "修复服务端部署环境检查与在线升级卡在「设置未完成（exit 1）」：发布包里的 PowerShell 脚本是不带 BOM 的 UTF-8 时，中文系统会按 GBK 解析出错（UnexpectedToken）"
+      },
+      {
+        "type": "fix",
+        "text": "启动器在运行发布包脚本前自动补 UTF-8 BOM，部署检查、升级后的「继续设置」以及客户端证书/设置脚本都能正常执行"
+      }
+    ],
+    "en": [
+      {
+        "type": "fix",
+        "text": "Fixed server deployment checks and online upgrades getting stuck at \"setup not finished (exit 1)\": when the release's PowerShell scripts are UTF-8 without BOM, a Chinese-locale system decodes them as GBK and fails (UnexpectedToken)"
+      },
+      {
+        "type": "fix",
+        "text": "The launcher now adds a UTF-8 BOM to release scripts before running them, so deploy checks, the post-upgrade resume-setup step, and client certificate/settings scripts all run correctly"
+      }
+    ]
+  }
+}

@@ -1425,6 +1425,8 @@ pub(crate) async fn run_client_setup_script(
     args: Vec<String>,
     extra_env: Vec<(String, String)>,
 ) -> Result<String, String> {
+    // 发布包里的 ps1 可能 LF 无 BOM，中文系统下 PowerShell 5.1 按 GBK 读会解析失败。
+    let _ = crate::ps_script::ensure_bom(script);
     let mut command = tokio::process::Command::new("powershell.exe");
     command
         .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])

@@ -25,7 +25,7 @@
       "phase": "3-4",
       "platform": "win32",
       "repoRoot": "<abs-path>",
-      "version": "0.9.5"
+      "version": "0.9.6"
     },
     "config:get": {
       "client": {
@@ -72,7 +72,7 @@
         {
           "key": "rust",
           "label": "Rust / Cargo 工具链",
-          "message": "rustc 1.98.1 (48a229cea 2026-09-01) · cargo 1.98.1 (797e8a9bc 2026-08-05)",
+          "message": "rustc 1.100.1 (20ddd0171 2026-11-25) · cargo 1.100.1 (3acc79c0c 2026-11-05)",
           "ok": true
         },
         {
@@ -178,10 +178,10 @@
       "supported": true
     },
     "metrics:get": {
-      "cpuPercent": 22.9351806640625,
+      "cpuPercent": 52.58981704711914,
       "diskRoot": "<abs-path>",
       "diskTotalGB": 976.5624961853028,
-      "diskUsedGB": 883.3325157165527,
+      "diskUsedGB": 850.6526908874512,
       "gpuDedicatedTotalGB": null,
       "gpuDedicatedUsedGB": null,
       "gpuMemoryTotalGB": null,
@@ -189,38 +189,38 @@
       "gpuPercent": null,
       "gpuSharedUsedGB": null,
       "memTotalGB": 31.855934143066406,
-      "memUsedGB": 10.887123107910156,
+      "memUsedGB": 19.308006286621097,
       "netBytesPerSec": 0,
       "virtualMemTotalGB": 36.605934143066406,
-      "virtualMemUsedGB": 20.04189682006836,
+      "virtualMemUsedGB": 28.064701080322266,
       "volumes": [
         {
-          "freeGB": 55.10268783569336,
-          "percent": 75.21745191218491,
+          "freeGB": 43.8520622253418,
+          "percent": 80.27744410417982,
           "root": "<abs-path>",
           "totalGB": 222.3447227478027,
-          "usedGB": 167.24203491210938
+          "usedGB": 178.49266052246094
         },
         {
-          "freeGB": 136.89017486572266,
-          "percent": 53.274819704099215,
+          "freeGB": 136.66265106201172,
+          "percent": 53.35248116344376,
           "root": "<abs-path>",
           "totalGB": 292.96874618530273,
-          "usedGB": 156.07857131958008
+          "usedGB": 156.30609512329102
         },
         {
-          "freeGB": 93.22998046875,
-          "percent": 90.453249962708,
+          "freeGB": 125.90980529785156,
+          "percent": 87.10683588713609,
           "root": "<abs-path>",
           "totalGB": 976.5624961853028,
-          "usedGB": 883.3325157165527
+          "usedGB": 850.6526908874512
         },
         {
-          "freeGB": 281.4823112487793,
-          "percent": 88.5412081764804,
+          "freeGB": 229.0217170715332,
+          "percent": 90.6768131633384,
           "root": "<abs-path>",
           "totalGB": 2456.4746055603027,
-          "usedGB": 2174.992294311523
+          "usedGB": 2227.4528884887695
         }
       ]
     },
@@ -348,7 +348,7 @@
     "terminal:input": null,
     "terminal:resize": null,
     "update:state": {
-      "currentVersion": "0.9.5",
+      "currentVersion": "0.9.6",
       "state": "idle"
     }
   }

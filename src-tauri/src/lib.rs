@@ -41,6 +41,7 @@ pub mod net;
 pub mod oscrypt;
 pub mod piloteditor;
 pub mod process;
+pub mod ps_script;
 pub mod pty;
 pub mod remote_linux;
 pub mod runtime;

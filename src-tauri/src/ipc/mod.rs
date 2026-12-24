@@ -1148,6 +1148,7 @@ async fn repair_client_display(root: &Path) -> Value {
     if !script.is_file() {
         return json!({ "ok": false, "reason": "未找到 PrepareClientSettings.ps1" });
     }
+    let _ = crate::ps_script::ensure_bom(&script);
 
     let mut command = tokio::process::Command::new("powershell.exe");
     command
