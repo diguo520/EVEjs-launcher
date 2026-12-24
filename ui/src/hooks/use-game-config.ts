@@ -15,7 +15,7 @@ import {
 export interface GameConfigSaveReply {
   ok: boolean
   reason?: string
-  /** 写前备份落在服务端 _local/config-backups/ 下的目录 */
+  /** 写前备份落在服务端 __backup/config/ 下的目录 */
   backupDir?: string
   /** 这次实际改写了哪几个域文件 */
   saved?: string[]

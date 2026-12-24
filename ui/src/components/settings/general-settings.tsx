@@ -3,6 +3,7 @@ import { toast } from "sonner"
 
 import { Panel } from "@/components/common/panel"
 import { Badge } from "@/components/ui/badge"
+import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { startMarketOf } from "@/lib/config-map"
 import { GUIDE_ENABLED_KEY, readGuideEnabled, writeGuideEnabled } from "@/lib/guide-setting"
@@ -55,10 +56,10 @@ const SETTINGS: SettingDef[] = [
   },
   {
     key: "autoBackup",
-    label: "每日自动备份",
-    hint: "每天 03:00 EVE 时间归档世界存档",
+    label: "游戏数据自动备份",
+    hint: "按设定间隔自动备份世界存档（SQLite），备份保存在服务端 __backup 目录",
     def: true,
-    wired: false,
+    wired: true,
   },
   {
     key: "experimental",
@@ -97,6 +98,7 @@ export function GeneralSettings() {
     splash: readSplashEnabled(),
     experimental: readGuideEnabled(),
   }))
+  const [backupDays, setBackupDays] = useState(7)
 
   useEffect(() => {
     if (!ipc) return
@@ -105,10 +107,16 @@ export function GeneralSettings() {
       setValues((prev) => ({
         ...prev,
         startMarket: startMarketOf(settings),
+        autoBackup:
+          (settings as Record<string, unknown>).autoBackup === undefined
+            ? true
+            : Boolean((settings as Record<string, unknown>).autoBackup),
         // closeAction 是字符串（ask / tray / exit）而不是布尔：这里只映射「托盘化」这一态
         closeAction:
           String((settings as Record<string, unknown>).closeAction ?? "") === "tray",
       }))
+      const days = Number((settings as Record<string, unknown>).autoBackupDays ?? 7)
+      if (Number.isFinite(days)) setBackupDays(Math.min(365, Math.max(1, Math.floor(days))))
     })
   }, [ipc])
 
@@ -138,6 +146,15 @@ export function GeneralSettings() {
     })
   }
 
+  async function changeBackupDays(raw: string) {
+    const days = Math.min(365, Math.max(1, Math.floor(Number(raw) || 7)))
+    setBackupDays(days)
+    const reply = await callOr<RawAck>("settingsSet", null, { autoBackupDays: days })
+    if (!reply?.ok) {
+      toast.error("设置没能写入", { description: reply?.reason ?? "后端没说明原因" })
+    }
+  }
+
   return (
     <Panel
       tag="// GENERAL"
@@ -158,12 +175,33 @@ export function GeneralSettings() {
                 : t("{hint} · 现役后端还没有这个设置项", { hint: item.hint })}
             </p>
           </div>
-          <Switch
-            checked={values[item.key]}
-            disabled={!item.wired && !item.localKey}
-            onCheckedChange={(v) => void toggle(item, v)}
-            aria-label={item.label}
-          />
+          {item.key === "autoBackup" && values.autoBackup ? (
+            <div className="flex items-center gap-2">
+              <Input
+                type="number"
+                min={1}
+                max={365}
+                value={backupDays}
+                onChange={(event) => void changeBackupDays(event.target.value)}
+                className="h-8 w-16 text-right"
+                aria-label="备份间隔（天）"
+              />
+              <span className="text-[11px] text-tertiary">天</span>
+              <Switch
+                checked={values[item.key]}
+                disabled={!item.wired && !item.localKey}
+                onCheckedChange={(v) => void toggle(item, v)}
+                aria-label={item.label}
+              />
+            </div>
+          ) : (
+            <Switch
+              checked={values[item.key]}
+              disabled={!item.wired && !item.localKey}
+              onCheckedChange={(v) => void toggle(item, v)}
+              aria-label={item.label}
+            />
+          )}
         </div>
       ))}
     </Panel>

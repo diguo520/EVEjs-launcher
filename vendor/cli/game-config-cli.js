@@ -122,10 +122,35 @@ function projectState(manager) {
   };
 }
 
-/** 写前备份：整份 config/*.json 拷到 _local/config-backups/gameconfig-<时间戳>/ */
+/** 统一备份时间前缀 `YYYY-MM-DD_HHMMSS`（UTC）。 */
+function configStamp() {
+  return new Date().toISOString().slice(0, 19).replace("T", "_").replace(/:/g, "");
+}
+
+/** 只留最近 30 份配置备份。 */
+function pruneConfigBackups(directory, keep = 30) {
+  if (!fs.existsSync(directory)) return;
+  const dirs = fs
+    .readdirSync(directory, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => {
+      const target = path.join(directory, entry.name);
+      return { target, at: fs.statSync(target).mtimeMs };
+    })
+    .sort((left, right) => right.at - left.at);
+  for (const item of dirs.slice(keep)) {
+    try {
+      fs.rmSync(item.target, { recursive: true, force: true });
+    } catch {
+      /* 清理失败不影响这次备份 */
+    }
+  }
+}
+
+/** 写前备份：整份 config/*.json 拷到 __backup/config/<时间戳>_<label>/ */
 function backupConfigs(root, files, label) {
-  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-  const dir = path.join(root, "_local", "config-backups", (label || "gameconfig") + "-" + stamp);
+  const dir = path.join(root, "__backup", "config", configStamp() + "_" + (label || "gameconfig"));
+  const parent = path.dirname(dir);
   fs.mkdirSync(dir, { recursive: true });
   const copied = [];
   for (const domain of Object.keys(files)) {
@@ -135,6 +160,7 @@ function backupConfigs(root, files, label) {
       copied.push(domain);
     }
   }
+  pruneConfigBackups(parent);
   return { dir: dir, copied: copied };
 }
 

@@ -250,7 +250,7 @@ export function DangerZone() {
         actionLabel="重置配置"
         tone="warning"
         confirmTitle="重置配置"
-        confirmDesc="服务端的 config 域会写回默认值；当前值会整份备份到 _local/config-backups，随时可以拿回来。"
+        confirmDesc="服务端的 config 域会写回默认值；当前值会整份备份到服务端 __backup 目录，随时可以拿回来。"
         busy={busy !== null}
         onConfirm={() =>
           void run("config", "dangerResetConfig", "重置配置失败", (reply) =>

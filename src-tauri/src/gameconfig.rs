@@ -5,7 +5,7 @@
 //! schema 之后两边必然漂移。所以这里只做搬运，真正的规则由随包侧车
 //! `vendor/cli/game-config-cli.js` 调用服务端自己的 manager 执行。
 //!
-//! 副作用边界：**只写 `config/*.json`**（写前先整份备份到 `_local/config-backups/`），
+//! 副作用边界：**只写 `config/*.json`**（写前先整份备份到 `__backup/config/`），
 //! 不碰 `server/` 下的任何源码，也不碰 `config/version.json` 的版本号。
 use serde_json::{json, Map, Value};
 use std::path::Path;

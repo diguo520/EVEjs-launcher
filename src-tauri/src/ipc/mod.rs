@@ -437,6 +437,38 @@ async fn dispatch(
             )))
         }
 
+        /* ------------------------------ 旧备份迁移 ------------------------------ */
+        "backup:migrateStatus" => {
+            let items = crate::backup::legacy_items(&root);
+            let entries: usize = items.iter().map(|item| item.entries).sum();
+            let rows: Vec<Value> = items
+                .iter()
+                .map(|item| {
+                    json!({
+                        "key": item.key,
+                        "label": item.label,
+                        "path": item.path.to_string_lossy(),
+                        "entries": item.entries,
+                    })
+                })
+                .collect();
+            Ok(json!({
+                "ok": true,
+                "pending": !items.is_empty(),
+                "entries": entries,
+                "items": rows,
+            }))
+        }
+        "backup:migrate" => {
+            let (moved, failed) = crate::backup::migrate_legacy(&root);
+            Ok(json!({
+                "ok": failed.is_empty(),
+                "moved": moved,
+                "failed": failed,
+                "reason": if failed.is_empty() { Value::Null } else { json!(failed.join("; ")) },
+            }))
+        }
+
         /* ------------------------------ 危险操作 ------------------------------ */
         // 都有磁盘副作用，实现在 src-tauri/src/danger.rs：
         // 清空缓存只删白名单里的联网快照（保留 Local State），重置配置由服务端写回默认值，

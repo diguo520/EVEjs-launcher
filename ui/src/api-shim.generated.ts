@@ -1,6 +1,6 @@
 /* 由 scripts/gen-contract.mjs 生成 —— 请勿手改。源: contract/ipc-channels.json */
 /* 抽取源: E:\Games\EveJS-v0.12.8\launcher\launcher */
-/* 生成时间: 2026-12-01T06:34:22.052Z */
+/* 生成时间: 2026-12-24T02:47:17.465Z */
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
@@ -200,6 +200,8 @@ export const api = {
   updateCheck: (): Promise<unknown> => request("update:check", []),
   updateDownload: (): Promise<unknown> => request("update:download", []),
   updateState: (): Promise<unknown> => request("update:state", []),
+  backupMigrateStatus: (): Promise<unknown> => request("backup:migrateStatus", []),
+  backupMigrate: (): Promise<unknown> => request("backup:migrate", []),
   modsMarketCancel: (id: string): void => fire("mods:marketCancel", [id]),
   terminalInput: (tabId: string, data: string): void => fire("terminal:input", [tabId, data]),
   terminalResize: (tabId: string, cols: number, rows: number): void => fire("terminal:resize", [tabId, cols, rows]),

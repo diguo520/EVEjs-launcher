@@ -432,6 +432,8 @@ async fn apply_inner(
                 return json!({ "ok": false, "reason": format!("服务端更新失败：{err}") });
             }
         };
+        // 上游更新器把旧程序放在 `_backup/pre-update-*`；统一归并进 `__backup/server-program`。
+        relocate_program_backups(root);
         if let UpdaterOutcome::SetupPending(detail) = outcome {
             emit_update_progress(
                 app,
@@ -664,6 +666,7 @@ async fn run_updater(
             "-Mode",
             "auto",
         ]);
+    crate::net::apply_system_proxy(&mut command);
     let result = run_streamed(
         app,
         &mut command,
@@ -692,6 +695,34 @@ async fn run_updater(
     }
 }
 
+/// 把更新器留下的 `_backup/pre-update-*` 搬进 `__backup/server-program`，保留最近 3 个。
+fn relocate_program_backups(root: &Path) {
+    let legacy = root.join("_backup");
+    let Ok(entries) = fs::read_dir(&legacy) else {
+        return;
+    };
+    let dest = crate::backup::category(root, "server-program");
+    let mut moved = false;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy().to_string();
+        if !path.is_dir() || !name.starts_with("pre-update-") {
+            continue;
+        }
+        if fs::create_dir_all(&dest).is_err() {
+            return;
+        }
+        let target = dest.join(format!("{}_{}", crate::backup::stamp(), name));
+        if fs::rename(&path, &target).is_ok() {
+            moved = true;
+        }
+    }
+    if moved {
+        let _ = fs::remove_dir(&legacy);
+        crate::backup::prune_keep(&dest, 3);
+    }
+}
+
 /// 续跑新版 Setup 的服务端侧阶段；不跑客户端/市场/证书，避免用户没准备新客户端时再次卡住。
 async fn run_setup(app: &AppHandle, root: &Path) -> Result<(), String> {
     let setup = root.join(SETUP_SCRIPT);
@@ -715,6 +746,7 @@ async fn run_setup(app: &AppHandle, root: &Path) -> Result<(), String> {
             "-Only",
             SETUP_ONLY_PHASES,
         ]);
+    crate::net::apply_system_proxy(&mut command);
     let result = run_streamed(
         app,
         &mut command,
@@ -737,6 +769,7 @@ async fn run_setup(app: &AppHandle, root: &Path) -> Result<(), String> {
 
 async fn run_npm_install(dir: &Path) -> Result<(), String> {
     let mut command = tokio::process::Command::new("npm");
+    crate::net::apply_system_proxy(&mut command);
     command
         .arg("install")
         .current_dir(dir)

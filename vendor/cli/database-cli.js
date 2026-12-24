@@ -224,18 +224,18 @@ function deleteRow(root, table, values) {
 }
 
 function backupDirectory(root) {
-  return path.join(root, "__backup", "databackup");
+  return path.join(root, "__backup", "db");
 }
 
+/** 统一备份时间前缀 `YYYY-MM-DD_HHMMSS`（UTC，可排序）。 */
 function backupTimestamp(date = new Date()) {
-  const pad = (value) => String(value).padStart(2, "0");
-  return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`;
+  return date.toISOString().slice(0, 19).replace("T", "_").replace(/:/g, "");
 }
 
 function uniqueBackupPath(root, prefix) {
   const directory = backupDirectory(root);
   fs.mkdirSync(directory, { recursive: true });
-  const base = `${prefix}-${backupTimestamp()}`;
+  const base = `${backupTimestamp()}_${prefix}`;
   let candidate = path.join(directory, `${base}.sqlite.bak`);
   let suffix = 1;
   while (fs.existsSync(candidate)) {
@@ -243,6 +243,28 @@ function uniqueBackupPath(root, prefix) {
     suffix += 1;
   }
   return candidate;
+}
+
+const BACKUP_RETENTION = 20;
+/** 只留最近 20 份数据库备份。 */
+function pruneBackups(root, keep = BACKUP_RETENTION) {
+  const directory = backupDirectory(root);
+  if (!fs.existsSync(directory)) return;
+  const files = fs
+    .readdirSync(directory)
+    .filter((name) => name.endsWith(".sqlite.bak"))
+    .map((name) => {
+      const file = path.join(directory, name);
+      return { file, at: fs.statSync(file).mtimeMs };
+    })
+    .sort((left, right) => right.at - left.at);
+  for (const item of files.slice(keep)) {
+    try {
+      fs.unlinkSync(item.file);
+    } catch {
+      /* 清理失败不影响这次备份 */
+    }
+  }
 }
 
 async function createBackup(root, prefix = "gamestore") {
@@ -256,6 +278,7 @@ async function createBackup(root, prefix = "gamestore") {
   } finally {
     db.close();
   }
+  pruneBackups(root);
   const stat = fs.statSync(destination);
   return {
     ok: true,

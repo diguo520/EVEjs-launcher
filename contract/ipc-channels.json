@@ -1,13 +1,13 @@
 {
   "generatedFrom": "E:\\Games\\EveJS-v0.12.8\\launcher\\launcher",
-  "generatedAt": "2026-12-01T06:34:22.052Z",
+  "generatedAt": "2026-12-24T02:47:17.465Z",
   "counts": {
-    "invoke": 164,
+    "invoke": 166,
     "send": 8,
     "events": 12,
-    "requests": 172,
+    "requests": 174,
     "registered": 84,
-    "apiTotal": 184
+    "apiTotal": 186
   },
   "invoke": [
     {
@@ -1381,6 +1381,20 @@
     {
       "api": "updateState",
       "channel": "update:state",
+      "kind": "invoke",
+      "signature": "",
+      "params": []
+    },
+    {
+      "api": "backupMigrateStatus",
+      "channel": "backup:migrateStatus",
+      "kind": "invoke",
+      "signature": "",
+      "params": []
+    },
+    {
+      "api": "backupMigrate",
+      "channel": "backup:migrate",
       "kind": "invoke",
       "signature": "",
       "params": []

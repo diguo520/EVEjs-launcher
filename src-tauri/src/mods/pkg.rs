@@ -761,7 +761,7 @@ pub fn import_mod_zip(repo_root: &Path, zip_path: &str, runtime: &RuntimePaths) 
 ///
 /// 步骤：解包到临时目录读清单 → 备份旧目录 → 导入新包 → 还原启用状态 →
 /// 还原用户私有数据 → 还原排序位置。
-/// 备份留在 `_launcher/temp/mod-backup/`，失败可人工回滚。
+/// 备份留在 `__backup/mods/`，失败可人工回滚。
 pub fn update_mod(repo_root: &Path, zip_path: &str, runtime: &RuntimePaths) -> Value {
     let raw = zip_path.trim();
     let zip = Path::new(raw);
@@ -850,10 +850,10 @@ pub fn update_mod(repo_root: &Path, zip_path: &str, runtime: &RuntimePaths) -> V
     } else {
         previous.version.clone()
     };
-    let backup_dir = runtime
-        .temp
-        .join("mod-backup")
-        .join(format!("{folder}-{previous_version}-{}", temp_suffix()));
+    let backup_dir = crate::backup::category(&runtime.root, "mods").join(format!(
+        "{folder}_{previous_version}_{}",
+        crate::backup::stamp()
+    ));
     let backup = (|| -> std::io::Result<()> {
         if let Some(parent) = backup_dir.parent() {
             fs::create_dir_all(parent)?;
@@ -948,6 +948,12 @@ pub fn update_mod(repo_root: &Path, zip_path: &str, runtime: &RuntimePaths) -> V
         let _ = plan::set_mod_order(runtime, &next);
     }
 
+    // 每个模组只留最近 2 份旧版本备份。
+    crate::backup::prune_prefix_keep(
+        &crate::backup::category(&runtime.root, "mods"),
+        &format!("{folder}_"),
+        2,
+    );
     result_obj(vec![
         ("ok", json!(true)),
         ("id", json!(id)),
@@ -1447,7 +1453,7 @@ mod tests {
             plan::read_mod_order(&runtime),
             vec!["other".to_string(), "demo.mod".to_string()]
         );
-        // 备份留在 _launcher/temp/mod-backup 下
+        // 备份留在 __backup/mods 下
         let backup = PathBuf::from(updated["backupDir"].as_str().unwrap());
         assert!(backup.is_dir());
         assert!(backup.join(scan::LOADER_ENABLED).is_file());

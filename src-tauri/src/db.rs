@@ -59,13 +59,14 @@ pub async fn table(repo_root: &Path, table: &str, limit: u32, offset: u32, searc
 }
 
 pub async fn backup(repo_root: &Path) -> Value {
+    backup_named(repo_root, "manual").await
+}
+
+/// 指定原因的数据库备份（`manual` / `auto` 等），统一落在 `__backup/db`。
+pub async fn backup_named(repo_root: &Path, reason: &str) -> Value {
     call(
         repo_root,
-        vec![
-            arg("backup"),
-            arg(repo_root.to_string_lossy()),
-            arg("gamestore"),
-        ],
+        vec![arg("backup"), arg(repo_root.to_string_lossy()), arg(reason)],
     )
     .await
 }

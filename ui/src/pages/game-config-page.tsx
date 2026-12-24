@@ -116,7 +116,7 @@ export function GameConfigPage() {
         <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-warning" />
         <p className="text-[11px] leading-relaxed text-muted-foreground">
           {t(
-            "改动写入服务端 config/ 后，除玩家连接令牌外都需要重启主服务器才生效。保存前会自动整份备份到 _local/config-backups/。"
+            "改动写入服务端 config/ 后，除玩家连接令牌外都需要重启主服务器才生效。保存前会自动整份备份到服务端 __backup 目录。"
           )}
         </p>
       </div>

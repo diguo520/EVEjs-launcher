@@ -1,6 +1,6 @@
 //! 由 scripts/gen-contract.mjs 生成 —— 请勿手改。源: contract/ipc-channels.json
 //! 抽取源: E:\Games\EveJS-v0.12.8\launcher\launcher
-//! 生成时间: 2026-12-01T06:34:22.052Z
+//! 生成时间: 2026-12-24T02:47:17.465Z
 
 #![allow(dead_code)]
 
@@ -18,7 +18,7 @@ pub struct ChannelSpec {
     pub kind: ChannelKind,
 }
 
-pub const REQUEST_COUNT: usize = 172;
+pub const REQUEST_COUNT: usize = 174;
 pub const EVENT_COUNT: usize = 12;
 
 #[rustfmt::skip]
@@ -43,6 +43,8 @@ pub const CHANNELS: &[ChannelSpec] = &[
     ChannelSpec { channel: "author:importKey", api: "authorImportKey", kind: ChannelKind::Invoke },
     ChannelSpec { channel: "author:openKeyFolder", api: "authorOpenKeyFolder", kind: ChannelKind::Invoke },
     ChannelSpec { channel: "author:setName", api: "authorSetName", kind: ChannelKind::Invoke },
+    ChannelSpec { channel: "backup:migrate", api: "backupMigrate", kind: ChannelKind::Invoke },
+    ChannelSpec { channel: "backup:migrateStatus", api: "backupMigrateStatus", kind: ChannelKind::Invoke },
     ChannelSpec { channel: "cert:ensure", api: "certEnsure", kind: ChannelKind::Invoke },
     ChannelSpec { channel: "config:get", api: "getConfig", kind: ChannelKind::Invoke },
     ChannelSpec { channel: "config:repairClientDisplay", api: "configRepairClientDisplay", kind: ChannelKind::Invoke },

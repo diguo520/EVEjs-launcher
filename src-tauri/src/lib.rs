@@ -12,6 +12,8 @@
 pub mod accounts;
 pub mod alliance_logo;
 pub mod author;
+pub mod autobackup;
+pub mod backup;
 pub mod client_enhancements;
 pub mod clientcert;
 pub mod config;
@@ -272,6 +274,8 @@ pub fn run() {
                     crate::process::schedule_warmup(&app_handle);
                 });
             }
+            // 游戏数据自动备份：后台线程，按设置里的天数把世界库备份到 __backup/db。
+            crate::autobackup::spawn(app.handle().clone());
             let page = resolve_ui_page();
             // 启动动画带语音：WebView2 默认要用户手势才放音。走 builder 的
             // additional_browser_args，而不是进程级环境变量 —— 后者会覆盖 wry 自己的

@@ -56,6 +56,7 @@ fn dir_size(path: &Path) -> u64 {
 
 /// 文件名安全版 UTC 时间戳：2026-10-04T09-15-30。
 /// 形状对齐现役版本机里已有的 gamestore.sqlite.bak-2026-09-30T04-40-13。
+#[cfg(test)]
 fn stamp_utc() -> String {
     let ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -224,7 +225,11 @@ pub fn erase_world(app: &AppHandle, state: &AppState, root: &Path) -> Value {
             "reason": format!("没有找到世界存档：{}", store.display())
         });
     }
-    let backup = store.with_file_name(format!("gameStore.bak-{}", stamp_utc()));
+    let backup = crate::backup::category(root, "world")
+        .join(format!("{}_gameStore", crate::backup::stamp()));
+    if let Some(parent) = backup.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
     if backup.exists() {
         return json!({
             "ok": false,

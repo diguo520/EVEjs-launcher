@@ -470,14 +470,15 @@ fn parse_key_file(content: &str) -> Option<ParsedKeyFile> {
     })
 }
 
-/// 导入前把旧文件挪成 `*.bak`（失败不影响导入，对齐现役版）
-fn backup_file(path: &Path) {
-    if !path.exists() {
+/// 导入前把旧文件拷进 `__backup/identity`（失败不影响导入）。
+fn backup_file(source: &Path, destination: &Path) {
+    if !source.exists() {
         return;
     }
-    let mut target = path.as_os_str().to_os_string();
-    target.push(".bak");
-    let _ = fs::rename(path, PathBuf::from(target));
+    if let Some(parent) = destination.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    let _ = fs::copy(source, destination);
 }
 
 fn import_from(paths: &RuntimePaths, source: &Path) -> Value {
@@ -508,8 +509,12 @@ fn import_from(paths: &RuntimePaths, source: &Path) -> Value {
     }
 
     let _ = fs::create_dir_all(data_dir(paths));
-    backup_file(&author_file(paths));
-    backup_file(&data_dir(paths).join(key_rel_path(&derived)));
+    let identity = crate::backup::category(&paths.root, "identity");
+    backup_file(&author_file(paths), &identity.join("author.json.bak"));
+    backup_file(
+        &data_dir(paths).join(key_rel_path(&derived)),
+        &identity.join("mod-keys").join(format!("{derived}.key.bak")),
+    );
 
     let profile = AuthorProfile {
         id: if is_valid_id(&parsed.id) {

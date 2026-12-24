@@ -832,6 +832,22 @@
       "signature": "",
       "params": [],
       "why": "数据库页的「打开目录」按钮。世界存档、WAL 与服务端 schema 升级自动备份（backup-<date>-pre-schema-<n>）都在 _local/gameStore；现役版没有打开这个目录的入口，用户只能照着界面上的只读路径手抄到资源管理器。这里复用 Tauri opener 打开目录，不改任何文件。"
+    },
+    {
+      "api": "backupMigrateStatus",
+      "channel": "backup:migrateStatus",
+      "kind": "invoke",
+      "signature": "",
+      "params": [],
+      "why": "更新后检查是否存在旧版散落的备份目录（__backup/databackup、_local/config-backups、_local/gameStore/store-backups、_launcher/temp/mod-backup、_backup、_local/gameStore.bak-*）。返回待迁移项与条目数，渲染层据此弹出强制迁移框；只读，不动文件。"
+    },
+    {
+      "api": "backupMigrate",
+      "channel": "backup:migrate",
+      "kind": "invoke",
+      "signature": "",
+      "params": [],
+      "why": "把旧版备份目录搬进统一的 __backup/<类别>，并删除原文件与空目录；这是用户点「开始迁移」才执行的写操作，完成后写 __backup/.migrated-v1 与迁移日志。"
     }
   ],
   "overrides": [

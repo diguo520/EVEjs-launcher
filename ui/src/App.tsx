@@ -16,6 +16,7 @@ import { TopBar } from "@/components/shell/top-bar"
 import { SideNav, ServerUpgradeHint } from "@/components/shell/side-nav"
 import { AppContextMenu } from "@/components/shell/app-menu"
 import { LegalNoticeDialog } from "@/components/shell/legal-notice-dialog"
+import { BackupMigrationDialog } from "@/components/shell/backup-migration-dialog"
 import { useLocale } from "@/components/shell/locale-provider"
 import { StatusBar } from "@/components/shell/status-bar"
 import {
@@ -286,6 +287,7 @@ export function App() {
           />
         </div>
 
+        <BackupMigrationDialog />
         <Toaster />
         <ClosePrompt />
       </TooltipProvider>

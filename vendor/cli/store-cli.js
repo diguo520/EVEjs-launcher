@@ -38,7 +38,7 @@ const path = require("path");
 
 const AUTHORITY_TABLE = "newEdenStore";
 const RUNTIME_TABLE = "newEdenStoreRuntime";
-const BACKUP_DIRECTORY = "store-backups";
+const BACKUP_DIRECTORY = "store";
 const BACKUP_FORMAT = 1;
 const BACKUP_RETENTION = 20;
 
@@ -276,7 +276,7 @@ function commandSnapshot(root) {
  * 交给服务端写回 DB 与静态数据，而不是绕过服务端直接替换 SQLite 文件。
  */
 function storeBackupRoot(root) {
-  return path.join(path.dirname(storeDataDirectory(root)), BACKUP_DIRECTORY);
+  return path.join(root, "__backup", BACKUP_DIRECTORY);
 }
 
 function storeDataDirectory(root) {
@@ -294,10 +294,11 @@ function storeDataPath(root) {
   return path.join(storeDataDirectory(root), "newEdenStore", "data.json");
 }
 
-function backupStamp() {
-  const stamp = new Date().toISOString().replace(/[-:.TZ]/g, "");
-  const suffix = Math.random().toString(36).slice(2, 6);
-  return `${stamp}-${suffix}`;
+/** 统一备份时间前缀 `YYYY-MM-DD_HHMMSS` + 原因。 */
+function backupStamp(reason) {
+  const stamp = new Date().toISOString().slice(0, 19).replace("T", "_").replace(/:/g, "");
+  const label = String(reason || "backup").replace(/[^a-zA-Z0-9._-]+/g, "-");
+  return `${stamp}_${label}`;
 }
 
 function backupSummary(authority) {
@@ -336,8 +337,12 @@ function pruneBackups(root) {
 function createStoreBackup(root, authority, reason) {
   const directory = storeBackupRoot(root);
   fs.mkdirSync(directory, { recursive: true });
-  const id = backupStamp();
-  const target = path.join(directory, id);
+  let id = backupStamp(reason);
+  let target = path.join(directory, id);
+  for (let index = 2; fs.existsSync(target); index += 1) {
+    id = `${backupStamp(reason)}-${index}`;
+    target = path.join(directory, id);
+  }
   fs.mkdirSync(target, { recursive: true });
   const createdAt = new Date().toISOString();
   const meta = {

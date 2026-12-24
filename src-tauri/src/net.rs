@@ -611,6 +611,137 @@ pub fn send_file(
     )
 }
 
+/* ------------------------------ 系统代理注入 ------------------------------ */
+//
+// 启动器自己的请求走 ureq 的 win-system-proxy，已经用系统代理；但外部子进程（服务端 Setup
+// 里的市场 seeder 用 reqwest）只认 HTTP(S)_PROXY 环境变量，不读 Windows 的系统代理设置。
+// 国内直连 Cloudflare 的 everef 只有几 KB/s，2026-12-24 实测注入系统代理后 2.7 KB/s → 3.3 MB/s。
+
+/// 给外部进程套上系统代理：环境变量优先，其次读 Windows `Internet Settings`。
+pub(crate) fn apply_system_proxy(command: &mut tokio::process::Command) {
+    let Some((http, https)) = system_proxy_urls() else {
+        return;
+    };
+    for key in ["HTTP_PROXY", "http_proxy"] {
+        command.env(key, &http);
+    }
+    for key in ["HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"] {
+        command.env(key, &https);
+    }
+    command
+        .env("NO_PROXY", "127.0.0.1,localhost,::1")
+        .env("no_proxy", "127.0.0.1,localhost,::1");
+}
+
+fn system_proxy_urls() -> Option<(String, String)> {
+    if let Some(raw) = env_proxy() {
+        let url = normalize_proxy(&raw)?;
+        return Some((url.clone(), url));
+    }
+    #[cfg(windows)]
+    {
+        parse_proxy_server(&registry_proxy()?)
+    }
+    #[cfg(not(windows))]
+    {
+        None
+    }
+}
+
+fn env_proxy() -> Option<String> {
+    for key in [
+        "HTTPS_PROXY",
+        "https_proxy",
+        "ALL_PROXY",
+        "all_proxy",
+        "HTTP_PROXY",
+        "http_proxy",
+    ] {
+        if let Ok(value) = std::env::var(key) {
+            if !value.trim().is_empty() {
+                return Some(value);
+            }
+        }
+    }
+    None
+}
+
+fn normalize_proxy(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    Some(if trimmed.contains("://") {
+        trimmed.to_string()
+    } else {
+        format!("http://{trimmed}")
+    })
+}
+
+/// `ProxyServer` 两种写法都认：`127.0.0.1:10808` 或 `http=…;https=…`。
+fn parse_proxy_server(raw: &str) -> Option<(String, String)> {
+    let raw = raw.trim();
+    if raw.is_empty() {
+        return None;
+    }
+    if !raw.contains('=') {
+        let url = normalize_proxy(raw)?;
+        return Some((url.clone(), url));
+    }
+    let mut http = None;
+    let mut https = None;
+    for part in raw.split(';') {
+        let Some((key, value)) = part.split_once('=') else {
+            continue;
+        };
+        match key.trim().to_ascii_lowercase().as_str() {
+            "http" => http = normalize_proxy(value),
+            "https" => https = normalize_proxy(value),
+            _ => {}
+        }
+    }
+    let fallback = https.clone().or_else(|| http.clone())?;
+    Some((
+        http.unwrap_or_else(|| fallback.clone()),
+        https.unwrap_or(fallback),
+    ))
+}
+
+/// 读 `HKCU\...\Internet Settings` 的 ProxyEnable / ProxyServer（PAC 不支持，够用即可）。
+#[cfg(windows)]
+fn registry_proxy() -> Option<String> {
+    let output = std::process::Command::new("reg")
+        .args([
+            "query",
+            r"HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings",
+        ])
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&output.stdout);
+    let mut enabled = false;
+    let mut server = None;
+    for line in text.lines() {
+        let parts: Vec<&str> = line.split_whitespace().collect();
+        match parts.first().copied() {
+            Some("ProxyEnable") => {
+                enabled = parts.get(2).is_some_and(|value| value.trim() != "0x0");
+            }
+            Some("ProxyServer") if parts.len() >= 3 => {
+                server = Some(parts[2..].join(" "));
+            }
+            _ => {}
+        }
+    }
+    let server = server?;
+    // 系统开关关着但配的是本机回环代理（v2rayN 之类）时也用：本机端口在监听就是用户的意图。
+    let loopback =
+        server.contains("127.0.0.1") || server.contains("localhost") || server.contains("[::1]");
+    (enabled || loopback).then_some(server)
+}
+
 #[cfg(test)]
 pub(crate) mod test_http {
     use std::io::{Read, Write};
@@ -767,6 +898,25 @@ pub(crate) mod test_http {
 mod tests {
     use super::test_http::{Reply, TestServer};
     use super::*;
+
+    #[test]
+    fn proxy_server_accepts_plain_and_per_scheme_forms() {
+        assert_eq!(
+            parse_proxy_server("127.0.0.1:10808"),
+            Some((
+                "http://127.0.0.1:10808".into(),
+                "http://127.0.0.1:10808".into()
+            ))
+        );
+        assert_eq!(
+            parse_proxy_server("http=127.0.0.1:10808;https=127.0.0.1:10809"),
+            Some((
+                "http://127.0.0.1:10808".into(),
+                "http://127.0.0.1:10809".into()
+            ))
+        );
+        assert_eq!(parse_proxy_server("  "), None);
+    }
 
     #[test]
     fn friendly_translates_timeouts() {

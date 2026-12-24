@@ -379,7 +379,7 @@ export interface RawDbBackup {
 export interface RawDbBackups {
   ok: boolean
   reason?: string
-  /** 启动器自己创建的备份目录（`__backup/databackup`） */
+  /** 启动器自己创建的备份目录（`__backup/db`） */
   directory: string
   backups: RawDbBackup[]
   /** 服务端 schema 升级自动备份所在的 `_local/gameStore` */

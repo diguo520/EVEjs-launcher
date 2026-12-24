@@ -404,6 +404,8 @@ async fn run_setup(
         .stderr(Stdio::piped());
     #[cfg(windows)]
     command.creation_flags(CREATE_NO_WINDOW);
+    // 市场 seeder 用 reqwest、不读系统代理，直连 everef 只有几 KB/s；把系统代理注入给它。
+    crate::net::apply_system_proxy(&mut command);
 
     let mut child = command
         .spawn()

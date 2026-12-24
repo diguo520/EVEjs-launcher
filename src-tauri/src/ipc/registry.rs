@@ -191,6 +191,8 @@ pub const HANDLED: &[&str] = &[
     "services:list",
     "settings:get",
     "settings:set",
+    "backup:migrateStatus",
+    "backup:migrate",
     "shell:openExternal",
     "terminal:input",
     "terminal:resize",

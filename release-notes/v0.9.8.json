@@ -1,0 +1,41 @@
+{
+  "version": "0.9.8",
+  "changelog": {
+    "zh": [
+      {
+        "type": "new",
+        "text": "所有备份统一到服务端 __backup 目录，按类型分成 db / config / store / world / mods / server-program / identity，文件名统一为 时间_原因"
+      },
+      {
+        "type": "new",
+        "text": "设置页新增「游戏数据自动备份」，可自定义每 N 天备份一次世界存档，备份写入 __backup/db"
+      },
+      {
+        "type": "new",
+        "text": "更新后首次启动会弹「备份目录迁移」，把旧版散落的备份搬进 __backup，迁移完成后自动删除原文件与文件夹"
+      },
+      {
+        "type": "opt",
+        "text": "部署与在线升级时自动使用 Windows 系统代理，市场快照等下载从几 KB/s 提升到 MB/s"
+      }
+    ],
+    "en": [
+      {
+        "type": "new",
+        "text": "All backups now live under the server's __backup folder, split by type: db / config / store / world / mods / server-program / identity, with names standardized as time_reason"
+      },
+      {
+        "type": "new",
+        "text": "A new \"Automatic game data backup\" setting backs up the world save every N days (configurable) into __backup/db"
+      },
+      {
+        "type": "new",
+        "text": "After updating, a one-time \"Backup folder migration\" dialog moves legacy backups into __backup and deletes the original files and folders"
+      },
+      {
+        "type": "opt",
+        "text": "Deployment and online upgrades now use the Windows system proxy, raising market snapshot downloads from a few KB/s to MB/s"
+      }
+    ]
+  }
+}
