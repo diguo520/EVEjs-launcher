@@ -239,6 +239,15 @@ describe("文案回退", () => {
     expect(sectionLabelOf("abyssal")).toBe("深渊空间")
   })
 
+  it("261223.2 新增的 3 条都有中文名", () => {
+    const keys = [
+      "dailyGoalMonthlyItemRewards",
+      "asteroidBeltNpcRatEliteRatio",
+      "asteroidBeltNpcRatEliteBountyFactor",
+    ]
+    for (const key of keys) expect(labelOf(def({ key })), key).not.toBe(key)
+  })
+
   it("长结构折叠成一行摘要", () => {
     expect(valueSummary(true)).toBe("true")
     expect(valueSummary([1, 2, 3])).toBe("[1,2,3]")

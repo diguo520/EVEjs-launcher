@@ -1,0 +1,25 @@
+{
+  "version": "0.9.7",
+  "changelog": {
+    "zh": [
+      {
+        "type": "new",
+        "text": "配置中心补齐新版服务端新增的 3 个参数：AIR 月度里程碑物品奖励、精英海盗刷新比例、精英海盗赏金倍数"
+      },
+      {
+        "type": "opt",
+        "text": "这 3 个参数补齐中文短名与英、日、韩、法、德、荷、俄 7 种语言翻译"
+      }
+    ],
+    "en": [
+      {
+        "type": "new",
+        "text": "Game config now covers three parameters added by the new server: AIR monthly milestone item rewards, elite rat spawn ratio, and elite rat bounty multiplier"
+      },
+      {
+        "type": "opt",
+        "text": "These three parameters now have Chinese labels plus English, Japanese, Korean, French, German, Dutch and Russian translations"
+      }
+    ]
+  }
+}
