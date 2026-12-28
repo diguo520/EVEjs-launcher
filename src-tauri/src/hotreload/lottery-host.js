@@ -118,22 +118,24 @@
           const text = formatAnnouncement(item);
           let sent = 0;
           for (const session of sessionRegistry.getSessions()) {
+            const hasResolver = typeof sessionRegistry.resolveSessionCharacterID === "function";
             let charId = 0;
-            try {
-              if (typeof sessionRegistry.resolveSessionCharacterID === "function") {
+            if (hasResolver) {
+              try {
                 charId = Number(sessionRegistry.resolveSessionCharacterID(session) || 0);
+              } catch (error) {
+                charId = 0;
               }
-            } catch (error) {
-              charId = 0;
-            }
-            if (!charId) {
+            } else {
               charId = Number((session && (session.characterID || session.charID || session.charid)) || 0);
             }
             if (!charId) continue;
-            try {
-              if (!Number(session.characterID || 0)) session.characterID = charId;
-            } catch (error) {
-              /* 只读会话对象也不能跳过发送 */
+            if (hasResolver) {
+              try {
+                if (!Number(session.characterID || 0)) session.characterID = charId;
+              } catch (error) {
+                /* 只读会话对象也不能跳过发送 */
+              }
             }
             try {
               chatHub.sendSystemMessage(session, text);
