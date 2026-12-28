@@ -8,6 +8,7 @@ import {
   SlidersHorizontal,
   Store,
   Terminal,
+  Trophy,
   Users,
   Wrench,
   type LucideIcon,
@@ -16,6 +17,7 @@ import {
 /** 启动器自带的固定页面。模组页面不属于这里，见 `ViewId`。 */
 export type StaticViewId =
   | "dashboard"
+  | "achievements"
   | "console"
   | "gameconfig"
   | "staticdata"
@@ -111,6 +113,7 @@ export const NAV_GROUPS: NavGroup[] = [
     order: 10,
     items: [
       { id: "dashboard", label: "主控台", sub: "CORE SERVICE CONTROL", icon: LayoutDashboard },
+      { id: "achievements", label: "成就", sub: "AWARDS & TROPHIES", icon: Trophy },
       { id: "console", label: "服务器日志", sub: "SERVER LOGS", icon: Terminal },
       {
         id: "gameconfig",
@@ -135,7 +138,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { id: "commands", label: "指令手册", sub: "GM COMMAND REFERENCE", icon: Command },
       { id: "database", label: "数据库", sub: "PERSISTENCE LAYER", icon: Database },
       { id: "market", label: "物品市场", sub: "ITEM & MARKET CATALOG", icon: Store },
-      { id: "modules", label: "模组市场", sub: "MOD MARKETPLACE", icon: Package },
+      { id: "modules", label: "工坊", sub: "MOD MARKETPLACE", icon: Package },
     ],
   },
   {

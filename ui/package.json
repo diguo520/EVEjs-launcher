@@ -1,7 +1,7 @@
 {
   "name": "evejs-launcher-app",
   "private": true,
-  "version": "0.9.9",
+  "version": "0.9.10",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -28,6 +28,7 @@
     "@tauri-apps/api": "^2.11.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "lottie-web": "^5.13.0",
     "lucide-react": "^1.14.0",
     "pinyin-pro": "^3.29.4",
     "react": "^19.2.5",

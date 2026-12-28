@@ -5,7 +5,7 @@
  * 口径：只比「可执行文件 + 随包资源」，不含 WebView2 运行时
  * （Evergreen 由系统提供；Electron 侧对应的是随包内置的 Chromium）。
  *
- * 用法：node scripts/size-gate.mjs [--budget-mb 12]
+ * 用法：node scripts/size-gate.mjs [--budget-mb 16]
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -14,7 +14,7 @@ const ROOT = path.resolve(import.meta.dirname, "..");
 const ELECTRON_ROOT = "E:\\Games\\EveJS-v0.12.8\\launcher\\launcher";
 
 const budgetArg = process.argv.indexOf("--budget-mb");
-const BUDGET_MB = budgetArg > 0 ? Number(process.argv[budgetArg + 1]) : 12;
+const BUDGET_MB = budgetArg > 0 ? Number(process.argv[budgetArg + 1]) : 16;
 // S4：对外真正分发的是便携版 zip（exe + _launcher 资源）。默认只做「存在即卡预算」，
 // 传 --require-zip 时缺失也算失败（package.ps1 出包后用它自检）。
 const zipBudgetArg = process.argv.indexOf("--zip-budget-mb");

@@ -111,7 +111,7 @@ export function ReviewBanner({ mods }: { mods: ModEntry[] }) {
             {mods.length} 个模组正在上架审核中
           </div>
           <div className="text-[11px] text-muted-foreground">
-            模组代码审查中，审查时间与模组大小有关，通过后自动上架到模组市场；
+            模组代码审查中，审查时间与模组大小有关，通过后自动上架到工坊；
             审核结论以索引仓库那条版本审核 PR 的状态为准。
           </div>
         </div>

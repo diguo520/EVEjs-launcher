@@ -11,11 +11,16 @@ import { t } from "@/lib/i18n"
 import { callOr, hasIpc } from "@/lib/ipc"
 import type { RawAck, RawSettings } from "@/lib/ipc"
 import { SPLASH_ENABLED_KEY, readSplashEnabled, writeSplashEnabled } from "@/lib/splash-setting"
+import {
+  NOTIFICATIONS_ENABLED_KEY,
+  readNotificationsEnabled,
+  writeNotificationsEnabled,
+} from "@/lib/notification-setting"
 
 type SettingKey =
   | "startMarket"
   | "splash"
-  | "autoRestart"
+  | "notifications"
   | "autoBackup"
   | "experimental"
   | "closeAction"
@@ -48,11 +53,12 @@ const SETTINGS: SettingDef[] = [
     localKey: SPLASH_ENABLED_KEY,
   },
   {
-    key: "autoRestart",
-    label: "崩溃后自动重启服务",
-    hint: "单服务异常退出时自动拉起",
+    key: "notifications",
+    label: "电脑系统通知",
+    hint: "启动器最小化时用电脑系统通知提醒成就解锁、主服务器启动/断开、模组评论与星标消息",
     def: true,
     wired: false,
+    localKey: NOTIFICATIONS_ENABLED_KEY,
   },
   {
     key: "autoBackup",
@@ -96,6 +102,7 @@ export function GeneralSettings() {
     ...DEFAULTS,
     // 两个本地开关的初始值直接读本地存储（没存过 = 默认开启）
     splash: readSplashEnabled(),
+    notifications: readNotificationsEnabled(),
     experimental: readGuideEnabled(),
   }))
   const [backupDays, setBackupDays] = useState(7)
@@ -126,6 +133,7 @@ export function GeneralSettings() {
     // 本地开关（启动动画 / 启动器引导）直接写 localStorage，不碰后端
     if (item.localKey) {
       if (item.key === "splash") writeSplashEnabled(next)
+      else if (item.key === "notifications") writeNotificationsEnabled(next)
       else writeGuideEnabled(next)
       toast.success(next ? t("已开启：{label}", { label: item.label }) : t("已关闭：{label}", { label: item.label }), {
         description: next ? item.hint : "该项设置已停用，可随时重新开启。",

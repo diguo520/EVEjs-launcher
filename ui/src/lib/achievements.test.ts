@@ -1,0 +1,98 @@
+import { describe, expect, it } from "vitest"
+
+import {
+  AWARDS,
+  EMPTY_VALUES,
+  PATH_ORDER,
+  awardEarned,
+  awardFraction,
+  awardHidden,
+  defaultSelected,
+  pathFor,
+  progressText,
+  remainingText,
+  standing,
+  statusLine,
+  type AwardValues,
+} from "@/lib/achievements"
+
+function withValues(partial: Partial<AwardValues>): AwardValues {
+  return { ...EMPTY_VALUES, ...partial }
+}
+
+describe("launcher achievements catalogue", () => {
+  it("uses launcher action metrics across all 79 unique awards", () => {
+    const keys = new Set(AWARDS.map((award) => award.key))
+    expect(AWARDS).toHaveLength(79)
+    expect(keys.size).toBe(79)
+    expect(AWARDS.filter((award) => award.group === "Secret")).toHaveLength(11)
+    expect(AWARDS.filter((award) => award.group !== "Secret")).toHaveLength(68)
+  })
+
+  it("every visible award is on a sorted metric path except one-off singles", () => {
+    const onPath = new Set<number>()
+    for (const metric of PATH_ORDER) {
+      const path = pathFor(metric)
+      for (let index = 1; index < path.length; index += 1) {
+        expect(AWARDS[path[index - 1]].target).toBeLessThan(AWARDS[path[index]].target)
+      }
+      for (const index of path) {
+        expect(AWARDS[index].group).not.toBe("Secret")
+        expect(onPath.has(index)).toBe(false)
+        onPath.add(index)
+      }
+    }
+    const visible = AWARDS.filter((award) => award.group !== "Secret").length
+    const singles = AWARDS.filter(
+      (award, index) => award.group !== "Secret" && !onPath.has(index)
+    )
+    expect(singles).toHaveLength(0)
+    expect(onPath.size).toBe(visible)
+  })
+
+  it("computes progress and earned state from launcher activity", () => {
+    const values = withValues({ installedMods: 10, launcherTime: 5400, serviceStarts: 3 })
+    const tenMods = AWARDS.find((award) => award.key === "mod_install_10")!
+    const firstInstall = AWARDS.find((award) => award.key === "mod_install_1")!
+    expect(awardEarned(tenMods, values, {})).toBe(true)
+    expect(awardEarned(firstInstall, values, {})).toBe(true)
+    expect(awardFraction(tenMods, values, {})).toBe(1)
+    expect(progressText(tenMods, values)).toBe("10 / 10")
+    expect(statusLine(tenMods, values, {})).toBe("已达成")
+    expect(statusLine(firstInstall, values, {})).toBe("已达成")
+
+    const fiftyMods = AWARDS.find((award) => award.key === "mod_install_50")!
+    expect(progressText(fiftyMods, values)).toBe("10 / 50")
+    expect(remainingText(fiftyMods, values)).toBe("还差 40 个模组")
+    expect(standing("installedMods", values)).toBe("10")
+
+    const launcherTenHours = AWARDS.find((award) => award.key === "launcher_10h")!
+    expect(progressText(launcherTenHours, values)).toBe("1 小时 30 分钟 / 10 小时")
+  })
+
+  it("keeps earned achievements after their live value drops", () => {
+    const award = AWARDS.find((item) => item.key === "mod_install_10")!
+    const values = withValues({ installedMods: 0 })
+    expect(awardEarned(award, values, { [award.key]: "2026-12-28" })).toBe(true)
+    expect(statusLine(award, values, { [award.key]: "2026-12-28" })).toBe("2026-12-28")
+  })
+
+  it("hides secret awards and their hints until unlocked", () => {
+    const secret = AWARDS.find((award) => award.key === "secret_night")!
+    const values = withValues({})
+    expect(awardHidden(secret, values, {})).toBe(true)
+    expect(statusLine(secret, values, {})).toBe(secret.hint)
+    expect(remainingText(secret, values)).toBe("完成对应操作即可解锁")
+    expect(awardHidden(secret, withValues({ nightFlag: 1 }), {})).toBe(false)
+    expect(awardEarned(secret, withValues({ nightFlag: 1 }), {})).toBe(true)
+  })
+
+  it("selects the latest earned award by date", () => {
+    const values = withValues({ installedMods: 10 })
+    const selected = defaultSelected(values, {
+      mod_install_1: "2026-01-01",
+      mod_install_10: "2026-02-02",
+    })
+    expect(AWARDS[selected].key).toBe("mod_install_10")
+  })
+})

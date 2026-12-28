@@ -439,14 +439,14 @@ export function startupBannerLines(input: {
         )
       : line(
           "WARN",
-          ["[启动器] GitHub 令牌: 未配置 · MOD制作者需要配置令牌，可在模组市场里设置"]
+          ["[启动器] GitHub 令牌: 未配置 · MOD制作者需要配置令牌，可在工坊里设置"]
         ),
     market?.ok
       ? line(
           "INFO",
           [
             {
-              key: "[启动器] 模组市场清单: 可获取 · 索引 {count} 条{cached}",
+              key: "[启动器] 工坊清单: 可获取 · 索引 {count} 条{cached}",
               vars: {
                 count: market.mods.length,
                 cached: market.cached ? { key: "（本地缓存）" } : "",
@@ -458,7 +458,7 @@ export function startupBannerLines(input: {
           "WARN",
           [
             {
-              key: "[启动器] 模组市场清单: 获取失败 · {reason}",
+              key: "[启动器] 工坊清单: 获取失败 · {reason}",
               vars: { reason: market?.reason ?? { key: "未知原因" } },
             },
           ]

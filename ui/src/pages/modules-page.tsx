@@ -104,7 +104,7 @@ const TAB_LABEL: Record<ModTab, string> = {
   installed: "已安装",
   preflight: "启动预检",
   mine: "我创建的",
-  market: "模组市场",
+  market: "工坊",
 }
 
 /** 索引「算旧」的阈值：进市场页签时超过它没同步过就强制联网拉一次（后端自动 TTL 同为 2 分钟） */
@@ -144,7 +144,7 @@ export function ModulesPage({
   // 当前服务端版本（不带 `v` 前缀）：只给「当前版本」这一档排序用 —— 支持当前服务端的排前面
   const { evejsVersionRaw } = useLauncherVersion()
 
-  // 导航里这一项叫「模组市场」，进来就该看到市场，而不是已安装清单
+  // 导航里这一项叫「工坊」，进来就该看到市场，而不是已安装清单
   const [tab, setTab] = useState<ModTab>("market")
   const [query, setQuery] = useState("")
   const [category, setCategory] = useState<string>(ALL_CATEGORY)
@@ -188,7 +188,7 @@ export function ModulesPage({
   }, [publishCooling])
 
   /**
-   * 进「模组市场」页签就把索引对齐一次：缓存超过 2 分钟才强制联网，正常切页签不打扰。
+   * 进「工坊」页签就把索引对齐一次：缓存超过 2 分钟才强制联网，正常切页签不打扰。
    *
    * 后端自动路径有 2 分钟 TTL；界面再不传 force 的话，「审核台刚下架 → 市场还挂着」
    * 就只能等 TTL 到点（2026-09-28 报障）。这里只在明显过期时拉，拉一次就记时间。
@@ -317,7 +317,7 @@ export function ModulesPage({
     [mods]
   )
 
-  // 排序只在模组市场页签生效，避免切到其他页签后顺序被隐藏状态打乱
+  // 排序只在工坊页签生效，避免切到其他页签后顺序被隐藏状态打乱
   const visible = useMemo(() => {
     const pool = filterMods({
       mods,
@@ -683,7 +683,7 @@ export function ModulesPage({
       run: () => source.installFromMarket(mod.id),
     })
     toast(t("开始下载「{name}」", { name: mod.name }), {
-      description: t("{size} · 来自模组市场", { size: formatMB(mod.sizeMB) }),
+      description: t("{size} · 来自工坊", { size: formatMB(mod.sizeMB) }),
     })
   }
 
@@ -793,7 +793,7 @@ export function ModulesPage({
     const { version, pkgSha256 } = reviewTarget(mod)
     if (!pkgSha256) {
       toast.warning(t("这一票没有提交"), {
-        description: t("拿不到这个版本的安装包指纹，先去模组市场刷新一次索引，再来评价。"),
+        description: t("拿不到这个版本的安装包指纹，先去工坊刷新一次索引，再来评价。"),
       })
       return
     }
@@ -1192,7 +1192,7 @@ export function ModulesPage({
   return (
     <div className="space-y-4">
       <SectionHeading
-        title="模组市场"
+        title="工坊"
         sub="// MOD MARKETPLACE · MANIFEST SCHEMA 3"
         actions={
           <span className="tabular text-[11px] text-muted-foreground">
@@ -1213,14 +1213,14 @@ export function ModulesPage({
           <TriangleAlert className="size-4 shrink-0 text-warning" />
           <span className="min-w-0 flex-1 text-[12px] leading-relaxed text-muted-foreground">
             {source.marketCached
-              ? t("模组市场现在显示的是本地缓存{fetched}", {
+              ? t("工坊现在显示的是本地缓存{fetched}", {
                   fetched: source.marketFetchedAt
                     ? t("（{time} 拉取）", {
                         time: new Date(source.marketFetchedAt).toLocaleString(),
                       })
                     : "",
                 })
-              : "模组市场索引本地还没有缓存，也没能从网上拉到"}
+              : "工坊索引本地还没有缓存，也没能从网上拉到"}
             {source.marketReason ? t("：{reason}", { reason: source.marketReason }) : "。"}
           </span>
           <Button

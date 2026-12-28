@@ -294,14 +294,13 @@ export function EnvCheck({ env }: { env: EnvCheckState }) {
           const expanded = missing || stale
           const fix = item.fix
           const fixCmd = fix?.cmd
+          const fixHint = fix?.hint && fix.hint.trim() !== item.detail.trim() ? fix.hint : ""
 
           return (
             <div
               key={item.id}
               className={cn(
-                "flex items-start gap-2.5 rounded-md border px-3 py-2.5",
-                expanded && "sm:col-span-2",
-                // 未检测到就一直是红的，正在补它的时候也别变回中性色，不然像已经好了
+                "flex items-start gap-2 rounded-md border px-2.5 py-2",
                 missing
                   ? "border-destructive/45 bg-destructive/[0.07]"
                   : stale
@@ -323,23 +322,73 @@ export function EnvCheck({ env }: { env: EnvCheckState }) {
                 )}
               />
               <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span
-                    className={cn(
-                      "text-[13px]",
-                      phase === "running" || itemBusy
-                        ? "font-semibold text-primary"
-                        : missing
-                          ? "font-semibold text-destructive"
-                          : "text-foreground"
-                    )}
-                  >
-                    {item.name}
-                  </span>
-                  {missing ? (
-                    <Badge variant="destructive">未检测到</Badge>
+                <div className="flex items-start gap-1.5">
+                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+                    <span
+                      className={cn(
+                        "text-[13px]",
+                        phase === "running" || itemBusy
+                          ? "font-semibold text-primary"
+                          : missing
+                            ? "font-semibold text-destructive"
+                            : "text-foreground"
+                      )}
+                    >
+                      {item.name}
+                    </span>
+                    {missing ? (
+                      <Badge variant="destructive">未检测到</Badge>
+                    ) : null}
+                    {stale ? <Badge variant="warning">版本落后</Badge> : null}
+                  </div>
+                  {expanded && fix ? (
+                    <div className="flex shrink-0 items-center gap-1">
+                      {fix.action ? (
+                        <Button
+                          size="icon-sm"
+                          className="size-7"
+                          title={fix.action}
+                          aria-label={fix.action}
+                          disabled={busy !== null || install !== null}
+                          onClick={() => fixOne(item.id)}
+                        >
+                          <Wrench />
+                        </Button>
+                      ) : null}
+                      <Button
+                        size="icon-sm"
+                        variant="outline"
+                        className="size-7"
+                        title="重测这一项"
+                        aria-label="重测这一项"
+                        disabled={busy !== null || install !== null}
+                        onClick={() => retryOne(item.id)}
+                      >
+                        <RotateCw />
+                      </Button>
+                      {fixCmd ? (
+                        <Button
+                          size="icon-sm"
+                          variant="ghost"
+                          className="size-7"
+                          title="复制命令"
+                          aria-label="复制命令"
+                          onClick={async () => {
+                            const ok = await copyText(fixCmd)
+                            if (ok) {
+                              toast.success("修复命令已复制", {
+                                description: "在项目根目录执行，或者直接用左边的按钮。",
+                              })
+                            } else {
+                              toast.error("复制失败，请手动选择文本")
+                            }
+                          }}
+                        >
+                          <Copy />
+                        </Button>
+                      ) : null}
+                    </div>
                   ) : null}
-                  {stale ? <Badge variant="warning">版本落后</Badge> : null}
                 </div>
                 <div
                   className={cn(
@@ -356,55 +405,13 @@ export function EnvCheck({ env }: { env: EnvCheckState }) {
                         : item.detail}
                 </div>
 
-                {/* 没通过或带待处理的提醒才展开：为什么会这样、怎么补、以及单独重测这一项 */}
                 {expanded && fix ? (
-                  <div className="mt-2 space-y-2">
-                    <p className="text-[11px] leading-relaxed text-muted-foreground">
-                      {fix.hint}
-                    </p>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {fix.action ? (
-                        <Button
-                          size="sm"
-                          className="h-7 px-2.5 text-[11px]"
-                          disabled={busy !== null || install !== null}
-                          onClick={() => fixOne(item.id)}
-                        >
-                          <Wrench />
-                          {fix.action}
-                        </Button>
-                      ) : null}
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="h-7 px-2.5 text-[11px]"
-                        disabled={busy !== null || install !== null}
-                        onClick={() => retryOne(item.id)}
-                      >
-                        <RotateCw />
-                        重测这一项
-                      </Button>
-                      {fixCmd ? (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className="h-7 px-2.5 text-[11px]"
-                          onClick={async () => {
-                            const ok = await copyText(fixCmd)
-                            if (ok) {
-                              toast.success("修复命令已复制", {
-                                description: "在项目根目录执行，或者直接用左边的按钮。",
-                              })
-                            } else {
-                              toast.error("复制失败，请手动选择文本")
-                            }
-                          }}
-                        >
-                          <Copy />
-                          复制命令
-                        </Button>
-                      ) : null}
-                    </div>
+                  <div className="mt-1.5 space-y-1.5">
+                    {fixHint ? (
+                      <p className="text-[11px] leading-relaxed text-muted-foreground">
+                        {fixHint}
+                      </p>
+                    ) : null}
                     {fixCmd ? (
                       /* 命令比卡片宽，让它折行而不是横向滚动：窄窗口里滚动条基本看不见。
                          break-words 而不是 break-all，好让 -days 这种参数别被劈成两半 */

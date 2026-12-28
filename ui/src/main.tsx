@@ -6,8 +6,14 @@ import { clearStartupOverlay } from './boot/init'
 import { LocaleProvider } from './components/shell/locale-provider'
 import { FALLBACK_LOCALE, loadCatalog, readStoredLocale } from './lib/i18n'
 import { readSplashEnabled } from './lib/splash-setting'
+import { NotificationWindow } from './components/notifications/notification-window'
 
 async function bootstrap() {
+  const notifyId = new URLSearchParams(window.location.search).get("notify")
+  if (notifyId) {
+    createRoot(document.getElementById("root")!).render(<NotificationWindow id={notifyId} />)
+    return
+  }
   const splashEnabled = readSplashEnabled()
   if (splashEnabled) {
     // 启动动画（自运行 IIFE）先接管首屏；加载失败也要继续渲染主界面

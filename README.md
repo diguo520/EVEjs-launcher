@@ -117,7 +117,7 @@ EVEJS COMMAND 是 EvEJS 服务端的一体化桌面启动器：启停四个服�
 - `EvEJSLauncher-Tauri-<版本>-setup.exe` —— NSIS 安装包
 
 0.2.0 体积（本机实测）：便携 zip ≈ 5.5 MB、安装包 ≈ 4.3 MB、主程序 exe ≈ 7.3 MB。
-体积门禁：exe ≤ 12 MB、zip ≤ 20 MB。
+体积门禁：exe ≤ 16 MB、zip ≤ 20 MB。
 
 ### 系统要求
 

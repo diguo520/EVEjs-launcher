@@ -11,7 +11,7 @@
 //!
 //! 为什么规则不写在 Rust 里：SQLite 读取与 SDE 分类树（`marketGroups.jsonl` 的父子关系）
 //! 都在随包侧车 `vendor/cli/market-cli.js` 里一次做完，Rust 只负责搬运 JSON。加 rusqlite
-//! 这类依赖会把 exe 撑出 12 MB 预算（见 `scripts/size-gate.mjs`），不值得为只读查询付这个代价。
+//! 这类依赖会把 exe 撑出体积预算（见 `scripts/size-gate.mjs`），不值得为只读查询付这个代价。
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::Path;

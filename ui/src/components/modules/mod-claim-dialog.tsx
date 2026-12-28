@@ -263,7 +263,7 @@ export function ModClaimDialog({
             {!loading && !query ? (
               <p className="text-[11px] leading-relaxed">
                 {t(
-                  "候选来自本机服务端 mods/ 里由别的身份署名的模组。目录被清过的话，先从模组市场装回自己的模组再来认领，或者导入当年导出的 .eve-key 直接用回原身份。"
+                  "候选来自本机服务端 mods/ 里由别的身份署名的模组。目录被清过的话，先从工坊装回自己的模组再来认领，或者导入当年导出的 .eve-key 直接用回原身份。"
                 )}
               </p>
             ) : null}

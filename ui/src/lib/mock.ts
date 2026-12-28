@@ -491,7 +491,7 @@ export interface ModEntry {
    */
   recordOnly?: boolean
   /**
-   * 是否存在于模组市场的索引里。undefined = 原型演示数据（当作在市场里）；
+   * 是否存在于工坊的索引里。undefined = 原型演示数据（当作在市场里）；
    * false = 本地扫到但市场索引里没有，本页签不该出现（见 mod-logic.isPublished）。
    */
   inMarket?: boolean

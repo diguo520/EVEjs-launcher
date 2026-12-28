@@ -3,17 +3,25 @@ import { ServiceCard } from "@/components/dashboard/service-card"
 import { LaunchBanner } from "@/components/dashboard/launch-banner"
 import { LiveConsole } from "@/components/dashboard/live-console"
 import { EnvCheck } from "@/components/dashboard/env-check"
+import { UpcomingAchievements } from "@/components/dashboard/upcoming-achievements"
 import type { LauncherState } from "@/hooks/use-launcher"
 import type { EnvCheckState } from "@/hooks/use-env-check"
+import type { AchievementMetrics } from "@/hooks/use-achievement-metrics"
 
 export function DashboardPage({
   launcher,
   env,
   onServerRootChanged,
+  metrics,
+  earnedAt,
+  onOpenAchievements,
 }: {
   launcher: LauncherState
   env: EnvCheckState
   onServerRootChanged: (root: string) => void
+  metrics: AchievementMetrics
+  earnedAt: Record<string, string>
+  onOpenAchievements: () => void
 }) {
   const {
     services,
@@ -69,6 +77,12 @@ export function DashboardPage({
         onLaunchAll={launch}
         onStopAll={() => services.forEach((s) => stopService(s.id))}
         onServerRootChanged={onServerRootChanged}
+      />
+
+      <UpcomingAchievements
+        metrics={metrics}
+        earnedAt={earnedAt}
+        onOpenAchievements={onOpenAchievements}
       />
 
       {/* 同一行内两块面板等高：日志只给最小高度（再多日志也只在框内滚），

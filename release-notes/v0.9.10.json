@@ -1,0 +1,49 @@
+{
+  "version": "0.9.10",
+  "changelog": {
+    "zh": [
+      {
+        "type": "new",
+        "text": "新增启动器动作成就系统：79 枚成就（含隐藏成就与三档赞助金额成就），支持徽章、进度路径、悬停动画，以及首页「即将获得的成就」面板"
+      },
+      {
+        "type": "new",
+        "text": "新增通知系统：设置中的通知开关可将成就解锁、主服务器启动/断开、作者收到评论与星标提醒到应用内；启动器最小化时弹出自定义置顶通知小窗"
+      },
+      {
+        "type": "new",
+        "text": "模组市场更名为「工坊」"
+      },
+      {
+        "type": "opt",
+        "text": "环境自检的未检测项改为两列紧凑布局，去掉重复说明，修复和重测按钮改为卡片右上角图标按钮"
+      },
+      {
+        "type": "opt",
+        "text": "首次启用成就页会记录当前进度基线，已有数据不会直接触发成就解锁"
+      }
+    ],
+    "en": [
+      {
+        "type": "new",
+        "text": "Added launcher-action achievements: 79 achievements including hidden ones and three sponsorship tiers, with badges, progress paths, hover animations and an Upcoming Achievements panel on the dashboard"
+      },
+      {
+        "type": "new",
+        "text": "Added notifications: a settings toggle sends achievement unlocks, main server start/stop, and new mod reviews/stars as in-app badge cards, or as a custom always-on-top notification window when minimized"
+      },
+      {
+        "type": "new",
+        "text": "Renamed the mod marketplace to Workshop"
+      },
+      {
+        "type": "opt",
+        "text": "Compacted missing environment-check items into two columns, removed duplicate hints, and moved fix/retest actions to icon-only buttons at the top right"
+      },
+      {
+        "type": "opt",
+        "text": "Achievement progress now uses a first-run baseline so existing data does not unlock achievements automatically"
+      }
+    ]
+  }
+}

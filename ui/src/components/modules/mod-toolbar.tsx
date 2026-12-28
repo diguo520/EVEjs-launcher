@@ -103,7 +103,7 @@ export function ModToolbar({
   /** 点卡片标签带过来的筛选，空表示不限 */
   tag?: string | null
   onTagChange?: (value: string | null) => void
-  /** 仅模组市场页签展示 */
+  /** 仅工坊页签展示 */
   marketFilter?: MarketFilter
   onMarketFilterChange?: (value: MarketFilter) => void
   marketCounts?: Record<MarketFilter, number>
@@ -111,10 +111,10 @@ export function ModToolbar({
   mineFilter?: MineFilter
   onMineFilterChange?: (value: MineFilter) => void
   mineCounts?: Record<MineFilter, number>
-  /** 仅模组市场页签展示 */
+  /** 仅工坊页签展示 */
   sort?: ModSort
   onSortChange?: (value: ModSort) => void
-  /** 仅模组市场页签展示 */
+  /** 仅工坊页签展示 */
   rating?: RatingFilter
   onRatingChange?: (value: RatingFilter) => void
   onRefresh: () => void

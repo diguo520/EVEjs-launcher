@@ -31,11 +31,16 @@ import { useLauncher } from "@/hooks/use-launcher"
 import { useLauncherAccounts } from "@/hooks/use-launcher-accounts"
 import { useEnvCheck } from "@/hooks/use-env-check"
 import { useInstalledMods } from "@/hooks/use-installed-mods"
+import { useLauncherActivity } from "@/hooks/use-launcher-activity"
+import { useAchievementMetrics } from "@/hooks/use-achievement-metrics"
+import { useEarnedAwards } from "@/hooks/use-earned-awards"
+import { useLauncherNotifications } from "@/hooks/use-launcher-notifications"
 import { useModNav } from "@/hooks/use-mod-nav"
 import { hasUnsaved } from "@/lib/unsaved"
 import { markLegalNoticeSeen, needsLegalNotice } from "@/lib/legal-notice"
 import { readSplashEnabled } from "@/lib/splash-setting"
 import { DashboardPage } from "@/pages/dashboard-page"
+import { AchievementsPage } from "@/pages/achievements-page"
 import { ConsolePage } from "@/pages/console-page"
 import { ClosePrompt } from "@/components/shell/close-prompt"
 import { GameConfigPage } from "@/pages/game-config-page"
@@ -67,6 +72,35 @@ export function App() {
   const serverRoot = rootOverride ?? launcherVersion.repoRoot
   // 自检与修复都走后端（env:check / init:run），不再吃原型那套演示状态
   const env = useEnvCheck()
+  const runningServiceIds = launcher.services
+    .filter((service) => service.state === "running")
+    .map((service) => service.id)
+  const mainServerRunning = runningServiceIds.includes("node")
+  const allServicesRunning =
+    launcher.services.length > 0 &&
+    launcher.services.every((service) => service.state === "running")
+  const launcherActivity = useLauncherActivity({
+    mainServerRunning,
+    runningServiceIds,
+    allServicesRunning,
+  })
+  const charactersCount = accounts.accounts.reduce(
+    (count, account) => count + account.characters.length,
+    0
+  )
+  const achievementMetrics = useAchievementMetrics({
+    accountsCount: accounts.accounts.length,
+    charactersCount,
+    accountsReady: accounts.hydrated,
+    activity: launcherActivity,
+  })
+  const earnedAt = useEarnedAwards(achievementMetrics.values)
+  useLauncherNotifications({
+    values: achievementMetrics.values,
+    earnedAt,
+    services: launcher.services,
+    refresh: achievementMetrics.refresh,
+  })
   const [view, setView] = useState<ViewId>("dashboard")
   /** 服务端升级引导是否进行中：为 true 时给内容层加模糊，突出聚焦卡片 */
   const [guideActive, setGuideActive] = useState(false)
@@ -169,6 +203,9 @@ export function App() {
         launcher={launcher}
         env={env}
         onServerRootChanged={handleServerRootSaved}
+        metrics={achievementMetrics}
+        earnedAt={earnedAt}
+        onOpenAchievements={() => setView("achievements")}
       />
     )
   }
@@ -190,6 +227,8 @@ export function App() {
     switch (view as StaticViewId) {
       case "dashboard":
         return dashboardView()
+      case "achievements":
+        return <AchievementsPage metrics={achievementMetrics} earnedAt={earnedAt} />
       case "console":
         return <ConsolePage launcher={launcher} />
       case "gameconfig":

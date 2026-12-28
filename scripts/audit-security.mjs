@@ -86,6 +86,8 @@ const CAP_ALLOW = new Set([
   "core:event:default",
   "core:window:allow-start-dragging",
   "core:window:allow-internal-toggle-maximize",
+  "core:window:allow-close",
+  "core:webview:allow-create-webview-window",
 ]);
 const capDir = path.join(ROOT, "src-tauri/capabilities");
 for (const file of fs.readdirSync(capDir).filter((f) => f.endsWith(".json"))) {

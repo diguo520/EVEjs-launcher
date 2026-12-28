@@ -39,7 +39,7 @@ export function ReviewStrip({
 
       {compact ? null : (
         <p className="mt-1.5 text-[11px] leading-relaxed text-tertiary">
-          模组代码审查中，审查时间与模组大小有关，通过后自动上架到模组市场。
+          模组代码审查中，审查时间与模组大小有关，通过后自动上架到工坊。
         </p>
       )}
     </div>

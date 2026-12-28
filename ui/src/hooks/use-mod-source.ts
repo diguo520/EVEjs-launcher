@@ -35,6 +35,7 @@ import type {
   RawReadme,
 } from "@/lib/ipc"
 import { CLAIM_PAGE_SIZE, CLAIM_SCOPE_DEFAULT, type ClaimQuery } from "@/lib/mod-claim"
+import { recordAuthorReply, recordReview, recordStar } from "@/lib/achievement-counters"
 import { buildMods, latestSubmission, reviewsOf, sourceRepoIds } from "@/lib/mod-source"
 import { planReviewLoad } from "@/lib/review-sync"
 import type { PublishCredential } from "@/lib/mod-logic"
@@ -392,8 +393,11 @@ export function useModSource(): ModSourceState {
   )
 
   const submitReview = useCallback(
-    (input: { modId: string; version: string; pkgSha256: string; body: string; reviewId?: string }) =>
-      writeReviewAction("modsReviewSubmit", input, input.modId),
+    async (input: { modId: string; version: string; pkgSha256: string; body: string; reviewId?: string }) => {
+      const reply = await writeReviewAction("modsReviewSubmit", input, input.modId)
+      if (reply.ok && !input.reviewId) recordReview(input.modId)
+      return reply
+    },
     [writeReviewAction]
   )
 
@@ -407,6 +411,7 @@ export function useModSource(): ModSourceState {
       try {
         const reply = await writeReviewAction("modsStarSet", { modId, on }, modId)
         if (reply.ok) {
+          recordStar(modId, on)
           setStarredById((prev) => ({ ...prev, [modId]: on }))
           // 写路径的回包就带着服务端算好的星标数：直接落状态，卡片/详情立刻动
           const stars = (reply as { stars?: number }).stars
@@ -428,8 +433,11 @@ export function useModSource(): ModSourceState {
   )
 
   const submitReply = useCallback(
-    (input: { modId: string; reviewId: string; body: string }) =>
-      writeReviewAction("modsReplySubmit", input, input.modId),
+    async (input: { modId: string; reviewId: string; body: string }) => {
+      const reply = await writeReviewAction("modsReplySubmit", input, input.modId)
+      if (reply.ok) recordAuthorReply()
+      return reply
+    },
     [writeReviewAction]
   )
 

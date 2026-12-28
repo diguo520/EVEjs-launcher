@@ -188,7 +188,7 @@ export const FALLBACK_CONFLICT_REASON =
   "两者注册了同一份运行时钩子，同时启用会互相覆盖。"
 
 /**
- * 是否已上架到市场（决定它出不出现在「模组市场」页签、以及能不能点安装）。
+ * 是否已上架到市场（决定它出不出现在「工坊」页签、以及能不能点安装）。
  *
  * 只认一件事：**这条在不在市场索引里**。
  *   - `inMarket === false`：本地扫到、索引里没有（自己塞进 mods/ 的第三方包）→ 未上架；
@@ -1363,7 +1363,7 @@ export function filterMods({
   mine?: MineFilter
   query: string
   category: string
-  /** 评分分档，仅模组市场页签生效 */
+  /** 评分分档，仅工坊页签生效 */
   rating?: RatingFilter
   /** 标签筛选：点卡片上的标签就按这个筛，空表示不限 */
   tag?: string | null
