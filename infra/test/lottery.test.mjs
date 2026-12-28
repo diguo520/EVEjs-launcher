@@ -45,6 +45,11 @@ function lotteryEnv() {
       run: async () => {
         if (sql.includes("INSERT INTO lottery_draws")) {
           const [device_id, nickname, prize_id, prize_label, day, created_at] = args
+          if (sql.includes("WHERE (SELECT COUNT(*) FROM lottery_draws")) {
+            const used = rows.filter((row) => row.device_id === device_id && row.day === day).length
+            const limit = Number(args[8])
+            if (used >= limit) return { success: true, meta: { changes: 0 } }
+          }
           rows.push({
             id: rows.length + 1,
             device_id,
@@ -54,7 +59,7 @@ function lotteryEnv() {
             day,
             created_at,
           })
-          return { success: true, meta: { last_row_id: rows.length } }
+          return { success: true, meta: { last_row_id: rows.length, changes: 1 } }
         }
         return { success: true }
       },

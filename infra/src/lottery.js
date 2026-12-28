@@ -77,10 +77,31 @@ export async function handleLotteryDraw(env, input, now = Date.now()) {
   const prize = pickPrize()
   const inserted = await env.DB.prepare(
     `INSERT INTO lottery_draws (device_id, nickname, prize_id, prize_label, day, created_at)
-     VALUES (?, ?, ?, ?, ?, ?)`
+     SELECT ?, ?, ?, ?, ?, ?
+     WHERE (SELECT COUNT(*) FROM lottery_draws WHERE device_id = ? AND day = ?) < ?`
   )
-    .bind(checked.deviceId, checked.nickname, prize.id, prize.label, day, now)
+    .bind(
+      checked.deviceId,
+      checked.nickname,
+      prize.id,
+      prize.label,
+      day,
+      now,
+      checked.deviceId,
+      day,
+      MAX_DAILY_DRAWS
+    )
     .run()
+  if (Number(inserted?.meta?.changes ?? 0) !== 1) {
+    return {
+      status: 429,
+      body: {
+        ok: false,
+        reason: `今天 ${MAX_DAILY_DRAWS} 次抽奖机会已经用完，明天再来`,
+        remaining: 0,
+      },
+    }
+  }
   const id = inserted?.meta?.last_row_id ?? null
   return {
     status: 200,

@@ -557,7 +557,7 @@ export function LotteryWheel() {
         bullets={bullets}
         onDone={(id) => setBullets((prev) => prev.filter((bullet) => bullet.id !== id))}
       />
-      {visible ? (
+      <div className={visible ? undefined : "hidden"}>
         <LotteryModal
           phase={phase}
           deviceId={deviceId}
@@ -573,9 +573,8 @@ export function LotteryWheel() {
             pushBullet("你", prize.label, { self: true, jackpot: info.jackpot })
           }}
         />
-      ) : (
-        <MiniWheelButton onOpen={expand} />
-      )}
+      </div>
+      {visible ? null : <MiniWheelButton onOpen={expand} />}
     </>
   )
 }
