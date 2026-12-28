@@ -5,7 +5,7 @@
 /* ============================================================
    Mission Control —— 深空指挥台
    深空海军蓝画布 + 琥珀遥测 + 青色信号。功能清晰优先，圆角克制。
-   低光环境下每个读数都要一眼可辨。
+   （2027 羊年春节皮肤在 html[data-festival="true"] 下叠加，2 月 3 日 0 点至 2 月 14 日 0 点自动开启）
    ============================================================ */
 
 html,
@@ -21,6 +21,10 @@ body {
   color: hsl(var(--foreground));
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+}
+
+html[data-festival="true"] body {
+  background: linear-gradient(180deg, #6e1518 0%, #5b1115 55%, #4a0d11 100%);
 }
 
 /* 页签切换：只做短距离位移 + 淡入，避免整页重排带来的生硬感 */
@@ -231,11 +235,6 @@ body {
     --destructive-foreground: 223 49% 8%;
 
     /* ---- 三级文字 ---- */
-    /* M12 + F2（2026-10-28，含复核修正）：
-       原值 216 27% 40%（#4A6082）对背景只有 2.97:1，而它承载 9–11px 的时间戳与元数据（AA 要 4.5:1）。
-       62% 能到 6.46:1，但与 muted-foreground（216 35% 66% = 7.30:1）只差 1.13:1 —— 三级层级被压平了，
-       所以取 58%：背景 5.62:1 / 卡片 5.25:1，仍过 AA，又保住了「比次要文字更暗」的层级。
-       （数值由脚本按本文件真值 HSL→sRGB 复算，不是估的。） */
     --fg-tertiary: 216 30% 58%; /* 时间戳 / 元数据 */
 
     /* ---- 圆角：指挥台是功能性的，不做圆润 ---- */
@@ -287,6 +286,34 @@ body {
     --motion-fast: 100ms;
     --motion-base: 180ms;
     --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  /* ---- 2027 羊年春节皮肤（2 月 3 日 00:00 至 2 月 14 日 00:00 自动挂到 html 上） ---- */
+  html[data-festival="true"] {
+    --background: 356 66% 22%; /* #5d1216 绛红 */
+    --foreground: 45 85% 94%;
+    --card: 356 60% 28%;
+    --card-foreground: 45 85% 94%;
+    --popover: 356 60% 28%;
+    --popover-foreground: 45 85% 94%;
+    --secondary: 356 54% 34%;
+    --secondary-foreground: 45 85% 94%;
+    --muted: 356 52% 33%;
+    --muted-foreground: 40 50% 84%;
+    --accent: 356 54% 36%;
+    --accent-foreground: 45 85% 94%;
+    --border: 38 60% 56%;
+    --input: 356 52% 26%;
+    --ring: 42 82% 64%;
+    --primary: 42 82% 62%;
+    --primary-foreground: 356 64% 18%;
+    --telemetry: 45 90% 68%;
+    --success: 152 56% 58%;
+    --warning: 40 100% 68%;
+    --destructive: 6 100% 80%;
+    --destructive-foreground: 356 64% 16%;
+    --fg-tertiary: 36 36% 74%;
+    --focus-ring: 0 0 0 3px rgba(238, 194, 103, 0.36);
   }
 
   body {
@@ -365,6 +392,170 @@ body {
     #000 20%,
     transparent 78%
   );
+}
+
+html[data-festival="true"] .mission-glow {
+  background-image:
+    radial-gradient(ellipse 70% 55% at 82% 80%, rgba(255, 200, 110, 0.2), transparent 60%),
+    radial-gradient(ellipse 50% 40% at 8% 0%, rgba(255, 160, 90, 0.16), transparent 60%);
+}
+
+html[data-festival="true"] .mission-grid {
+  background-image:
+    linear-gradient(rgba(255, 226, 150, 0.11) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 226, 150, 0.11) 1px, transparent 1px);
+  background-size: 36px 36px;
+  mask-image: linear-gradient(180deg, transparent 45%, #000 100%);
+  -webkit-mask-image: linear-gradient(180deg, transparent 45%, #000 100%);
+}
+
+/* 主按钮：鎏金渐变 + 深红字，呼应红底（仅春节皮肤） */
+html[data-festival="true"] button.bg-primary {
+  background-image: linear-gradient(180deg, #ffe9a8 0%, #f2c162 55%, #d99b3a 100%) !important;
+  color: #6b1010 !important;
+  border: 1px solid rgba(255, 240, 200, 0.85);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    0 1px 0 rgba(0, 0, 0, 0.3),
+    0 4px 14px rgba(0, 0, 0, 0.25);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  transition: filter 140ms ease, border-color 140ms ease;
+}
+
+html[data-festival="true"] button.bg-primary:hover {
+  filter: brightness(1.06);
+  border-color: #fff3cf;
+}
+
+html[data-festival="true"] [class*="bg-card"][class*="border"] {
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 224, 150, 0.22),
+    0 10px 28px rgba(0, 0, 0, 0.3);
+}
+
+
+
+
+/* 全屏中奖弹幕：从右向左飞过整个启动器 */
+@keyframes lottery-danmaku-fly {
+  from {
+    transform: translateX(calc(100vw + 20px));
+  }
+  to {
+    transform: translateX(-115%);
+  }
+}
+
+.lottery-danmaku {
+  position: absolute;
+  left: 0;
+  animation-name: lottery-danmaku-fly;
+  animation-timing-function: linear;
+  animation-fill-mode: both;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lottery-danmaku {
+    display: none;
+  }
+}
+
+/* 抽奖圆盘：从/向 左下角年轮的位置做缩放过渡 */
+@keyframes lottery-backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes lottery-backdrop-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes lottery-dialog-in {
+  0% {
+    opacity: 0.2;
+    transform: translate(calc(104px - 50vw), calc(50vh - 66px)) scale(0.06);
+  }
+  65% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1);
+  }
+}
+
+@keyframes lottery-dialog-out {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(104px - 50vw), calc(50vh - 66px)) scale(0.06);
+  }
+}
+
+.lottery-backdrop-in {
+  animation: lottery-backdrop-in 300ms ease-out both;
+}
+
+.lottery-backdrop-out {
+  animation: lottery-backdrop-out 280ms ease-in both;
+}
+
+.lottery-dialog-in {
+  animation: lottery-dialog-in 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.lottery-dialog-out {
+  animation: lottery-dialog-out 280ms cubic-bezier(0.4, 0, 0.7, 0.2) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lottery-backdrop-in,
+  .lottery-backdrop-out,
+  .lottery-dialog-in,
+  .lottery-dialog-out {
+    animation-duration: 1ms;
+  }
+}
+
+/* 左下角迷你转盘：轻轻呼吸 + 微微摆动，提示可以点开抽奖 */
+@keyframes lottery-mini-float {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-4deg);
+    box-shadow:
+      0 8px 22px rgba(0, 0, 0, 0.45),
+      0 0 16px rgba(243, 197, 106, 0.32);
+  }
+  50% {
+    transform: translateY(-4px) rotate(4deg);
+    box-shadow:
+      0 12px 26px rgba(0, 0, 0, 0.5),
+      0 0 24px rgba(243, 197, 106, 0.55);
+  }
+}
+
+.lottery-mini-float {
+  animation: lottery-mini-float 3.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lottery-mini-float {
+    animation: none;
+  }
 }
 
 @keyframes mc-pulse {

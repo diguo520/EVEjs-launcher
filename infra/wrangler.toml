@@ -51,3 +51,7 @@ enabled = true
 [[routes]]
 pattern = "ping.5318.cm"
 custom_domain = true
+# 春节抽奖转盘接口：启动器直接请求 https://evejs.5318.cm/lottery/*
+[[routes]]
+pattern = "evejs.5318.cm/lottery/*"
+zone_name = "5318.cm"

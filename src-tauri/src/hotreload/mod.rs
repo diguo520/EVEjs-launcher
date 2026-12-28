@@ -34,6 +34,9 @@ use crate::runtime::RuntimePaths;
 /// 编译期嵌进二进制的注入宿主（`_launcher/hotreload/host.js`）
 pub(crate) const HOST_JS: &str = include_str!("host.js");
 const HOST_FILE: &str = "host.js";
+/// 春节抽奖游戏内播报 host：与 hotreload host 同一个注入目录，独立文件
+const LOTTERY_HOST_JS: &str = include_str!("lottery-host.js");
+const LOTTERY_FILE: &str = "lottery-host.js";
 const BOOT_FILE: &str = "boot.json";
 const SESSION_FILE: &str = "session.json";
 const ONLINE_FILE: &str = "online.json";
@@ -285,6 +288,22 @@ pub fn prepare(runtime: &RuntimePaths, root: &Path) -> Option<String> {
     Some(format!(
         "--require \"{}\"",
         dir.join(HOST_FILE).to_string_lossy().replace('\\', "/")
+    ))
+}
+
+/// 春节抽奖播报：把 lottery-host.js 写进注入目录，返回要追加到 NODE_OPTIONS 的
+/// `--require "<路径>"`。只依赖服务端自己的 chatHub/sessionRegistry，不改服务端文件；
+/// 任意安装路径都可用，便携 EXE 更新后所有用户自动生效。
+pub fn prepare_lottery(runtime: &RuntimePaths, root: &Path) -> Option<String> {
+    if !server_has_gamestore(root) {
+        return None;
+    }
+    let dir = dir(runtime);
+    std::fs::create_dir_all(&dir).ok()?;
+    std::fs::write(dir.join(LOTTERY_FILE), LOTTERY_HOST_JS).ok()?;
+    Some(format!(
+        "--require \"{}\"",
+        dir.join(LOTTERY_FILE).to_string_lossy().replace('\\', "/")
     ))
 }
 
