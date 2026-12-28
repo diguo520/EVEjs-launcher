@@ -57,9 +57,10 @@ export function DashboardPage({
       />
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {services.map((service) => (
+        {services.map((service, index) => (
           <ServiceCard
             key={service.id}
+            index={index}
             service={service}
             busy={busyId === service.id || busyId === "all"}
             onStart={() => startService(service.id)}
@@ -69,21 +70,23 @@ export function DashboardPage({
         ))}
       </div>
 
-      <LaunchBanner
-        running={runningCount}
-        total={services.length}
-        busy={busyId === "all"}
-        blockers={env.blockers}
-        onLaunchAll={launch}
-        onStopAll={() => services.forEach((s) => stopService(s.id))}
-        onServerRootChanged={onServerRootChanged}
-      />
+      <div className="grid gap-4 xl:grid-cols-2 [&>*]:min-w-0">
+        <LaunchBanner
+          running={runningCount}
+          total={services.length}
+          busy={busyId === "all"}
+          blockers={env.blockers}
+          onLaunchAll={launch}
+          onStopAll={() => services.forEach((s) => stopService(s.id))}
+          onServerRootChanged={onServerRootChanged}
+        />
 
-      <UpcomingAchievements
-        metrics={metrics}
-        earnedAt={earnedAt}
-        onOpenAchievements={onOpenAchievements}
-      />
+        <UpcomingAchievements
+          metrics={metrics}
+          earnedAt={earnedAt}
+          onOpenAchievements={onOpenAchievements}
+        />
+      </div>
 
       {/* 同一行内两块面板等高：日志只给最小高度（再多日志也只在框内滚），
           行高由内容较多的那块决定，另一块拉伸补齐，底边始终齐平 */}

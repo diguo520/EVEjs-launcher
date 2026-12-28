@@ -1,0 +1,41 @@
+{
+  "version": "0.9.11",
+  "changelog": {
+    "zh": [
+      {
+        "type": "new",
+        "text": "新增 2027 羊年春节限定皮肤：红金配色、四张服务卡片顶部错峰摆动的福字灯笼、左下年轮窗花与右下金羊；开放时间为 2027-02-03 00:00 至 2027-02-14 00:00（北京时间）"
+      },
+      {
+        "type": "new",
+        "text": "新增新春抽奖转盘：关闭后缩小为左下角年轮入口，每天 3 次抽奖机会，由服务端统一开奖，中奖结果通过全屏弹幕实时播报"
+      },
+      {
+        "type": "new",
+        "text": "游戏内新增抽奖系统播报：启动器通过注入方式让主服务器把新中奖记录发送到在线玩家的 Local 频道"
+      },
+      {
+        "type": "opt",
+        "text": "首页「即将获得的成就」改为与一键启动并排的两列布局，只展示最多 6 个正在解锁中的未解锁成就"
+      }
+    ],
+    "en": [
+      {
+        "type": "new",
+        "text": "Added the 2027 Year of the Goat Spring Festival skin: red-gold theme, staggered swaying lanterns on the four service cards, a spinning wheel at the bottom-left and a golden goat; available from 2027-02-03 00:00 to 2027-02-14 00:00 (UTC+8)"
+      },
+      {
+        "type": "new",
+        "text": "Added a Spring Festival lucky wheel that shrinks into the bottom-left wheel entry, grants 3 draws per day, draws on the server and broadcasts winners across all launchers as full-screen danmaku"
+      },
+      {
+        "type": "new",
+        "text": "Added in-game lottery announcements: the launcher injects a host into the main server so new winners are announced in online players' Local chat"
+      },
+      {
+        "type": "opt",
+        "text": "Reworked the dashboard Upcoming Achievements panel beside Quick Launch in two columns, showing up to 6 in-progress locked achievements without the header row"
+      }
+    ]
+  }
+}

@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 430" width="200" height="430">
+<defs>
+  <radialGradient id="lb" cx="38%" cy="30%" r="75%">
+    <stop offset="0" stop-color="#ff9a58"/><stop offset=".4" stop-color="#e02c1f"/><stop offset="1" stop-color="#7d0d10"/>
+  </radialGradient>
+  <linearGradient id="gg" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#fbeab8"/><stop offset=".5" stop-color="#e9bf62"/><stop offset="1" stop-color="#a97528"/>
+  </linearGradient>
+  <radialGradient id="gl" cx="50%" cy="50%" r="50%">
+    <stop offset="0" stop-color="#ff8a4d" stop-opacity=".45"/><stop offset="1" stop-color="#ff8a4d" stop-opacity="0"/>
+  </radialGradient>
+  <filter id="gs" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="10"/></filter>
+</defs>
+<circle cx="100" cy="150" r="120" fill="url(#gl)" filter="url(#gs)"/>
+<line x1="100" y1="0" x2="100" y2="42" stroke="url(#gg)" stroke-width="3"/>
+<rect x="64" y="38" width="72" height="18" rx="5" fill="url(#gg)"/>
+<rect x="67" y="54" width="66" height="16" rx="4" fill="#8e1618"/>
+<ellipse cx="100" cy="136" rx="78" ry="72" fill="url(#lb)" stroke="#f8e2a8" stroke-width="2.5"/>
+<path d="M56 78 C34 108 34 166 56 196" fill="none" stroke="#f6d998" stroke-width="2.4" opacity=".6"/>
+<path d="M144 78 C166 108 166 166 144 196" fill="none" stroke="#f6d998" stroke-width="2.4" opacity=".6"/>
+<path d="M100 70 L100 202" stroke="#f6d998" stroke-width="2" opacity=".38"/>
+<text x="100" y="156" text-anchor="middle" font-size="58" font-family="'Microsoft YaHei','PingFang SC',serif" fill="#fbe7ad" opacity=".92" font-weight="700">福</text>
+<rect x="64" y="200" width="72" height="16" rx="5" fill="url(#gg)"/>
+<line x1="100" y1="216" x2="100" y2="248" stroke="url(#gg)" stroke-width="3"/>
+<g stroke="#dba644" stroke-width="2.6" stroke-linecap="round">
+  <line x1="88" y1="248" x2="76" y2="400"/><line x1="97" y1="250" x2="93" y2="412"/>
+  <line x1="103" y1="250" x2="107" y2="412"/><line x1="112" y1="248" x2="124" y2="400"/>
+</g>
+<circle cx="100" cy="238" r="5" fill="url(#gg)"/>
+</svg>

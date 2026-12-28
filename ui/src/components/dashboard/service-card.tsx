@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { StatusDot, type DotTone } from "@/components/common/status-dot"
 import { useLocale } from "@/components/shell/locale-provider"
 import { SERVICE_STATE_LABEL, type Service, type ServiceState } from "@/lib/mock"
+import { SkinLantern } from "@/components/shell/skin-ornaments"
 
 /**
  * 状态配色：未启动灰、启动成功绿、已停止红、故障红。
@@ -49,12 +50,14 @@ export function ServiceCard({
   onStart,
   onStop,
   onRestart,
+  index = 0,
 }: {
   service: Service
   busy: boolean
   onStart: () => void
   onStop: () => void
   onRestart: () => void
+  index?: number
 }) {
   const { t } = useLocale()
   const isRunning = service.state === "running"
@@ -72,6 +75,7 @@ export function ServiceCard({
 
   return (
     <div className="relative overflow-hidden rounded-lg border border-border bg-card">
+      <SkinLantern index={index} />
       <span className={cn("absolute inset-x-0 top-0 h-[2px]", stateBar[service.state])} />
 
       <div className="p-3.5">

@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 360" width="480" height="360">
+<defs>
+  <linearGradient id="gg" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#fff0c4"/><stop offset=".45" stop-color="#eec878"/><stop offset="1" stop-color="#b9832f"/>
+  </linearGradient>
+  <linearGradient id="gd" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#d9a952"/><stop offset="1" stop-color="#8c5f1d"/>
+  </linearGradient>
+  <radialGradient id="halo" cx="50%" cy="50%" r="50%">
+    <stop offset="0" stop-color="#ffd98a" stop-opacity=".22"/><stop offset="1" stop-color="#ffd98a" stop-opacity="0"/>
+  </radialGradient>
+</defs>
+<circle cx="290" cy="180" r="165" fill="url(#halo)"/>
+<!-- 祥云底座 -->
+<g fill="none" stroke="url(#gg)" stroke-width="3.4" stroke-linecap="round" opacity=".85">
+  <path d="M42 316 C72 316 78 292 104 292 C110 268 148 264 160 288 C178 266 214 270 220 294 C244 288 258 306 254 316 C284 314 304 316 328 316 C356 316 372 304 398 306 C420 308 432 316 446 316"/>
+  <path d="M74 336 C104 336 114 324 132 326 C152 328 158 336 180 336 C202 336 212 328 234 330 C252 332 262 336 282 336" opacity=".7"/>
+</g>
+<!-- 羊头主体（正面） -->
+<g transform="translate(286 158)">
+  <!-- 双角 -->
+  <path d="M-46 -42 C-92 -74 -150 -58 -160 -8 C-168 34 -136 62 -108 52 C-130 44 -140 22 -132 0 C-122 -28 -86 -42 -52 -24 Z" fill="url(#gg)" stroke="#8c5f1d" stroke-width="3"/>
+  <path d="M-70 -42 C-102 -55 -130 -42 -140 -16" fill="none" stroke="#8c5f1d" stroke-width="3" opacity=".6" stroke-linecap="round"/>
+  <path d="M-82 -32 C-106 -38 -124 -28 -132 -8" fill="none" stroke="#8c5f1d" stroke-width="3" opacity=".45" stroke-linecap="round"/>
+  <path d="M-90 -20 C-108 -22 -120 -12 -124 4" fill="none" stroke="#8c5f1d" stroke-width="3" opacity=".35" stroke-linecap="round"/>
+  <path d="M46 -42 C92 -74 150 -58 160 -8 C168 34 136 62 108 52 C130 44 140 22 132 0 C122 -28 86 -42 52 -24 Z" fill="url(#gg)" stroke="#8c5f1d" stroke-width="3"/>
+  <path d="M70 -42 C102 -55 130 -42 140 -16" fill="none" stroke="#8c5f1d" stroke-width="3" opacity=".6" stroke-linecap="round"/>
+  <path d="M82 -32 C106 -38 124 -28 132 -8" fill="none" stroke="#8c5f1d" stroke-width="3" opacity=".45" stroke-linecap="round"/>
+  <path d="M90 -20 C108 -22 120 -12 124 4" fill="none" stroke="#8c5f1d" stroke-width="3" opacity=".35" stroke-linecap="round"/>
+  <!-- 耳朵 -->
+  <path d="M-58 -20 C-92 -22 -116 -6 -124 12 C-100 24 -70 18 -52 2 Z" fill="url(#gg)" stroke="#8c5f1d" stroke-width="3"/>
+  <path d="M58 -20 C92 -22 116 -6 124 12 C100 24 70 18 52 2 Z" fill="url(#gg)" stroke="#8c5f1d" stroke-width="3"/>
+  <!-- 脸部 -->
+  <path d="M-50 -34 C-18 -50 18 -50 50 -34 C58 0 40 44 22 62 C12 74 0 84 0 84 C0 84 -12 74 -22 62 C-40 44 -58 0 -50 -34 Z" fill="url(#gg)" stroke="#8c5f1d" stroke-width="3"/>
+  <path d="M-48 -34 C-16 -48 16 -48 48 -34 C42 -46 18 -56 0 -56 C-18 -56 -42 -46 -48 -34 Z" fill="#fff3d0" opacity=".55"/>
+  <!-- 眉眼鼻 -->
+  <path d="M-32 -6 C-24 -12 -14 -12 -8 -4" fill="none" stroke="#6b4512" stroke-width="3.6" stroke-linecap="round"/>
+  <path d="M32 -6 C24 -12 14 -12 8 -4" fill="none" stroke="#6b4512" stroke-width="3.6" stroke-linecap="round"/>
+  <circle cx="-20" cy="4" r="3.4" fill="#5a360c"/><circle cx="20" cy="4" r="3.4" fill="#5a360c"/>
+  <path d="M0 20 C-8 26 -10 34 0 38 C10 34 8 26 0 20 Z" fill="#8c5f1d" opacity=".75"/>
+  <path d="M-8 42 C-4 46 4 46 8 42" fill="none" stroke="#8c5f1d" stroke-width="2.6" stroke-linecap="round"/>
+  <!-- 胡须 -->
+  <path d="M-9 58 C-12 74 -6 86 0 96 C6 86 12 74 9 58 Z" fill="url(#gd)" opacity=".9"/>
+  <!-- 额饰云纹 -->
+  <path d="M0 -38 C-10 -32 -10 -22 0 -18 C10 -22 10 -32 0 -38 Z" fill="none" stroke="#8c5f1d" stroke-width="2.4" opacity=".55"/>
+</g>
+<!-- 小元宝/铜钱点缀 -->
+<g fill="url(#gg)" opacity=".85">
+  <circle cx="96" cy="120" r="6"/><circle cx="446" cy="196" r="5"/><circle cx="128" cy="188" r="3.6"/><circle cx="408" cy="96" r="4"/>
+</g>
+<g fill="none" stroke="url(#gg)" stroke-width="2" opacity=".6">
+  <circle cx="96" cy="120" r="12"/><circle cx="446" cy="196" r="10"/>
+</g>
+</svg>

@@ -25,6 +25,11 @@ import {
   upsertSponsor,
 } from "./admin.js"
 import { keyIdFromRaw, signDocument, verifyPayload } from "./canonical.js"
+import {
+  handleLotteryDraw,
+  handleLotteryFeed,
+  handleLotteryStatus,
+} from "./lottery.js"
 import { LICENSE_PATH, MAX_BODY_BYTES, issueLicense } from "./license.js"
 import {
   emptyAggregate,
@@ -82,6 +87,21 @@ function json(body, status = 200, extra = {}) {
     headers: { "content-type": "application/json; charset=utf-8", ...extra },
   })
 }
+
+/** 抽奖接口由启动器 WebView 直接 fetch，需要 CORS */
+const LOTTERY_CORS = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-methods": "GET, POST, OPTIONS",
+  "access-control-allow-headers": "content-type",
+}
+
+function lotteryJson(body, status = 200) {
+  return json(body, status, { ...NO_STORE, ...LOTTERY_CORS })
+}
+
+const LOTTERY_DRAW_PATHS = new Set(["/lottery/draw", "/v1/lottery/draw"])
+const LOTTERY_FEED_PATHS = new Set(["/lottery/feed", "/v1/lottery/feed"])
+const LOTTERY_STATUS_PATHS = new Set(["/lottery/status", "/v1/lottery/status"])
 
 /* ------------------------------ 快照 ------------------------------ */
 
@@ -939,6 +959,41 @@ async function handleWrite(pathname, request, env, ctx) {
 
 async function handle(request, env, ctx) {
   const { pathname } = new URL(request.url)
+
+  const isLotteryGet =
+    LOTTERY_FEED_PATHS.has(pathname) || LOTTERY_STATUS_PATHS.has(pathname)
+  if (
+    request.method === "OPTIONS" &&
+    (LOTTERY_DRAW_PATHS.has(pathname) || isLotteryGet)
+  ) {
+    return new Response(null, { status: 204, headers: LOTTERY_CORS })
+  }
+
+  if (request.method === "POST" && LOTTERY_DRAW_PATHS.has(pathname)) {
+    const raw = await request.text()
+    if (raw.length > MAX_BODY_BYTES) {
+      return lotteryJson({ ok: false, reason: "请求体太大" }, 413)
+    }
+    let input
+    try {
+      input = JSON.parse(raw)
+    } catch {
+      return lotteryJson({ ok: false, reason: "请求体不是合法 JSON" }, 400)
+    }
+    const result = await handleLotteryDraw(env, input)
+    return lotteryJson(result.body, result.status)
+  }
+
+  if ((request.method === "GET" || request.method === "HEAD") && LOTTERY_FEED_PATHS.has(pathname)) {
+    const limit = new URL(request.url).searchParams.get("limit") ?? undefined
+    return lotteryJson(await handleLotteryFeed(env, limit), 200)
+  }
+
+  if ((request.method === "GET" || request.method === "HEAD") && LOTTERY_STATUS_PATHS.has(pathname)) {
+    const deviceId = new URL(request.url).searchParams.get("deviceId") ?? ""
+    const result = await handleLotteryStatus(env, deviceId)
+    return lotteryJson(result.body, result.status)
+  }
 
   // 写路径一律 POST + JSON + 本机身份签名；返回体不进缓存（同一个人连点两下不该看到上一次的读数）
   if (request.method === "POST") {

@@ -15,6 +15,9 @@ import {
 import { TopBar } from "@/components/shell/top-bar"
 import { SideNav, ServerUpgradeHint } from "@/components/shell/side-nav"
 import { AppContextMenu } from "@/components/shell/app-menu"
+import { SkinOrnaments } from "@/components/shell/skin-ornaments"
+import { LotteryWheel } from "@/components/lottery/lottery-wheel"
+import { isSpringFestivalActive } from "@/lib/spring-festival"
 import { LegalNoticeDialog } from "@/components/shell/legal-notice-dialog"
 import { BackupMigrationDialog } from "@/components/shell/backup-migration-dialog"
 import { useLocale } from "@/components/shell/locale-provider"
@@ -280,6 +283,12 @@ export function App() {
             className="mission-grid pointer-events-none fixed inset-0 z-0"
             aria-hidden="true"
           />
+          {isSpringFestivalActive() ? (
+            <>
+              <SkinOrnaments />
+              <LotteryWheel />
+            </>
+          ) : null}
 
           {/* 右键只留 刷新 / 复制 / 粘贴：原生那套 WebView2 菜单在启动器里全是噪音 */}
           <AppContextMenu />

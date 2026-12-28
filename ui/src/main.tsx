@@ -7,8 +7,13 @@ import { LocaleProvider } from './components/shell/locale-provider'
 import { FALLBACK_LOCALE, loadCatalog, readStoredLocale } from './lib/i18n'
 import { readSplashEnabled } from './lib/splash-setting'
 import { NotificationWindow } from './components/notifications/notification-window'
+import { isSpringFestivalActive } from './lib/spring-festival'
 
 async function bootstrap() {
+  if (isSpringFestivalActive()) {
+    document.documentElement.dataset.festival = "true"
+  }
+
   const notifyId = new URLSearchParams(window.location.search).get("notify")
   if (notifyId) {
     createRoot(document.getElementById("root")!).render(<NotificationWindow id={notifyId} />)

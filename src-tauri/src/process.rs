@@ -1086,6 +1086,9 @@ fn mods_loader_injection(root: &Path, runtime: &crate::runtime::RuntimePaths) ->
     if let Some(arg) = hotreload_arg {
         args.push(arg);
     }
+    if let Some(arg) = crate::hotreload::prepare_lottery(runtime, root) {
+        args.push(arg);
+    }
     let node_options = if args.is_empty() {
         None
     } else {

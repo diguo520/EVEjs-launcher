@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300" width="300" height="300">
+<defs>
+  <radialGradient id="wf" cx="50%" cy="45%" r="60%"><stop offset="0" stop-color="#ca2a20"/><stop offset=".7" stop-color="#9b161a"/><stop offset="1" stop-color="#6f0d12"/></radialGradient>
+  <linearGradient id="wg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f7dd9c"/><stop offset="1" stop-color="#c2903c"/></linearGradient>
+</defs>
+<circle cx="150" cy="150" r="138" fill="none" stroke="url(#wg)" stroke-width="4"/>
+<circle cx="150" cy="150" r="126" fill="url(#wf)" opacity=".9"/>
+<g fill="none" stroke="url(#wg)" stroke-width="4" stroke-linecap="round">
+  <circle cx="150" cy="150" r="106"/>
+  <circle cx="150" cy="150" r="40"/>
+  <path d="M190.0 150.0 Q222.8 163.2 256.0 150.0"/>
+      <circle cx="238.0" cy="150.0" r="9" fill="url(#wg)" stroke="none" opacity=".85"/><path d="M184.6 170.0 Q206.4 197.9 241.8 203.0"/>
+      <circle cx="226.2" cy="194.0" r="9" fill="url(#wg)" stroke="none" opacity=".85"/><path d="M170.0 184.6 Q174.9 219.7 203.0 241.8"/>
+      <circle cx="194.0" cy="226.2" r="9" fill="url(#wg)" stroke="none" opacity=".85"/><path d="M150.0 190.0 Q136.8 222.8 150.0 256.0"/>
+      <circle cx="150.0" cy="238.0" r="9" fill="url(#wg)" stroke="none" opacity=".85"/><path d="M130.0 184.6 Q102.1 206.4 97.0 241.8"/>
+      <circle cx="106.0" cy="226.2" r="9" fill="url(#wg)" stroke="none" opacity=".85"/><path d="M115.4 170.0 Q80.3 174.9 58.2 203.0"/>
+      <circle cx="73.8" cy="194.0" r="9" fill="url(#wg)" stroke="none" opacity=".85"/><path d="M110.0 150.0 Q77.2 136.8 44.0 150.0"/>
+      <circle cx="62.0" cy="150.0" r="9" fill="url(#wg)" stroke="none" opacity=".85"/><path d="M115.4 130.0 Q93.6 102.1 58.2 97.0"/>
+      <circle cx="73.8" cy="106.0" r="9" fill="url(#wg)" stroke="none" opacity=".85"/><path d="M130.0 115.4 Q125.1 80.3 97.0 58.2"/>
+      <circle cx="106.0" cy="73.8" r="9" fill="url(#wg)" stroke="none" opacity=".85"/><path d="M150.0 110.0 Q163.2 77.2 150.0 44.0"/>
+      <circle cx="150.0" cy="62.0" r="9" fill="url(#wg)" stroke="none" opacity=".85"/><path d="M170.0 115.4 Q197.9 93.6 203.0 58.2"/>
+      <circle cx="194.0" cy="73.8" r="9" fill="url(#wg)" stroke="none" opacity=".85"/><path d="M184.6 130.0 Q219.7 125.1 241.8 97.0"/>
+      <circle cx="226.2" cy="106.0" r="9" fill="url(#wg)" stroke="none" opacity=".85"/>
+</g>
+<g transform="translate(150 150)" fill="none" stroke="url(#wg)" stroke-width="4">
+  <ellipse cx="0" cy="-24" rx="12" ry="22" transform="rotate(0)"/><ellipse cx="0" cy="-24" rx="12" ry="22" transform="rotate(45)"/><ellipse cx="0" cy="-24" rx="12" ry="22" transform="rotate(90)"/><ellipse cx="0" cy="-24" rx="12" ry="22" transform="rotate(135)"/><ellipse cx="0" cy="-24" rx="12" ry="22" transform="rotate(180)"/><ellipse cx="0" cy="-24" rx="12" ry="22" transform="rotate(225)"/><ellipse cx="0" cy="-24" rx="12" ry="22" transform="rotate(270)"/><ellipse cx="0" cy="-24" rx="12" ry="22" transform="rotate(315)"/>
+  <circle r="10" fill="url(#wg)" stroke="none"/>
+</g>
+</svg>
