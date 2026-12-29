@@ -1,0 +1,79 @@
+{
+  "title": "完整部署服务端 · 动画教程",
+  "version": "2.1",
+  "pointer": "single (no ghost / no offset side layer)",
+  "viewBox": "0 0 960 640",
+  "width": 960,
+  "height": 640,
+  "aspect": "3:2",
+  "loop": true,
+  "reducedMotionRest": "每段 SVG 内嵌 prefers-reduced-motion 规则，冻结在 rest 秒",
+  "totalDuration": 54.2,
+  "coverDuration": 9,
+  "totalWithCover": 63.2,
+  "segments": [
+    {
+      "index": 0,
+      "step": "cover",
+      "key": "cover",
+      "title": "封面 / 总览",
+      "dur": 9,
+      "rest": 7.8,
+      "file": "cover.svg"
+    },
+    {
+      "index": 1,
+      "step": 1,
+      "key": "step-1-open",
+      "title": "打开对话框",
+      "dur": 7,
+      "rest": 3.4,
+      "file": "step-1-open.svg"
+    },
+    {
+      "index": 2,
+      "step": 2,
+      "key": "step-2-mode",
+      "title": "选择部署方式",
+      "dur": 9.6,
+      "rest": 3.3,
+      "file": "step-2-mode.svg"
+    },
+    {
+      "index": 3,
+      "step": 3,
+      "key": "step-3-options",
+      "title": "填写部署选项",
+      "dur": 10,
+      "rest": 7.2,
+      "file": "step-3-options.svg"
+    },
+    {
+      "index": 4,
+      "step": 4,
+      "key": "step-4-check",
+      "title": "检查环境",
+      "dur": 9.6,
+      "rest": 7.5,
+      "file": "step-4-check.svg"
+    },
+    {
+      "index": 5,
+      "step": 5,
+      "key": "step-5-deploy",
+      "title": "开始完整部署",
+      "dur": 10,
+      "rest": 9.3,
+      "file": "step-5-deploy.svg"
+    },
+    {
+      "index": 6,
+      "step": 6,
+      "key": "step-6-done",
+      "title": "部署完成",
+      "dur": 8,
+      "rest": 2.1,
+      "file": "step-6-done.svg"
+    }
+  ]
+}
