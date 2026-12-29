@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react"
 import lottie from "lottie-web"
 
-import { awardEarned, awardHidden, type AwardDef, type AwardValues } from "@/lib/achievements"
+import { awardEarned, awardFraction, awardHidden, type AwardDef, type AwardValues } from "@/lib/achievements"
+import { t } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 
 const TROPHY_URLS = import.meta.glob("../../images/trophies/*.webp", {
@@ -68,17 +69,24 @@ export function TrophyBadge({
   values,
   earnedAt,
   className,
+  progress,
 }: {
   award: AwardDef
   size: number
   values: AwardValues
   earnedAt: Record<string, string>
   className?: string
+  /** 未解锁时按进度从底部填充彩色徽章；0–1 */
+  progress?: number
 }) {
   const hidden = awardHidden(award, values, earnedAt)
   const earned = awardEarned(award, values, earnedAt)
+  const fill = !earned
+    ? Math.max(0, Math.min(100, (progress ?? awardFraction(award, values, earnedAt)) * 100))
+    : null
   const animationKeyBase = earned ? award.icon : "hidden"
   const [animating, setAnimating] = useState(false)
+  const [shownFill, setShownFill] = useState(0)
   const overlayRef = useRef<HTMLSpanElement | null>(null)
   const animationRef = useRef<{ destroy: () => void } | null>(null)
   const busyRef = useRef(false)
@@ -91,7 +99,17 @@ export function TrophyBadge({
     []
   )
 
+  useEffect(() => {
+    if (fill === null) {
+      setShownFill(0)
+      return
+    }
+    const timer = window.setTimeout(() => setShownFill(fill), 80)
+    return () => window.clearTimeout(timer)
+  }, [fill])
+
   function playAnimation() {
+    if (fill !== null && fill <= 0.001) return
     if (busyRef.current) return
     if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return
     const candidates = [`${animationKeyBase}_play`, `${animationKeyBase}_play2`].filter(
@@ -133,26 +151,64 @@ export function TrophyBadge({
       style={{ width: size, height: size }}
       onMouseEnter={playAnimation}
     >
-      <img
-        src={trophySrc(award, values, earnedAt)}
-        alt={hidden ? "" : award.name}
-        width={size}
-        height={size}
-        draggable={false}
-        aria-hidden={hidden || undefined}
-        className={cn(
-          "size-full select-none object-contain transition-opacity",
-          earned ? "" : "opacity-40 grayscale",
-          animating && "opacity-0"
-        )}
-      />
+      {fill !== null ? (
+        <span className="absolute inset-0 transition-opacity" aria-hidden="true">
+          {shownFill < 99.5 ? (
+            <img
+              src={trophyAssetUrl("hidden")}
+              alt=""
+              width={size}
+              height={size}
+              draggable={false}
+              className="absolute inset-0 size-full select-none object-contain opacity-40 grayscale"
+            />
+          ) : null}
+          <span
+            className="absolute inset-0 overflow-hidden"
+            style={{
+              clipPath: `inset(${100 - shownFill}% 0 0 0)`,
+              transition: "clip-path 800ms cubic-bezier(0.22, 1, 0.36, 1)",
+            }}
+          >
+            <img
+              src={trophyAssetUrl("hidden")}
+              alt=""
+              width={size}
+              height={size}
+              draggable={false}
+              className="size-full select-none object-contain"
+            />
+          </span>
+        </span>
+      ) : (
+        <img
+          src={trophySrc(award, values, earnedAt)}
+          alt={hidden ? "" : t(award.name)}
+          width={size}
+          height={size}
+          draggable={false}
+          aria-hidden={hidden || undefined}
+          className={cn(
+            "size-full select-none object-contain transition-opacity",
+            earned ? "" : "opacity-40 grayscale",
+            animating && "opacity-0"
+          )}
+        />
+      )}
       <span
         ref={overlayRef}
         aria-hidden="true"
         className={cn(
           "pointer-events-none absolute inset-0 [&>svg]:size-full",
-          earned ? "" : "opacity-40 grayscale"
+          earned || fill !== null ? "" : "opacity-40 grayscale"
         )}
+        style={
+          fill !== null
+            ? {
+                clipPath: `inset(${100 - shownFill}% 0 0 0)`,
+              }
+            : undefined
+        }
       />
     </span>
   )

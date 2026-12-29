@@ -283,6 +283,6 @@ export function statusLine(
   if (awardEarned(award, values, earnedAt)) {
     return earnedAt[award.key] ?? t("已达成")
   }
-  if (awardHidden(award, values, earnedAt)) return award.hint
+  if (awardHidden(award, values, earnedAt)) return t(award.hint)
   return progressText(award, values) ?? t("尚未获得")
 }
