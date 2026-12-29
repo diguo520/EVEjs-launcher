@@ -287,7 +287,7 @@ export function App() {
           {isSpringFestivalActive() ? (
             <>
               <SkinOrnaments />
-              <LotteryWheel />
+              {legalAcknowledged ? <LotteryWheel /> : null}
             </>
           ) : null}
 

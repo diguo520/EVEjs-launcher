@@ -136,6 +136,7 @@ type ModalPhase = "in" | "idle" | "out"
 function LotteryModal({
   phase,
   deviceId,
+  refreshKey,
   nickname,
   anonymousName,
   onNicknameChange,
@@ -145,6 +146,7 @@ function LotteryModal({
 }: {
   phase: ModalPhase
   deviceId: string
+  refreshKey: number
   nickname: string
   anonymousName: string
   onNicknameChange: (value: string) => void
@@ -169,7 +171,7 @@ function LotteryModal({
     return () => {
       cancelled = true
     }
-  }, [deviceId])
+  }, [deviceId, refreshKey])
 
   useEffect(
     () => () => {
@@ -449,6 +451,7 @@ function LotteryDanmaku({
 export function LotteryWheel() {
   const [visible, setVisible] = useState(true)
   const [phase, setPhase] = useState<ModalPhase>("in")
+  const [refreshKey, setRefreshKey] = useState(0)
   const closeTimer = useRef<number | null>(null)
   const bulletId = useRef(0)
   const [bullets, setBullets] = useState<DanmakuBullet[]>([])
@@ -531,6 +534,28 @@ export function LotteryWheel() {
     []
   )
 
+  useEffect(() => {
+    let timer = 0
+    function scheduleMidnight() {
+      const now = Date.now()
+      const beijingNow = new Date(now + 8 * 3600_000)
+      const nextMidnight = Date.UTC(beijingNow.getUTCFullYear(), beijingNow.getUTCMonth(), beijingNow.getUTCDate() + 1) - 8 * 3600_000
+      timer = window.setTimeout(() => {
+        setRefreshKey((key) => key + 1)
+        scheduleMidnight()
+      }, Math.max(1000, nextMidnight - now))
+    }
+    scheduleMidnight()
+    const onVisible = () => {
+      if (document.visibilityState === "visible") setRefreshKey((key) => key + 1)
+    }
+    document.addEventListener("visibilitychange", onVisible)
+    return () => {
+      window.clearTimeout(timer)
+      document.removeEventListener("visibilitychange", onVisible)
+    }
+  }, [])
+
   function minimize() {
     if (!visible || phase === "out") return
     setPhase("out")
@@ -549,6 +574,7 @@ export function LotteryWheel() {
     }
     setVisible(true)
     setPhase("in")
+    setRefreshKey((key) => key + 1)
   }
 
   return (
@@ -561,6 +587,7 @@ export function LotteryWheel() {
         <LotteryModal
           phase={phase}
           deviceId={deviceId}
+          refreshKey={refreshKey}
           nickname={nickname}
           anonymousName={anonymousName}
           onNicknameChange={changeNickname}

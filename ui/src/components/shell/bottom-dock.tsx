@@ -1,4 +1,4 @@
-import { forwardRef, Fragment, useEffect, useRef, useState, type ReactNode } from "react"
+import { forwardRef, Fragment, useEffect, useRef, useState, type ComponentPropsWithoutRef, type ReactNode } from "react"
 import lottie from "lottie-web"
 
 import { cn } from "@/lib/utils"
@@ -123,8 +123,9 @@ const DockNavButton = forwardRef<
     badge: number
     iconParts: ReactNode
     onNavigate: (id: ViewId) => void
-  }
->(function DockNavButton({ item, isActive, badge, iconParts, onNavigate }, ref) {
+  } & Omit<ComponentPropsWithoutRef<"button">, "onClick">
+>(function DockNavButton({ item, isActive, badge, iconParts, onNavigate, ...rest }, ref) {
+  const { onMouseEnter: triggerEnter, ...buttonProps } = rest
   const [animating, setAnimating] = useState(false)
   const overlayRef = useRef<HTMLSpanElement | null>(null)
   const animationRef = useRef<{ destroy: () => void } | null>(null)
@@ -178,11 +179,15 @@ const DockNavButton = forwardRef<
   return (
     <button
       ref={ref}
+      {...buttonProps}
       type="button"
       data-nav-id={item.id}
       data-guide-target={item.id === "settings" ? "settings" : undefined}
       onClick={() => onNavigate(item.id)}
-      onMouseEnter={play}
+      onMouseEnter={(event) => {
+        triggerEnter?.(event)
+        play()
+      }}
       aria-label={item.label}
       aria-current={isActive ? "page" : undefined}
       className={cn(
