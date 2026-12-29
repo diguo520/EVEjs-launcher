@@ -52,7 +52,7 @@ export function DeployServerTutorialDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-4xl">
+      <DialogContent className="max-h-[calc(100vh-2rem)] max-w-4xl overflow-y-auto">
         <TutorialBody onClose={() => onOpenChange(false)} />
       </DialogContent>
     </Dialog>
@@ -97,6 +97,26 @@ function TutorialBody({ onClose }: { onClose: () => void }) {
       if (!data || typeof data !== "object") return
       if (data.type === "deploy-tutorial:ready") {
         setFrameReady(true)
+        // ready 只带 { steps }；立即读一次同源 API，避免首帧控件按空状态渲染。
+        const api = frameRef.current.contentWindow as
+          | (Window & {
+              DeployTutorial?: {
+                state?: () => { key?: unknown; playing?: unknown; reduce?: unknown }
+              }
+            })
+          | null
+        try {
+          const initial = api?.DeployTutorial?.state?.()
+          if (initial) {
+            setFrameState({
+              key: String(initial.key ?? ""),
+              playing: Boolean(initial.playing),
+              reduce: Boolean(initial.reduce),
+            })
+          }
+        } catch {
+          // 拿不到初始状态时，等第一次状态回传再同步。
+        }
         return
       }
       if (data.type === "deploy-tutorial:state") {
@@ -165,7 +185,7 @@ function TutorialBody({ onClose }: { onClose: () => void }) {
       </DialogHeader>
 
       <div
-        className="relative aspect-[3/2] w-full overflow-hidden rounded-md border border-border bg-[#0B1120]"
+        className="relative mx-auto aspect-[3/2] w-full max-w-[min(100%,calc((100vh-21rem)*1.5))] overflow-hidden rounded-md border border-border bg-[#0B1120]"
         onKeyDown={onStageKeyDown}
       >
         {status === "ready" ? (
