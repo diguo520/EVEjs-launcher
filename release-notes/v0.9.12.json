@@ -1,0 +1,57 @@
+{
+  "version": "0.9.12",
+  "changelog": {
+    "zh": [
+      {
+        "type": "new",
+        "text": "新增底部浮动 Dock 导航，替换原来的左侧导航栏，12 个入口配有各自独立的 Lottie 悬停动画"
+      },
+      {
+        "type": "new",
+        "text": "即将获得的成就徽章会按当前进度从底部慢慢变亮，解锁后才展示完整成就徽章"
+      },
+      {
+        "type": "new",
+        "text": "成就名称、描述和提示支持 8 种语言，切换语言后成就页和通知同步翻译"
+      },
+      {
+        "type": "opt",
+        "text": "一键启动卡片左侧图标改为启动/停止开关，移除重复的「一键启动」和「全部停止」按钮"
+      },
+      {
+        "type": "opt",
+        "text": "资源监控（CPU / 内存 / 网络）移到启动器底部状态栏"
+      },
+      {
+        "type": "opt",
+        "text": "移除赞助付款名字验证入口及其残留代码"
+      }
+    ],
+    "en": [
+      {
+        "type": "new",
+        "text": "Added a floating bottom Dock navigation replacing the left sidebar, with a unique Lottie hover animation for each of the 12 entries"
+      },
+      {
+        "type": "new",
+        "text": "Upcoming achievement badges now light up from the bottom according to progress, revealing the full earned badge only after unlocking"
+      },
+      {
+        "type": "new",
+        "text": "Achievement names, descriptions and hints now support all 8 interface languages"
+      },
+      {
+        "type": "opt",
+        "text": "The launch card icon now toggles start/stop, replacing the redundant Launch All and Stop All buttons"
+      },
+      {
+        "type": "opt",
+        "text": "Moved CPU / memory / network resource monitoring into the bottom status bar"
+      },
+      {
+        "type": "opt",
+        "text": "Removed the sponsor payment-name verification entry and its dead code"
+      }
+    ]
+  }
+}

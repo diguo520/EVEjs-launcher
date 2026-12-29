@@ -13,7 +13,8 @@ import {
   useServerUpdateState,
 } from "@/components/shell/server-update"
 import { TopBar } from "@/components/shell/top-bar"
-import { SideNav, ServerUpgradeHint } from "@/components/shell/side-nav"
+import { ServerUpgradeHint } from "@/components/shell/side-nav"
+import { BottomDock } from "@/components/shell/bottom-dock"
 import { AppContextMenu } from "@/components/shell/app-menu"
 import { SkinOrnaments } from "@/components/shell/skin-ornaments"
 import { LotteryWheel } from "@/components/lottery/lottery-wheel"
@@ -286,7 +287,7 @@ export function App() {
           {isSpringFestivalActive() ? (
             <>
               <SkinOrnaments />
-              <LotteryWheel />
+              {legalAcknowledged ? <LotteryWheel /> : null}
             </>
           ) : null}
 
@@ -297,26 +298,26 @@ export function App() {
             <TopBar onInspectService={inspectService} services={launcher.services} />
 
             <div className="flex min-h-0 flex-1">
-              <SideNav
-                active={view}
-                onNavigate={setView}
-                metrics={launcher.metrics}
-                badges={navBadges}
-                groups={navGroups}
-              />
               <main
                 key={view}
-                className="page-surface min-w-0 flex-1 scroll-smooth overflow-y-auto overscroll-contain p-5"
+                className="page-surface min-w-0 flex-1 scroll-smooth overflow-y-auto overscroll-contain p-5 pb-24"
               >
                 {renderView()}
               </main>
             </div>
+            <BottomDock
+              active={view}
+              onNavigate={setView}
+              badges={navBadges}
+              groups={navGroups}
+            />
 
             <StatusBar
               env={env}
               services={launcher.services}
               session={launcher.session}
               warmup={launcher.warmup}
+              metrics={launcher.metrics}
               onOpenLegalNotice={legalAcknowledged ? () => setLegalOpen(true) : undefined}
             />
           </div>

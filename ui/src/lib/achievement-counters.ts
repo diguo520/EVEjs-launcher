@@ -117,11 +117,3 @@ export function recordAuthorReply(): void {
 }
 
 
-export function recordSponsorVerified(name: string, amount: number): void {
-  const counters = readAchievementCounters()
-  writeAchievementCounters({
-    ...counters,
-    sponsorAmount: Math.max(counters.sponsorAmount, amount),
-    sponsorName: name.trim(),
-  })
-}

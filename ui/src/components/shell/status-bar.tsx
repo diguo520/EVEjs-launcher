@@ -3,7 +3,7 @@ import { ShieldAlert } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { StatusDot } from "@/components/common/status-dot"
 import { useLauncherVersion } from "@/components/shell/launcher-version"
-import { LAUNCHER_META, type Service } from "@/lib/mock"
+import { LAUNCHER_META, METRICS, type Metric, type Service } from "@/lib/mock"
 import type { RawWarmup } from "@/lib/ipc"
 import type { EnvCheckState } from "@/hooks/use-env-check"
 import type { SessionReadout } from "@/hooks/use-launcher"
@@ -45,6 +45,7 @@ export function StatusBar({
   services,
   session,
   warmup,
+  metrics,
   onOpenLegalNotice,
 }: {
   env: EnvCheckState
@@ -52,11 +53,16 @@ export function StatusBar({
   session: SessionReadout
   /** 模组预热状态（随 health:check 轮询到达） */
   warmup: RawWarmup | null
+  metrics?: Metric[]
   /** 法律声明缩到底部后的入口；没确认过之前不显示（那时弹窗还在） */
   onOpenLegalNotice?: () => void
 }) {
   const { evejsVersion, repoRoot } = useLauncherVersion()
   const running = services.filter((s) => s.state === "running").length
+  const hasBridge = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window
+  const metricSource = metrics && metrics.length > 0 ? metrics : hasBridge ? [] : METRICS
+  const dockMetrics = metricSource.filter((m) => m.key === "cpu" || m.key === "mem" || m.key === "net")
+  const metricLabel: Record<string, string> = { cpu: "CPU", mem: "内存", net: "网络" }
 
   // 自检结论跟着面板走：面板说缺东西，这里就不能还亮着绿灯说 READY
   const blocked = env.missingCount > 0
@@ -81,6 +87,14 @@ export function StatusBar({
         label="PING"
         value={session.ping === "—" ? "—" : `${session.ping} ms`}
       />
+      {dockMetrics.map((m) => (
+        <Cell
+          key={m.key}
+          label={metricLabel[m.key] ?? m.key.toUpperCase()}
+          value={`${m.display}${m.unit === "%" ? "%" : ` ${m.unit}`}`}
+          tone="warn"
+        />
+      ))}
       <Cell
         label="预热"
         value={warmup?.message ?? "—"}

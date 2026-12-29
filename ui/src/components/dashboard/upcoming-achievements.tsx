@@ -60,9 +60,10 @@ export function UpcomingAchievements({
                 size={52}
                 values={metrics.values}
                 earnedAt={earnedAt}
+                progress={awardFraction(award, metrics.values, earnedAt)}
               />
               <span className="w-full truncate text-[11px] font-semibold text-foreground">
-                {award.name}
+                {t(award.name)}
               </span>
               <span className="w-full truncate text-[10px] text-muted-foreground">
                 {remainingText(award, metrics.values)}

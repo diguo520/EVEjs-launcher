@@ -30,6 +30,7 @@ export function LaunchBanner({
   onServerRootChanged: (root: string) => void
 }) {
   const allUp = running === total
+  const anyRunning = running > 0
   const blocked = blockers.length > 0
 
   /** 下载状态只有一份：种子文件、服务端各版本、版本弹窗里的每一行共用它 */
@@ -56,16 +57,37 @@ export function LaunchBanner({
         )}
       />
       <div className="flex flex-wrap items-center gap-4 py-3.5 pl-5 pr-4">
-        <span
+        <button
+          type="button"
+          onClick={anyRunning ? onStopAll : onLaunchAll}
+          disabled={busy || (blocked && !anyRunning)}
+          title={
+            anyRunning
+              ? t("全部停止")
+              : blocked
+                ? t("缺少 {list}，补上后即可启动", { list: blockers.join(listSeparator()) })
+                : t("一键启动")
+          }
+          aria-label={anyRunning ? t("全部停止") : t("一键启动")}
           className={cn(
-            "grid size-10 shrink-0 place-items-center rounded-md border",
-            blocked
+            "grid size-10 shrink-0 place-items-center rounded-md border transition-colors",
+            "focus-visible:outline-none focus-visible:shadow-focus",
+            blocked && !anyRunning
               ? "border-destructive/40 bg-destructive/10 text-destructive"
-              : "border-primary/40 bg-primary/10 text-primary"
+              : anyRunning
+                ? "border-primary/50 bg-primary/15 text-primary hover:border-destructive/60 hover:text-destructive"
+                : "border-primary/40 bg-primary/10 text-primary hover:bg-primary/20",
+            (busy || (blocked && !anyRunning)) && "cursor-not-allowed opacity-60"
           )}
         >
-          <Play className="size-5" />
-        </span>
+          {busy ? (
+            <Loader2 className="size-5 animate-spin" />
+          ) : anyRunning ? (
+            <Square className="size-5" />
+          ) : (
+            <Play className="size-5" />
+          )}
+        </button>
 
         <div className="min-w-[180px] flex-1">
           <div className="flex items-center gap-2">
@@ -127,37 +149,6 @@ export function LaunchBanner({
           </Button>
         </div>
 
-        <div className="flex items-center gap-2">
-          {/* 门禁挡着就按死：拦不住就不叫门禁。理由就在旁边那行红字里。
-              全部服务起来之后同样按死 —— 再点一次只会把已经跑起来的服务重启一遍，
-              用户看到的却是「一键启动没反应」或者服务被无谓地打断。 */}
-          <Button
-            onClick={onLaunchAll}
-            disabled={busy || blocked || allUp}
-            size="lg"
-            className="px-7"
-            title={
-              blocked
-                ? t("缺少 {list}，补上后即可启动", { list: blockers.join(listSeparator()) })
-                : allUp
-                  ? t("全部服务已在运行，无需重复启动")
-                  : undefined
-            }
-          >
-            {busy ? <Loader2 className="animate-spin" /> : <Play />}
-            {busy ? "启动中" : "一键启动"}
-          </Button>
-          <Button
-            onClick={onStopAll}
-            disabled={busy || running === 0}
-            size="lg"
-            variant="outline"
-            className="hover:border-destructive/60 hover:text-destructive"
-          >
-            <Square />
-            全部停止
-          </Button>
-        </div>
       </div>
 
       {/* 下载进度跟着横幅走：换页回来接着显示（下载本身跑在 Rust 侧，不随界面卸载停） */}

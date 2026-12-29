@@ -3,7 +3,6 @@ import { toast } from "sonner"
 import { Check, Minus, Square, X } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import { Separator } from "@/components/ui/separator"
 import {
   DropdownMenu,
@@ -17,12 +16,10 @@ import { useLocale } from "@/components/shell/locale-provider"
 import { LogoMark } from "@/components/shell/logo-mark"
 import { ServiceChip } from "@/components/shell/service-chip"
 import { useLauncherVersion } from "@/components/shell/launcher-version"
-import { call, callOr, type RawSponsorsSnapshot } from "@/lib/ipc"
+import { call } from "@/lib/ipc"
 import { localeFlagCode, localeName } from "@/lib/i18n"
 import { PlayerFlag } from "@/lib/player-name"
 import { LAUNCHER_META, type Service } from "@/lib/mock"
-import { sponsorEntriesFrom } from "@/lib/sponsors"
-import { recordSponsorVerified } from "@/lib/achievement-counters"
 
 function useClock() {
   const [now, setNow] = useState(() => new Date())
@@ -53,43 +50,6 @@ export function TopBar({
   const clock = useClock()
   const { version } = useLauncherVersion()
   const { locale, setLocale, languages, t } = useLocale()
-  const [sponsorName, setSponsorName] = useState("")
-  const [sponsorChecking, setSponsorChecking] = useState(false)
-
-  async function verifySponsor() {
-    const name = sponsorName.trim()
-    if (!name) {
-      toast.error(t("请输入赞助时使用的名字"))
-      return
-    }
-    setSponsorChecking(true)
-    try {
-      const raw = await callOr<RawSponsorsSnapshot>("sponsorsSnapshot", null, true)
-      const entries = sponsorEntriesFrom(raw)
-      const matched = entries.filter(
-        (entry) => entry.name.trim().toLowerCase() === name.toLowerCase()
-      )
-      if (matched.length === 0) {
-        toast.info(t("暂时没在赞助人名单里找到这个名字"), {
-          description: t("名单由维护者定期更新，请稍后再试。"),
-        })
-        return
-      }
-      const cnyTotal = matched
-        .filter((entry) => entry.currency.trim().toUpperCase() === "CNY")
-        .reduce((sum, entry) => sum + entry.amount, 0)
-      if (cnyTotal >= 100) {
-        recordSponsorVerified(name, cnyTotal)
-        setSponsorName("")
-        toast.success(t("已确认赞助，成就已解锁"))
-      } else {
-        toast.info(t("赞助金额未满 100 元，暂不能解锁"))
-      }
-    } finally {
-      setSponsorChecking(false)
-    }
-  }
-
   return (
     // data-tauri-drag-region="deep"：整条顶栏都能拖着走窗口（窗口无系统边框，
     // 见 src-tauri/src/lib.rs 的 decorations(false)）；按钮 / 输入框等可点元素自动豁免
@@ -214,29 +174,6 @@ export function TopBar({
             启动器免费提供，赞助用于维持更新服务器开销。二维码来自{" "}
             {LAUNCHER_META.sponsor}，请核对收款人后再转账。
           </p>
-          <div className="mt-3 border-t border-border pt-2.5">
-            <div className="panel-label">{t("已付款？验证赞助成就")}</div>
-            <div className="mt-1.5 flex gap-1.5">
-              <Input
-                value={sponsorName}
-                onChange={(event) => setSponsorName(event.target.value)}
-                placeholder={t("输入赞助时使用的名字")}
-                className="h-8 text-[11px]"
-              />
-              <Button
-                type="button"
-                size="sm"
-                disabled={sponsorChecking}
-                onClick={() => void verifySponsor()}
-                className="shrink-0"
-              >
-                {t("验证")}
-              </Button>
-            </div>
-            <p className="mt-1.5 text-[10px] leading-relaxed text-tertiary">
-              {t("付款后名字会出现在赞助人名单中，人民币累计金额达到对应档位即可解锁。")}
-            </p>
-          </div>
         </DropdownMenuContent>
       </DropdownMenu>
 

@@ -3,6 +3,7 @@ import { Check } from "lucide-react"
 
 import { TrophyBadge } from "@/components/achievements/trophy-badge"
 import { useLocale } from "@/components/shell/locale-provider"
+import { t } from "@/lib/i18n"
 import type { AchievementMetrics } from "@/hooks/use-achievement-metrics"
 import {
   AWARDS,
@@ -139,7 +140,7 @@ function StepCell({
           awardEarned(award, values, earnedAt) || active ? "text-foreground" : "text-tertiary"
         )}
       >
-        {awardHidden(award, values, earnedAt) ? "???" : award.name}
+        {awardHidden(award, values, earnedAt) ? "???" : t(award.name)}
       </span>
       <span className="text-center text-[9.5px] leading-tight text-tertiary">
         {statusLine(award, values, earnedAt)}
@@ -176,7 +177,7 @@ function NearestCard({
     >
       <TrophyBadge award={award} size={68} values={values} earnedAt={earnedAt} />
       <span className="flex min-w-0 flex-1 flex-col gap-1.5">
-        <span className="text-[13px] font-bold text-foreground">{award.name}</span>
+        <span className="text-[13px] font-bold text-foreground">{t(award.name)}</span>
         <ProgressBar
           fraction={awardFraction(award, values, earnedAt)}
           height={4}
@@ -255,7 +256,7 @@ function PathTile({
                     : "text-tertiary"
                 )}
               >
-                {awardHidden(award, values, earnedAt) ? "???" : award.name}
+                {awardHidden(award, values, earnedAt) ? "???" : t(award.name)}
               </span>
               <span className="text-center text-[9.5px] leading-tight text-tertiary">
                 {statusLine(award, values, earnedAt)}
@@ -321,7 +322,7 @@ function CardGrid({
                 earned || active ? "text-foreground" : "text-muted-foreground"
               )}
             >
-              {awardHidden(award, values, earnedAt) ? "???" : award.name}
+              {awardHidden(award, values, earnedAt) ? "???" : t(award.name)}
             </span>
             {!earned &&
             award.group !== "Secret" &&
@@ -513,7 +514,7 @@ function AllAwards({
                 )}
               >
                 <TrophyBadge award={award} size={40} values={values} earnedAt={earnedAt} />
-                <span className="text-[11.5px] text-muted-foreground">{award.hint}</span>
+                <span className="text-[11.5px] text-muted-foreground">{t(award.hint)}</span>
               </button>
             )
           })}
@@ -569,10 +570,10 @@ function DetailPanel({
           {kicker}
         </span>
         <span className="text-center text-[22px] font-bold text-foreground">
-          {hidden ? "???" : award.name}
+          {hidden ? "???" : t(award.name)}
         </span>
         <span className="text-center text-[13px] text-muted-foreground">
-          {hidden ? award.hint : award.desc}
+          {hidden ? t(award.hint) : t(award.desc)}
         </span>
 
         <div className="w-full pt-0.5">

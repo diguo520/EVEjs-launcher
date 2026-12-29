@@ -74,8 +74,8 @@ export function useLauncherNotifications({
       if (earnedAt[award.key] && !previous[award.key]) {
         void notifyUser({
           tag: t("新成就已解锁"),
-          title: award.name,
-          body: award.desc,
+          title: t(award.name),
+          body: t(award.desc),
           iconKey: award.icon,
           tone: "success",
         })
