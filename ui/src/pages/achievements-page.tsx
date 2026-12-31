@@ -200,6 +200,7 @@ function PathTile({
   values,
   earnedAt,
   spanFull = false,
+  total,
 }: {
   path: number[]
   selected: number
@@ -207,6 +208,7 @@ function PathTile({
   values: AwardValues
   earnedAt: Record<string, string>
   spanFull?: boolean
+  total?: number
 }) {
   const metric = AWARDS[path[0]].metric
   const solo = AWARDS[path[0]].group === "Solo"
@@ -231,7 +233,7 @@ function PathTile({
         )}
         <span className="flex-1" />
         <span className="tabular text-[10px] font-bold text-tertiary">
-          {got} / {path.length}
+          {got} / {total ?? path.length}
         </span>
       </div>
       <div className={cn("flex w-full items-start", dense && "flex-wrap gap-1")}>
@@ -415,6 +417,7 @@ function AllAwards({
         rows.push(special)
         continue
       }
+      if (metric === "eveSpecial") continue
       const path = pathFor(metric)
       if (path.length > 1) {
         path.forEach((index) => (flags[index] = true))
@@ -431,9 +434,20 @@ function AllAwards({
         .map(({ index }) => index),
     []
   )
+  const solo = useMemo(
+    () =>
+      AWARDS.map((award, index) => ({ award, index }))
+        .filter(({ award }) => award.group === "Solo")
+        .map(({ index }) => index),
+    []
+  )
 
   const foundSecrets = secrets.filter((index) => awardEarned(AWARDS[index], values, earnedAt))
-  const hiddenSecrets = secrets.filter((index) => !awardEarned(AWARDS[index], values, earnedAt))
+  const hiddenSecrets = [
+    ...secrets.filter((index) => !awardEarned(AWARDS[index], values, earnedAt)),
+    ...solo.filter((index) => !awardEarned(AWARDS[index], values, earnedAt)),
+  ]
+  const earnedSolo = solo.filter((index) => awardEarned(AWARDS[index], values, earnedAt))
 
   return (
     <div className="flex w-full flex-col gap-3 pb-2">
@@ -466,6 +480,18 @@ function AllAwards({
             }
           />
         ))}
+        {earnedSolo.length > 0 ? (
+          <PathTile
+            key="eveSpecial"
+            path={earnedSolo}
+            selected={selected}
+            onSelect={onSelect}
+            values={values}
+            earnedAt={earnedAt}
+            total={solo.length}
+            spanFull
+          />
+        ) : null}
       </div>
 
       <div className="flex w-full flex-col gap-2 rounded-xl border border-border bg-card p-2.5">
