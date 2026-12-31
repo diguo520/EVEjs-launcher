@@ -1227,7 +1227,7 @@
     {
       "key": "ship_a_cruiser",
       "icon": "a_cruiser",
-      "name": "艾玛 · 预兆「金漆老爷车」",
+      "name": "金漆老爷车",
       "desc": "漆得锃亮，开出去就算不打架也赢了排面。",
       "hint": "",
       "group": "Special",
@@ -1239,7 +1239,7 @@
     {
       "key": "ship_a_carrier",
       "icon": "a_carrier",
-      "name": "艾玛 · 执政官「会飞的停机坪」",
+      "name": "会飞的停机坪",
       "desc": "它最开心的时刻，是听着弹射器一声响。",
       "hint": "",
       "group": "Special",
@@ -1251,7 +1251,7 @@
     {
       "key": "ship_a_marauder",
       "icon": "a_marauder",
-      "name": "艾玛 · 帕拉丁「脾气不太好的圣徒」",
+      "name": "脾气不太好的圣徒",
       "desc": "平时安静，动起来整个星系都知道了。",
       "hint": "",
       "group": "Special",
@@ -1263,7 +1263,7 @@
     {
       "key": "ship_a_stratcruiser",
       "icon": "a_stratcruiser",
-      "name": "艾玛 · 军团「一群人的浪漫」",
+      "name": "一群人的浪漫",
       "desc": "名字像组织，走位也像开会。",
       "hint": "",
       "group": "Special",
@@ -1275,7 +1275,7 @@
     {
       "key": "ship_a_freighter",
       "icon": "a_freighter",
-      "name": "艾玛 · 天意「装得下整条街区」",
+      "name": "装得下整条街区",
       "desc": "舱门一开，像搬家公司的天花板。",
       "hint": "",
       "group": "Special",
@@ -1287,7 +1287,7 @@
     {
       "key": "ship_a_battleship",
       "icon": "a_battleship",
-      "name": "艾玛 · 天启「沉默的烟火师」",
+      "name": "沉默的烟火师",
       "desc": "它一抬眼，观战频道就热闹了。",
       "hint": "",
       "group": "Special",
@@ -1299,7 +1299,7 @@
     {
       "key": "ship_a_titan",
       "icon": "a_titan",
-      "name": "艾玛 · 神使「不用打，它站着就行」",
+      "name": "不用打，它站着就行",
       "desc": "它一旦出现，星图都得先屏住呼吸。",
       "hint": "",
       "group": "Special",
@@ -1311,7 +1311,7 @@
     {
       "key": "ship_c_cruiser",
       "icon": "c_cruiser",
-      "name": "加达里 · 狞獾「街口那只野猫」",
+      "name": "街口那只野猫",
       "desc": "跑得快、拐得弯，脾气还挺倔。",
       "hint": "",
       "group": "Special",
@@ -1323,7 +1323,7 @@
     {
       "key": "ship_c_carrier",
       "icon": "c_carrier",
-      "name": "加达里 · 奇美拉「一窝三只」",
+      "name": "一窝三只",
       "desc": "它的快乐是把小家伙一个个弹出去。",
       "hint": "",
       "group": "Special",
@@ -1335,7 +1335,7 @@
     {
       "key": "ship_c_marauder",
       "icon": "c_marauder",
-      "name": "加达里 · 魔像「沉默的重物」",
+      "name": "沉默的重物",
       "desc": "动一下，房间都得重新摆家具。",
       "hint": "",
       "group": "Special",
@@ -1347,7 +1347,7 @@
     {
       "key": "ship_c_stratcruiser",
       "icon": "c_stratcruiser",
-      "name": "加达里 · 天狗「一会儿变一个样」",
+      "name": "一会儿变一个样",
       "desc": "你刚记住它的样子，它又换了。",
       "hint": "",
       "group": "Special",
@@ -1359,7 +1359,7 @@
     {
       "key": "ship_c_freighter",
       "icon": "c_freighter",
-      "name": "加达里 · 卡戎「移动仓库」",
+      "name": "移动仓库",
       "desc": "舱里永远塞得满，走的却是最慢的那条航线。",
       "hint": "",
       "group": "Special",
@@ -1371,7 +1371,7 @@
     {
       "key": "ship_c_battleship",
       "icon": "c_battleship",
-      "name": "加达里 · 乌鸦「话很多的哑巴」",
+      "name": "话很多的哑巴",
       "desc": "它不叫，事情却一件不落。",
       "hint": "",
       "group": "Special",
@@ -1383,7 +1383,7 @@
     {
       "key": "ship_c_titan",
       "icon": "c_titan",
-      "name": "加达里 · 利维坦「名字就是体积」",
+      "name": "名字就是体积",
       "desc": "它停在那儿，连时间都慢了半拍。",
       "hint": "",
       "group": "Special",
@@ -1395,7 +1395,7 @@
     {
       "key": "ship_g_cruiser",
       "icon": "g_cruiser",
-      "name": "盖伦特 · 狂怒「没耐心的小伙伴」",
+      "name": "没耐心的小伙伴",
       "desc": "转弯不打灯，加速不看路。",
       "hint": "",
       "group": "Special",
@@ -1407,7 +1407,7 @@
     {
       "key": "ship_g_carrier",
       "icon": "g_carrier",
-      "name": "盖伦特 · 死神「排队出发」",
+      "name": "排队出发",
       "desc": "舱口一开，小家伙们排着队往外飞。",
       "hint": "",
       "group": "Special",
@@ -1419,7 +1419,7 @@
     {
       "key": "ship_g_marauder",
       "icon": "g_marauder",
-      "name": "盖伦特 · 克洛诺斯「钟点到了」",
+      "name": "钟点到了",
       "desc": "它一来，时间就跟着紧了一下。",
       "hint": "",
       "group": "Special",
@@ -1431,7 +1431,7 @@
     {
       "key": "ship_g_stratcruiser",
       "icon": "g_stratcruiser",
-      "name": "盖伦特 · 变形虫「没有固定形状」",
+      "name": "没有固定形状",
       "desc": "它到底是哪一种，连它自己也说不清。",
       "hint": "",
       "group": "Special",
@@ -1443,7 +1443,7 @@
     {
       "key": "ship_g_freighter",
       "icon": "g_freighter",
-      "name": "盖伦特 · 方尖碑「立在那儿的山」",
+      "name": "立在那儿的山",
       "desc": "远远看见它，就知道这条航线没白走。",
       "hint": "",
       "group": "Special",
@@ -1455,7 +1455,7 @@
     {
       "key": "ship_g_battleship",
       "icon": "g_battleship",
-      "name": "盖伦特 · 万王宝座「排场很大」",
+      "name": "排场很大",
       "desc": "名字有点长，排场更大。",
       "hint": "",
       "group": "Special",
@@ -1467,7 +1467,7 @@
     {
       "key": "ship_g_titan",
       "icon": "g_titan",
-      "name": "盖伦特 · 厄瑞波斯「黑夜里最响的那声」",
+      "name": "黑夜里最响的那声",
       "desc": "它开口不需要第二遍。",
       "hint": "",
       "group": "Special",
@@ -1479,7 +1479,7 @@
     {
       "key": "ship_m_cruiser",
       "icon": "m_cruiser",
-      "name": "米玛塔尔 · 刺刀「脾气比船快」",
+      "name": "脾气比船快",
       "desc": "它总是先到，理由随后跟上。",
       "hint": "",
       "group": "Special",
@@ -1491,7 +1491,7 @@
     {
       "key": "ship_m_carrier",
       "icon": "m_carrier",
-      "name": "米玛塔尔 · 尼德霍格「一窝一起上」",
+      "name": "一窝一起上",
       "desc": "它的孩子多到要分几班飞。",
       "hint": "",
       "group": "Special",
@@ -1503,7 +1503,7 @@
     {
       "key": "ship_m_marauder",
       "icon": "m_marauder",
-      "name": "米玛塔尔 · 瓦格尔「先来的那位」",
+      "name": "先来的那位",
       "desc": "它一向不喜欢站在后面。",
       "hint": "",
       "group": "Special",
@@ -1515,7 +1515,7 @@
     {
       "key": "ship_m_stratcruiser",
       "icon": "m_stratcruiser",
-      "name": "米玛塔尔 · 洛基「一会儿出现一会儿不见」",
+      "name": "一会儿出现一会儿不见",
       "desc": "你眨了下眼，它去了别人的故事里。",
       "hint": "",
       "group": "Special",
@@ -1527,7 +1527,7 @@
     {
       "key": "ship_m_freighter",
       "icon": "m_freighter",
-      "name": "米玛塔尔 · 芬里尔「驮着整座城」",
+      "name": "驮着整座城",
       "desc": "它走得慢，但一次能带走半个家。",
       "hint": "",
       "group": "Special",
@@ -1539,7 +1539,7 @@
     {
       "key": "ship_m_battleship",
       "icon": "m_battleship",
-      "name": "米玛塔尔 · 暴风「说来就来」",
+      "name": "说来就来",
       "desc": "它脾气一上来，天就先变了。",
       "hint": "",
       "group": "Special",
@@ -1551,7 +1551,7 @@
     {
       "key": "ship_m_titan",
       "icon": "m_titan",
-      "name": "米玛塔尔 · 拉格纳洛克「故事里的那个名字」",
+      "name": "故事里的那个名字",
       "desc": "它不只是船，它是一句没人敢接的话。",
       "hint": "",
       "group": "Special",
