@@ -261,18 +261,46 @@ export function amount(unit: Unit, value: number): string {
   }
 }
 
+/** ISK 与订单类金额按 K / M / B / T 缩写展示（1.5B、10B），不显示 10,000,000,000 这种长串 */
+function isCompactMetric(metric: Metric): boolean {
+  return metric === "eveIsk" || metric === "eveOrders"
+}
+
+export function compactNumber(value: number): string {
+  const safe = Math.max(0, value)
+  const units: [string, number][] = [
+    ["T", 1_000_000_000_000],
+    ["B", 1_000_000_000],
+    ["M", 1_000_000],
+    ["K", 1_000],
+  ]
+  for (const [suffix, size] of units) {
+    if (safe >= size) {
+      const scaled = safe / size
+      const text = scaled >= 100 ? String(Math.round(scaled)) : String(Number(scaled.toFixed(1)))
+      return `${text}${suffix}`
+    }
+  }
+  return grouped(safe)
+}
+
+function awardAmount(award: AwardDef, value: number): string {
+  return isCompactMetric(award.metric) ? compactNumber(value) : amount(award.unit, value)
+}
+
 export function progressText(award: AwardDef, values: AwardValues): string | null {
   if (award.unit === "Flag" || (award.unit === "Count" && award.target === 1)) return null
   const value = Math.min(awardValue(award, values), award.target)
   return t("{value} / {target}", {
-    value: amount(award.unit, value),
-    target: amount(award.unit, award.target),
+    value: awardAmount(award, value),
+    target: awardAmount(award, award.target),
   })
 }
 
 export function remainingText(award: AwardDef, values: AwardValues): string {
   if (award.unit === "Flag") return t("完成对应操作即可解锁")
   const left = Math.max(award.target - awardValue(award, values), 1)
+  if (isCompactMetric(award.metric)) return t("还差 {n}", { n: compactNumber(left) })
   if (award.unit === "Seconds") return t("还差 {n}", { n: amount("Seconds", left) })
   switch (award.metric) {
     case "installedMods":
@@ -307,7 +335,8 @@ export function remainingText(award: AwardDef, values: AwardValues): string {
 }
 
 export function standing(metric: Metric, values: AwardValues): string {
-  return amount(metricUnit(metric), values[metric] ?? 0)
+  const value = values[metric] ?? 0
+  return isCompactMetric(metric) ? compactNumber(value) : amount(metricUnit(metric), value)
 }
 
 export function statusLine(

@@ -102,20 +102,11 @@ export function trophyAssetUrl(key: string): string {
   return TROPHY_BY_KEY[key] ?? TROPHY_BY_KEY.hidden ?? ""
 }
 
-function eveBadgeUrl(icon: string): string {
-  return EVE_BADGE_BY_KEY[icon] ?? TROPHY_BY_KEY.hidden ?? ""
-}
-
 /** 未解锁统一显示灰色隐藏徽章；解锁后显示该成就对应的奖杯 */
 function trophySrc(award: AwardDef, values: AwardValues, earnedAt: Record<string, string>) {
-  if (EVE_BADGE_BY_KEY[award.icon]) return eveBadgeUrl(award.icon)
   if (!awardEarned(award, values, earnedAt)) return TROPHY_BY_KEY.hidden ?? ""
-  return TROPHY_BY_KEY[award.icon] ?? TROPHY_BY_KEY.hidden ?? ""
+  return EVE_BADGE_BY_KEY[award.icon] ?? TROPHY_BY_KEY[award.icon] ?? TROPHY_BY_KEY.hidden ?? ""
 }
-
-/** EVE 徽章未解锁：整枚暗银浮雕（保持轮廓完整，不裁切成半截） */
-const EVE_LOCKED_FILTER =
-  "grayscale(1) brightness(.82) contrast(1.02) drop-shadow(0 1px 0 rgba(226,236,247,.28)) drop-shadow(0 2px 4px rgba(0,0,0,.55))"
 
 export function TrophyBadge({
   award,
@@ -130,16 +121,16 @@ export function TrophyBadge({
   values: AwardValues
   earnedAt: Record<string, string>
   className?: string
-  /** 未解锁时按进度从底部填充彩色徽章；0–1（仅老奖杯使用） */
+  /** 未解锁时按进度从底部填充彩色徽章；0–1 */
   progress?: number
 }) {
   const hidden = awardHidden(award, values, earnedAt)
   const earned = awardEarned(award, values, earnedAt)
-  const eve = isEveBadge(award)
-  const fill = !eve && !earned
+  const fill = !earned
     ? Math.max(0, Math.min(100, (progress ?? awardFraction(award, values, earnedAt)) * 100))
     : null
-  const animationKeyBase = eve ? award.icon : earned ? award.icon : "hidden"
+  const eve = isEveBadge(award)
+  const animationKeyBase = earned ? award.icon : "hidden"
   const [animating, setAnimating] = useState(false)
   const [shownFill, setShownFill] = useState(0)
   const overlayRef = useRef<HTMLSpanElement | null>(null)
@@ -165,11 +156,11 @@ export function TrophyBadge({
   }, [fill])
 
   function playAnimation() {
-    if (!eve && fill !== null && fill <= 0.001) return
+    if (fill !== null && fill <= 0.001) return
     if (busyRef.current) return
     if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return
     const candidates = [`${animationKeyBase}_play`, `${animationKeyBase}_play2`].filter(
-      (key) => eve || ANIM_BY_KEY[key]
+      (key) => ANIM_BY_KEY[key] || (earned && eve && EVE_BADGE_BY_KEY[award.icon])
     )
     if (candidates.length === 0) return
     const key = candidates[Math.floor(Math.random() * candidates.length)]
@@ -208,26 +199,11 @@ export function TrophyBadge({
       style={{ width: size, height: size }}
       onMouseEnter={playAnimation}
     >
-      {eve ? (
+      {fill !== null ? (
         <span
-          className="absolute inset-0 transition-opacity"
+          className={cn("absolute inset-0 transition-opacity", animating && "opacity-0")}
           aria-hidden="true"
-          style={{
-            filter: earned ? undefined : EVE_LOCKED_FILTER,
-            opacity: earned ? (animating ? 0 : 1) : animating ? 0 : 0.94,
-          }}
         >
-          <img
-            src={trophySrc(award, values, earnedAt)}
-            alt=""
-            width={size}
-            height={size}
-            draggable={false}
-            className="size-full select-none object-contain"
-          />
-        </span>
-      ) : fill !== null ? (
-        <span className="absolute inset-0 transition-opacity" aria-hidden="true">
           {shownFill < 99.5 ? (
             <img
               src={trophyAssetUrl("hidden")}
@@ -275,14 +251,14 @@ export function TrophyBadge({
         aria-hidden="true"
         className={cn(
           "pointer-events-none absolute inset-0 [&>svg]:block [&>svg]:size-full",
-          !eve && (earned || fill !== null ? "" : "opacity-40 grayscale")
+          earned || fill !== null ? "" : "opacity-40 grayscale"
         )}
         style={
-          eve
-            ? { filter: earned ? undefined : EVE_LOCKED_FILTER }
-            : fill !== null
-              ? { clipPath: `inset(${100 - shownFill}% 0 0 0)` }
-              : undefined
+          fill !== null
+            ? {
+                clipPath: `inset(${100 - shownFill}% 0 0 0)`,
+              }
+            : undefined
         }
       />
     </span>
