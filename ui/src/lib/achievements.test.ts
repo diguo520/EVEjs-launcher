@@ -14,6 +14,7 @@ const EVE_ANIM_BUNDLES = import.meta.glob("../images/eve-badges-anim.tgs", {
 import {
   AWARDS,
   EMPTY_VALUES,
+  EVE_GROUPS,
   PATH_ORDER,
   awardEarned,
   awardFraction,
@@ -72,6 +73,7 @@ describe("launcher achievements catalogue", () => {
   it("every visible award is on a sorted metric path except one-off singles", () => {
     const onPath = new Set<number>()
     for (const metric of PATH_ORDER) {
+      if (metric.startsWith("eve")) continue
       const path = pathFor(metric)
       for (let index = 1; index < path.length; index += 1) {
         if (metric.startsWith("eve")) {
@@ -82,6 +84,16 @@ describe("launcher achievements catalogue", () => {
       }
       for (const index of path) {
         expect(AWARDS[index].group).not.toBe("Secret")
+        expect(onPath.has(index)).toBe(false)
+        onPath.add(index)
+      }
+    }
+    for (const group of [...EVE_GROUPS, "Solo" as const]) {
+      const path = AWARDS.map((award, index) => ({ award, index }))
+        .filter(({ award }) => award.group === group)
+        .sort((left, right) => left.award.target - right.award.target)
+        .map(({ index }) => index)
+      for (const index of path) {
         expect(onPath.has(index)).toBe(false)
         onPath.add(index)
       }
@@ -103,24 +115,24 @@ describe("launcher achievements catalogue", () => {
     expect(new Set([capsule.metric, crest.metric, legend.metric]).size).toBe(3)
     const solo = AWARDS.filter((award) => award.group === "Solo")
     expect(solo).toHaveLength(29)
-    expect(solo.every((award) => award.metric === "eveSpecial")).toBe(true)
+    expect(solo.every((award) => award.metric === `eveShip:${award.key}`)).toBe(true)
     const order = PATH_ORDER.indexOf("eveOrders")
     expect(PATH_ORDER.indexOf("eveCrest")).toBe(order + 1)
-    expect(PATH_ORDER.indexOf("eveSpecial")).toBeGreaterThan(order)
+    expect(EVE_GROUPS[EVE_GROUPS.length - 1]).toBe("Special")
     expect(pathFor("eveCapsule")).toHaveLength(1)
     expect(pathFor("eveCrest")).toHaveLength(1)
     expect(pathFor("eveLegend")).toHaveLength(1)
   })
 
   it("hides locked solo awards like secret ones and unlocks legend only with every other award", () => {
-    const values = withValues({ eveSpecial: 0 })
+    const values = withValues({})
     const solo = AWARDS.filter((award) => award.group === "Solo")
     expect(solo.length).toBeGreaterThan(0)
     for (const award of solo) {
       expect(awardHidden(award, values, {})).toBe(true)
       expect(awardFraction(award, values, {})).toBe(0)
     }
-    const unlocked = { ...values, eveSpecial: 100000 }
+    const unlocked = withValues({ [`eveShip:${solo[0].key}`]: 1 })
     expect(awardHidden(solo[0], unlocked, {})).toBe(false)
     const special = AWARDS.filter((award) => award.group === "Special")
     for (const award of special) {
@@ -142,7 +154,9 @@ describe("launcher achievements catalogue", () => {
     const key = (k: string) => AWARDS.find((award) => award.key === k)!
     const zero = withValues({})
     expect(remainingText(key("kill_5k"), zero)).toBe("还差 5,000 次击毁舰船")
-    expect(remainingText(key("gate"), zero)).toBe("还差 100 次探索")
+    expect(remainingText(key("gate"), zero)).toBe("还差 100 次星门跃迁")
+    expect(remainingText(key("wormhole"), zero)).toBe("还差 10 个虫洞星系")
+    expect(remainingText(key("planet"), zero)).toBe("还差 1,000 个星系")
     expect(remainingText(key("asteroid"), zero)).toBe("还差 10,000,000 单位矿石")
     expect(remainingText(key("gear"), zero)).toBe("还差 10,000 次制造")
     expect(remainingText(key("isk_10b"), zero)).toBe("还差 10B ISK")

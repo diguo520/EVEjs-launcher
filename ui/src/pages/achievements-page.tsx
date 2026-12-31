@@ -7,8 +7,8 @@ import { t } from "@/lib/i18n"
 import type { AchievementMetrics } from "@/hooks/use-achievement-metrics"
 import {
   AWARDS,
+  EVE_GROUPS,
   PATH_ORDER,
-  SPECIAL_METRICS,
   awardEarned,
   awardFraction,
   awardHidden,
@@ -156,8 +156,9 @@ function PathTile({
   title?: string
 }) {
   const metric = AWARDS[path[0]].metric
-  const solo = AWARDS[path[0]].group === "Solo"
-  const grouped = solo || AWARDS[path[0]].group === "Special"
+  const group = AWARDS[path[0]].group
+  const solo = group === "Solo"
+  const grouped = solo || EVE_GROUPS.includes(group)
   const got = path.filter((index) => awardEarned(AWARDS[index], values, earnedAt)).length
   const dense = path.length > 5
   const full = dense || path.length >= 5 || spanFull
@@ -171,7 +172,7 @@ function PathTile({
     >
       <div className="flex items-baseline gap-2 px-0.5">
         <span className="text-[12px] font-bold text-foreground">
-          {title ?? (solo ? t("独一无二") : pathTitle(metric))}
+          {title ?? (grouped ? (solo ? t("独一无二") : groupLabel(group)) : pathTitle(metric))}
         </span>
         {grouped || title ? null : (
           <span className="text-[11px] text-muted-foreground">{standing(metric, values)}</span>
@@ -347,25 +348,22 @@ function AllAwards({
   const onPath = useMemo(() => {
     const flags = new Array<boolean>(AWARDS.length).fill(false)
     const rows: number[][] = []
-    let specialAdded = false
     for (const metric of PATH_ORDER) {
-      if (SPECIAL_METRICS.includes(metric)) {
-        if (specialAdded) continue
-        specialAdded = true
-        const special = AWARDS.map((award, index) => ({ award, index }))
-          .filter(({ award }) => award.group === "Special")
-          .map(({ index }) => index)
-        if (special.length === 0) continue
-        special.forEach((index) => (flags[index] = true))
-        rows.push(special)
-        continue
-      }
-      if (metric === "eveSpecial") continue
+      if (metric.startsWith("eve")) continue
       const path = pathFor(metric)
       if (path.length > 1) {
         path.forEach((index) => (flags[index] = true))
         rows.push(path)
       }
+    }
+    for (const group of EVE_GROUPS) {
+      const path = AWARDS.map((award, index) => ({ award, index }))
+        .filter(({ award }) => award.group === group)
+        .sort((left, right) => left.award.target - right.award.target)
+        .map(({ index }) => index)
+      if (path.length === 0) continue
+      path.forEach((index) => (flags[index] = true))
+      rows.push(path)
     }
     return { flags, rows }
   }, [])
@@ -509,9 +507,7 @@ function DetailPanel({
   }, [earned, selected, values, earnedAt])
 
   const path =
-    award.group === "Secret" || award.group === "Special" || award.group === "Solo"
-      ? []
-      : pathFor(award.metric)
+    award.group === "Secret" || award.metric.startsWith("eve") ? [] : pathFor(award.metric)
 
   return (
     <aside className="sticky top-0 flex max-h-[calc(100vh-140px)] w-[350px] shrink-0 flex-col overflow-y-auto rounded-[14px] border border-border bg-card">

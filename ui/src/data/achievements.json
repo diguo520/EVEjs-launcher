@@ -992,7 +992,7 @@
       "hint": "",
       "group": "Explore",
       "tier": "Bronze",
-      "metric": "eveExplore",
+      "metric": "eveExploreGate",
       "target": 100,
       "unit": "Count"
     },
@@ -1004,7 +1004,7 @@
       "hint": "",
       "group": "Explore",
       "tier": "Silver",
-      "metric": "eveExplore",
+      "metric": "eveExploreWormhole",
       "target": 10,
       "unit": "Count"
     },
@@ -1016,7 +1016,7 @@
       "hint": "",
       "group": "Explore",
       "tier": "Gold",
-      "metric": "eveExplore",
+      "metric": "eveExploreSystem",
       "target": 1000,
       "unit": "Count"
     },
@@ -1208,7 +1208,7 @@
       "hint": "",
       "group": "Combat",
       "tier": "Gold",
-      "metric": "eveCombat",
+      "metric": "eveShip:cormorant",
       "target": 1,
       "unit": "Count"
     },
@@ -1220,7 +1220,7 @@
       "hint": "有一艘不该出现在船坞里的船",
       "group": "Solo",
       "tier": "Platinum",
-      "metric": "eveSpecial",
+      "metric": "eveShip:worldark",
       "target": 1,
       "unit": "Count"
     },
@@ -1232,7 +1232,7 @@
       "hint": "街角有引擎声由远及近",
       "group": "Solo",
       "tier": "Bronze",
-      "metric": "eveSpecial",
+      "metric": "eveShip:ship_a_cruiser",
       "target": 1,
       "unit": "Count"
     },
@@ -1244,7 +1244,7 @@
       "hint": "停机坪上有东西在扑腾",
       "group": "Solo",
       "tier": "Gold",
-      "metric": "eveSpecial",
+      "metric": "eveShip:ship_a_carrier",
       "target": 1,
       "unit": "Count"
     },
@@ -1256,7 +1256,7 @@
       "hint": "有人把脾气调到了最大档",
       "group": "Solo",
       "tier": "Gold",
-      "metric": "eveSpecial",
+      "metric": "eveShip:ship_a_marauder",
       "target": 1,
       "unit": "Count"
     },
@@ -1268,7 +1268,7 @@
       "hint": "排队的人群里少了你",
       "group": "Solo",
       "tier": "Silver",
-      "metric": "eveSpecial",
+      "metric": "eveShip:ship_a_stratcruiser",
       "target": 1,
       "unit": "Count"
     },
@@ -1280,7 +1280,7 @@
       "hint": "仓库还缺一个能装的",
       "group": "Solo",
       "tier": "Silver",
-      "metric": "eveSpecial",
+      "metric": "eveShip:ship_a_freighter",
       "target": 1,
       "unit": "Count"
     },
@@ -1292,7 +1292,7 @@
       "hint": "远处有炮口在反光",
       "group": "Solo",
       "tier": "Silver",
-      "metric": "eveSpecial",
+      "metric": "eveShip:ship_a_battleship",
       "target": 1,
       "unit": "Count"
     },
@@ -1304,7 +1304,7 @@
       "hint": "巨物在星图深处打了个哈欠",
       "group": "Solo",
       "tier": "Platinum",
-      "metric": "eveSpecial",
+      "metric": "eveShip:ship_a_titan",
       "target": 1,
       "unit": "Count"
     },
@@ -1316,7 +1316,7 @@
       "hint": "街角有引擎声由远及近",
       "group": "Solo",
       "tier": "Bronze",
-      "metric": "eveSpecial",
+      "metric": "eveShip:ship_c_cruiser",
       "target": 1,
       "unit": "Count"
     },
@@ -1328,7 +1328,7 @@
       "hint": "停机坪上有东西在扑腾",
       "group": "Solo",
       "tier": "Gold",
-      "metric": "eveSpecial",
+      "metric": "eveShip:ship_c_carrier",
       "target": 1,
       "unit": "Count"
     },
@@ -1340,7 +1340,7 @@
       "hint": "有人把脾气调到了最大档",
       "group": "Solo",
       "tier": "Gold",
-      "metric": "eveSpecial",
+      "metric": "eveShip:ship_c_marauder",
       "target": 1,
       "unit": "Count"
     },
@@ -1352,7 +1352,7 @@
       "hint": "排队的人群里少了你",
       "group": "Solo",
       "tier": "Silver",
-      "metric": "eveSpecial",
+      "metric": "eveShip:ship_c_stratcruiser",
       "target": 1,
       "unit": "Count"
     },
@@ -1364,7 +1364,7 @@
       "hint": "仓库还缺一个能装的",
       "group": "Solo",
       "tier": "Silver",
-      "metric": "eveSpecial",
+      "metric": "eveShip:ship_c_freighter",
       "target": 1,
       "unit": "Count"
     },
@@ -1376,7 +1376,7 @@
       "hint": "远处有炮口在反光",
       "group": "Solo",
       "tier": "Silver",
-      "metric": "eveSpecial",
+      "metric": "eveShip:ship_c_battleship",
       "target": 1,
       "unit": "Count"
     },
@@ -1388,7 +1388,7 @@
       "hint": "巨物在星图深处打了个哈欠",
       "group": "Solo",
       "tier": "Platinum",
-      "metric": "eveSpecial",
+      "metric": "eveShip:ship_c_titan",
       "target": 1,
       "unit": "Count"
     },
@@ -1400,7 +1400,7 @@
       "hint": "街角有引擎声由远及近",
       "group": "Solo",
       "tier": "Bronze",
-      "metric": "eveSpecial",
+      "metric": "eveShip:ship_g_cruiser",
       "target": 1,
       "unit": "Count"
     },
@@ -1412,7 +1412,7 @@
       "hint": "停机坪上有东西在扑腾",
       "group": "Solo",
       "tier": "Gold",
-      "metric": "eveSpecial",
+      "metric": "eveShip:ship_g_carrier",
       "target": 1,
       "unit": "Count"
     },
@@ -1424,7 +1424,7 @@
       "hint": "有人把脾气调到了最大档",
       "group": "Solo",
       "tier": "Gold",
-      "metric": "eveSpecial",
+      "metric": "eveShip:ship_g_marauder",
       "target": 1,
       "unit": "Count"
     },
@@ -1436,7 +1436,7 @@
       "hint": "排队的人群里少了你",
       "group": "Solo",
       "tier": "Silver",
-      "metric": "eveSpecial",
+      "metric": "eveShip:ship_g_stratcruiser",
       "target": 1,
       "unit": "Count"
     },
@@ -1448,7 +1448,7 @@
       "hint": "仓库还缺一个能装的",
       "group": "Solo",
       "tier": "Silver",
-      "metric": "eveSpecial",
+      "metric": "eveShip:ship_g_freighter",
       "target": 1,
       "unit": "Count"
     },
@@ -1460,7 +1460,7 @@
       "hint": "远处有炮口在反光",
       "group": "Solo",
       "tier": "Silver",
-      "metric": "eveSpecial",
+      "metric": "eveShip:ship_g_battleship",
       "target": 1,
       "unit": "Count"
     },
@@ -1472,7 +1472,7 @@
       "hint": "巨物在星图深处打了个哈欠",
       "group": "Solo",
       "tier": "Platinum",
-      "metric": "eveSpecial",
+      "metric": "eveShip:ship_g_titan",
       "target": 1,
       "unit": "Count"
     },
@@ -1484,7 +1484,7 @@
       "hint": "街角有引擎声由远及近",
       "group": "Solo",
       "tier": "Bronze",
-      "metric": "eveSpecial",
+      "metric": "eveShip:ship_m_cruiser",
       "target": 1,
       "unit": "Count"
     },
@@ -1496,7 +1496,7 @@
       "hint": "停机坪上有东西在扑腾",
       "group": "Solo",
       "tier": "Gold",
-      "metric": "eveSpecial",
+      "metric": "eveShip:ship_m_carrier",
       "target": 1,
       "unit": "Count"
     },
@@ -1508,7 +1508,7 @@
       "hint": "有人把脾气调到了最大档",
       "group": "Solo",
       "tier": "Gold",
-      "metric": "eveSpecial",
+      "metric": "eveShip:ship_m_marauder",
       "target": 1,
       "unit": "Count"
     },
@@ -1520,7 +1520,7 @@
       "hint": "排队的人群里少了你",
       "group": "Solo",
       "tier": "Silver",
-      "metric": "eveSpecial",
+      "metric": "eveShip:ship_m_stratcruiser",
       "target": 1,
       "unit": "Count"
     },
@@ -1532,7 +1532,7 @@
       "hint": "仓库还缺一个能装的",
       "group": "Solo",
       "tier": "Silver",
-      "metric": "eveSpecial",
+      "metric": "eveShip:ship_m_freighter",
       "target": 1,
       "unit": "Count"
     },
@@ -1544,7 +1544,7 @@
       "hint": "远处有炮口在反光",
       "group": "Solo",
       "tier": "Silver",
-      "metric": "eveSpecial",
+      "metric": "eveShip:ship_m_battleship",
       "target": 1,
       "unit": "Count"
     },
@@ -1556,7 +1556,7 @@
       "hint": "巨物在星图深处打了个哈欠",
       "group": "Solo",
       "tier": "Platinum",
-      "metric": "eveSpecial",
+      "metric": "eveShip:ship_m_titan",
       "target": 1,
       "unit": "Count"
     }

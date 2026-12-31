@@ -20,7 +20,7 @@ export type AwardGroup =
 
 export type Tier = "Common" | "Bronze" | "Silver" | "Gold" | "Platinum"
 
-export type Metric =
+type BaseMetric =
   | "installedMods"
   | "enabledMods"
   | "publishedMods"
@@ -43,7 +43,9 @@ export type Metric =
   | "weekendFlag"
   | "allServicesFlag"
   | "eveCombat"
-  | "eveExplore"
+  | "eveExploreGate"
+  | "eveExploreWormhole"
+  | "eveExploreSystem"
   | "eveMining"
   | "eveIndustry"
   | "eveIsk"
@@ -51,7 +53,18 @@ export type Metric =
   | "eveCrest"
   | "eveCapsule"
   | "eveLegend"
-  | "eveSpecial"
+
+export type Metric = BaseMetric | `eveShip:${string}`
+
+export const EVE_GROUPS: AwardGroup[] = [
+  "Combat",
+  "Explore",
+  "Mining",
+  "Industry",
+  "Isk",
+  "Orders",
+  "Special",
+]
 
 export type Unit = "Count" | "Seconds" | "Flag"
 
@@ -69,7 +82,7 @@ export interface AwardDef {
   unit: Unit
 }
 
-export type AwardValues = Record<Metric, number>
+export type AwardValues = Record<BaseMetric, number> & Partial<Record<Metric, number>>
 
 export const EMPTY_VALUES: AwardValues = {
   installedMods: 0,
@@ -94,7 +107,9 @@ export const EMPTY_VALUES: AwardValues = {
   weekendFlag: 0,
   allServicesFlag: 0,
   eveCombat: 0,
-  eveExplore: 0,
+  eveExploreGate: 0,
+  eveExploreWormhole: 0,
+  eveExploreSystem: 0,
   eveMining: 0,
   eveIndustry: 0,
   eveIsk: 0,
@@ -102,7 +117,6 @@ export const EMPTY_VALUES: AwardValues = {
   eveCrest: 0,
   eveCapsule: 0,
   eveLegend: 0,
-  eveSpecial: 0,
 }
 
 interface AwardData {
@@ -137,7 +151,9 @@ export const PATH_ORDER: Metric[] = [
   "activeDays",
   "streakDays",
   "eveCombat",
-  "eveExplore",
+  "eveExploreGate",
+  "eveExploreWormhole",
+  "eveExploreSystem",
   "eveMining",
   "eveIndustry",
   "eveIsk",
@@ -145,7 +161,6 @@ export const PATH_ORDER: Metric[] = [
   "eveCrest",
   "eveCapsule",
   "eveLegend",
-  "eveSpecial",
 ]
 
 /** 特种组的三个指标，合并成同一个分组卡片展示 */
@@ -165,6 +180,15 @@ function metricUnit(metric: Metric): Unit {
 
 export function awardValue(award: AwardDef, values: AwardValues): number {
   return values[award.metric] ?? 0
+}
+
+export function newlyEarnedAwards(
+  values: AwardValues,
+  earnedAt: Record<string, string>
+): AwardDef[] {
+  return AWARDS.filter(
+    (award) => !earnedAt[award.key] && awardEarned(award, values, earnedAt)
+  )
 }
 
 const LEGEND_KEY = "legend"
@@ -364,8 +388,12 @@ export function remainingText(
   switch (award.metric) {
     case "eveCombat":
       return t("还差 {n} 次击毁舰船", { n: grouped(left) })
-    case "eveExplore":
-      return t("还差 {n} 次探索", { n: grouped(left) })
+    case "eveExploreGate":
+      return t("还差 {n} 次星门跃迁", { n: grouped(left) })
+    case "eveExploreWormhole":
+      return t("还差 {n} 个虫洞星系", { n: grouped(left) })
+    case "eveExploreSystem":
+      return t("还差 {n} 个星系", { n: grouped(left) })
     case "eveMining":
       return t("还差 {n} 单位矿石", { n: grouped(left) })
     case "eveIndustry":

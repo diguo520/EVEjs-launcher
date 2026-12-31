@@ -1,12 +1,9 @@
 import { useEffect, useState } from "react"
 
 import { localDateKey } from "@/hooks/use-launcher-activity"
-import {
-  AWARDS,
-  awardEarned,
-  awardValue,
-  type AwardValues,
-} from "@/lib/achievements"
+import { t } from "@/lib/i18n"
+import { awardDisplayName, broadcastAchievement } from "@/lib/eve-achievements"
+import { newlyEarnedAwards, type AwardValues } from "@/lib/achievements"
 
 export const EARNED_STORAGE_KEY = "evejs-achievement-earned-v2"
 
@@ -35,7 +32,10 @@ function saveEarned(earnedAt: Record<string, string>): void {
 }
 
 /** 记录每枚成就首次达到目标的日期；已获得的成就不会因数据回落而丢失 */
-export function useEarnedAwards(values: AwardValues): Record<string, string> {
+export function useEarnedAwards(
+  values: AwardValues,
+  characterId: string | null = null
+): Record<string, string> {
   const [earnedAt, setEarnedAt] = useState<Record<string, string>>(loadEarned)
 
   useEffect(() => {
@@ -44,28 +44,25 @@ export function useEarnedAwards(values: AwardValues): Record<string, string> {
     void Promise.resolve().then(() => {
       if (!alive) return
       setEarnedAt((prev) => {
+        const pending = newlyEarnedAwards(values, prev)
+        if (pending.length === 0) return prev
         const next = { ...prev }
-        let changed = false
-        for (const award of AWARDS) {
-          if (
-            !next[award.key] &&
-            (award.key === "legend"
-              ? awardEarned(award, values, next)
-              : awardValue(award, values) >= award.target)
-          ) {
-            next[award.key] = today
-            changed = true
-          }
-        }
-        if (!changed) return prev
+        for (const award of pending) next[award.key] = today
         saveEarned(next)
+        for (const award of pending) {
+          void broadcastAchievement(
+            characterId,
+            award.key,
+            t(awardDisplayName(award.key))
+          )
+        }
         return next
       })
     })
     return () => {
       alive = false
     }
-  }, [values])
+  }, [values, characterId])
 
   return earnedAt
 }

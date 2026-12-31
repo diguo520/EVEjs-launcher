@@ -92,13 +92,19 @@ export function App() {
     (count, account) => count + account.characters.length,
     0
   )
+  const activeCharacterId =
+    accounts.accounts.flatMap((account) => account.characters).find((character) => character.online)
+      ?.id ??
+    accounts.accounts[0]?.characters[0]?.id ??
+    null
   const achievementMetrics = useAchievementMetrics({
     accountsCount: accounts.accounts.length,
     charactersCount,
     accountsReady: accounts.hydrated,
     activity: launcherActivity,
+    characterId: activeCharacterId,
   })
-  const earnedAt = useEarnedAwards(achievementMetrics.values)
+  const earnedAt = useEarnedAwards(achievementMetrics.values, activeCharacterId)
   useLauncherNotifications({
     values: achievementMetrics.values,
     earnedAt,
