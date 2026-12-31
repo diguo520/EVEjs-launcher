@@ -1,0 +1,33 @@
+{
+  "version": "0.9.14",
+  "changelog": {
+    "zh": [
+      {
+        "type": "new",
+        "text": "新增 XMPP 群聊广播脚本，零依赖内置分发，可在游戏内直接发送群聊消息"
+      },
+      {
+        "type": "new",
+        "text": "成就分组改用幽默分组名，并显示各分组已达成/总数与成就数值总量"
+      },
+      {
+        "type": "fix",
+        "text": "成就公告、广播与提醒统一改用身份牌署名，修复署名不一致问题"
+      }
+    ],
+    "en": [
+      {
+        "type": "new",
+        "text": "Added a vendored zero-dependency XMPP group chat broadcast script for sending in-game chat messages"
+      },
+      {
+        "type": "new",
+        "text": "Achievement groups now use playful names and show unlocked/total counts plus the numeric total per group"
+      },
+      {
+        "type": "fix",
+        "text": "Achievement announcements, broadcasts and reminders now sign with the identity badge name"
+      }
+    ]
+  }
+}
