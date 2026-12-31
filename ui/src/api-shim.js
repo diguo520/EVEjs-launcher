@@ -217,6 +217,7 @@
     achievementsFeed: function (force) { return request("achievements:feed", [force]); },
     achievementsXmpp: function (input) { return request("achievements:xmpp", [input]); },
     achievementsMiningVolume: function (input) { return request("achievements:miningVolume", [input]); },
+    achievementsGmTaint: function (input) { return request("achievements:gmTaint", [input]); },
     modsMarketCancel: function (id) { fire("mods:marketCancel", [id]); },
     terminalInput: function (tabId, data) { fire("terminal:input", [tabId, data]); },
     terminalResize: function (tabId, cols, rows) { fire("terminal:resize", [tabId, cols, rows]); },

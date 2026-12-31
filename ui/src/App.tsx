@@ -37,6 +37,8 @@ import { useEnvCheck } from "@/hooks/use-env-check"
 import { useInstalledMods } from "@/hooks/use-installed-mods"
 import { useLauncherActivity } from "@/hooks/use-launcher-activity"
 import { useAchievementAnnouncements } from "@/hooks/use-achievement-announcements"
+import { useGmTaint } from "@/hooks/use-gm-taint"
+import { EMPTY_VALUES } from "@/lib/achievements"
 import { useAchievementMetrics } from "@/hooks/use-achievement-metrics"
 import { useEarnedAwards } from "@/hooks/use-earned-awards"
 import { useLauncherNotifications } from "@/hooks/use-launcher-notifications"
@@ -105,10 +107,14 @@ export function App() {
     activity: launcherActivity,
     characterId: activeCharacterId,
   })
-  const earnedAt = useEarnedAwards(achievementMetrics.values, activeCharacterId)
+  const gmTaint = useGmTaint(activeCharacterId)
+  const achievementValues = gmTaint.tainted
+    ? EMPTY_VALUES
+    : achievementMetrics.values
+  const earnedAt = useEarnedAwards(achievementValues, activeCharacterId)
   useAchievementAnnouncements(activeCharacterId)
   useLauncherNotifications({
-    values: achievementMetrics.values,
+    values: achievementValues,
     earnedAt,
     services: launcher.services,
     refresh: achievementMetrics.refresh,
@@ -240,7 +246,11 @@ export function App() {
       case "dashboard":
         return dashboardView()
       case "achievements":
-        return <AchievementsPage metrics={achievementMetrics} earnedAt={earnedAt} />
+        return <AchievementsPage
+          metrics={achievementMetrics}
+          earnedAt={earnedAt}
+          locked={gmTaint.tainted}
+        />
       case "console":
         return <ConsolePage launcher={launcher} />
       case "gameconfig":

@@ -4748,5 +4748,6 @@
   "还差 {n} 个星系": "Nog {n} sterrenstelsels te gaan",
   "你获得了 {name}": "Je hebt {name} verdiend",
   "{author} 获得了成就：{name}": "{author} heeft de prestatie behaald: {name}",
-  "还差 {n} m³": "Nog {n} m³ te gaan"
+  "还差 {n} m³": "Nog {n} m³ te gaan",
+  "该角色存在 GM 痕迹，成就已锁定": "Er zijn GM-sporen gevonden op dit personage. Prestaties zijn vergrendeld."
 }

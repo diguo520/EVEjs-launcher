@@ -41,3 +41,29 @@ pub async fn mining_volume(root: &Path, input: &Value) -> Value {
         Err(reason) => json!({ "ok": false, "reason": reason }),
     }
 }
+
+const TAINT_CLI: &str = "gm-taint.mjs";
+
+pub async fn gm_taint(root: &Path, input: &Value) -> Value {
+    let character_id = input
+        .get("characterId")
+        .map(|value| match value {
+            Value::String(text) => text.trim().to_string(),
+            Value::Number(number) => number.to_string(),
+            _ => String::new(),
+        })
+        .unwrap_or_default();
+    if character_id.is_empty() || !character_id.chars().all(|ch| ch.is_ascii_digit()) {
+        return json!({ "ok": false, "supported": false, "reason": "characterId 不合法" });
+    }
+    let args = vec![
+        "--data-root".to_string(),
+        root.to_string_lossy().to_string(),
+        "--character-id".to_string(),
+        character_id,
+    ];
+    match crate::sidecar::run_json(root, TAINT_CLI, &args, MINING_TIMEOUT).await {
+        Ok(value) => value,
+        Err(reason) => json!({ "ok": false, "supported": false, "reason": reason }),
+    }
+}

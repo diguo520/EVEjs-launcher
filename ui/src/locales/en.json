@@ -4748,5 +4748,6 @@
   "还差 {n} 个星系": "{n} star systems to go",
   "你获得了 {name}": "You earned {name}",
   "{author} 获得了成就：{name}": "{author} earned the achievement: {name}",
-  "还差 {n} m³": "{n} m³ to go"
+  "还差 {n} m³": "{n} m³ to go",
+  "该角色存在 GM 痕迹，成就已锁定": "This character has detected GM activity. Achievements are locked."
 }

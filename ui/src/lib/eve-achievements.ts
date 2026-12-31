@@ -112,6 +112,44 @@ export function mapEveStats(stats: EveStats | null | undefined): Partial<AwardVa
   return values
 }
 
+export interface GmTaintHit {
+  kind?: string
+  source?: string
+  rowId?: number
+  text?: string
+  command?: string
+  typeName?: string
+}
+
+export interface GmTaintResult {
+  verdict: "tainted" | "clean_observed" | "unknown"
+  hits: GmTaintHit[]
+}
+
+interface GmTaintReply {
+  ok?: boolean
+  verdict?: string
+  hits?: unknown
+}
+
+export async function fetchGmTaint(
+  characterId: string | number | null | undefined
+): Promise<GmTaintResult> {
+  const id = parseCharacterId(characterId)
+  if (id === null || !hasIpc()) return { verdict: "unknown", hits: [] }
+  const reply = await callOr<GmTaintReply>("achievementsGmTaint", null, {
+    characterId: String(id),
+  })
+  if (reply?.ok !== true) return { verdict: "unknown", hits: [] }
+  const verdict = reply.verdict === "tainted" ? "tainted" : "clean_observed"
+  const hits = Array.isArray(reply.hits)
+    ? reply.hits.filter(
+        (item): item is GmTaintHit => typeof item === "object" && item !== null
+      )
+    : []
+  return { verdict, hits }
+}
+
 export async function fetchMiningVolume(
   characterId: string | number | null | undefined
 ): Promise<number | null> {

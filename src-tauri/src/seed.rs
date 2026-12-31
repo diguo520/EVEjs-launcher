@@ -53,6 +53,18 @@ const CLI_SCRIPTS: &[(&str, &[u8])] = &[
         "pilot-cli.js",
         include_bytes!("../../vendor/cli/pilot-cli.js"),
     ),
+    (
+        "mining-volume.mjs",
+        include_bytes!("../../vendor/cli/mining-volume.mjs"),
+    ),
+    (
+        "item-volumes.json",
+        include_bytes!("../../vendor/cli/item-volumes.json"),
+    ),
+    (
+        "gm-taint.mjs",
+        include_bytes!("../../vendor/cli/gm-taint.mjs"),
+    ),
 ];
 
 /// 自更新器：由 `build.rs` 拷进 OUT_DIR（vendor/updater/bin 被 .gitignore 排除，

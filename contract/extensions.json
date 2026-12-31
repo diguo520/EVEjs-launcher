@@ -888,6 +888,16 @@
         "input"
       ],
       "why": "采矿三枚徽章改按体积 m³ 计算（EVLA-26）：Node sidecar 只读 gamestore.sqlite 的 mining_ledger_events × item volume 表；Rust 无 sqlite crate，故走 sidecar。"
+    },
+    {
+      "api": "achievementsGmTaint",
+      "channel": "achievements:gmTaint",
+      "kind": "invoke",
+      "signature": "input: { characterId: string }",
+      "params": [
+        "input"
+      ],
+      "why": "GM 痕迹只读判定（EVLA-28）：Node sidecar 查钱包/PLEX/spawn 回执三源；命中则该角色成就全锁。"
     }
   ],
   "overrides": [

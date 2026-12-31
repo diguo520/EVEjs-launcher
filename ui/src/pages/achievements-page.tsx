@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { createContext, useContext, useMemo, useState } from "react"
 import { Check } from "lucide-react"
 
 import { TrophyBadge } from "@/components/achievements/trophy-badge"
@@ -7,6 +7,7 @@ import { t } from "@/lib/i18n"
 import type { AchievementMetrics } from "@/hooks/use-achievement-metrics"
 import {
   AWARDS,
+  EMPTY_VALUES,
   EVE_GROUPS,
   PATH_ORDER,
   awardEarned,
@@ -26,6 +27,8 @@ import {
   type Tier,
 } from "@/lib/achievements"
 import { cn } from "@/lib/utils"
+
+const LockedContext = createContext(false)
 
 const TIER_COLOR: Record<Tier, string> = {
   Common: "#A9BED6",
@@ -53,7 +56,9 @@ function ProgressBar({
   color: string
   className?: string
 }) {
+  const locked = useContext(LockedContext)
   const safe = Math.min(Math.max(fraction, 0), 1)
+  if (locked) return null
   return (
     <div
       className={cn("w-full overflow-hidden rounded-full bg-input", className)}
@@ -486,6 +491,7 @@ function DetailPanel({
 }) {
   const { t } = useLocale()
   const award = AWARDS[selected]
+  const locked = useContext(LockedContext)
   const hidden = awardHidden(award, values, earnedAt)
   const earned = awardEarned(award, values, earnedAt)
   const kicker =
@@ -550,6 +556,13 @@ function DetailPanel({
               </span>
               <span className="text-[11.5px] text-muted-foreground">
                 {t("继续使用启动器探索隐藏条件")}
+              </span>
+            </div>
+          ) : locked ? (
+            <div className="flex w-full flex-col items-center gap-1.5">
+              <span className="size-1.5 rounded-full bg-primary/70" />
+              <span className="text-center text-[12.5px] font-semibold text-foreground">
+                {t("该角色存在 GM 痕迹，成就已锁定")}
               </span>
             </div>
           ) : (
@@ -638,23 +651,27 @@ function DetailPanel({
 
 export function AchievementsPage({
   metrics,
-  earnedAt,
+  earnedAt: rawEarnedAt,
+  locked = false,
 }: {
   metrics: AchievementMetrics
   earnedAt: Record<string, string>
+  locked?: boolean
 }) {
   const { t } = useLocale()
+  const earnedAt = useMemo(() => (locked ? {} : rawEarnedAt), [locked, rawEarnedAt])
+  const values = locked ? EMPTY_VALUES : metrics.values
   const [selectedState, setSelected] = useState<number | null>(null)
   const [filter, setFilter] = useState<0 | 1 | 2>(0)
-  const selected = selectedState ?? defaultSelected(metrics.values, earnedAt)
+  const selected = selectedState ?? defaultSelected(values, earnedAt)
   const safeSelected = Math.min(Math.max(selected, 0), AWARDS.length - 1)
-  const earned = AWARDS.filter((award) => awardEarned(award, metrics.values, earnedAt)).length
+  const earned = AWARDS.filter((award) => awardEarned(award, values, earnedAt)).length
   const total = AWARDS.length
 
   const filterIndices = useMemo(() => {
     if (filter === 1) {
       return AWARDS.map((award, index) => ({ award, index }))
-        .filter(({ award }) => awardEarned(award, metrics.values, earnedAt))
+        .filter(({ award }) => awardEarned(award, values, earnedAt))
         .sort((left, right) =>
           (earnedAt[right.award.key] ?? "").localeCompare(earnedAt[left.award.key] ?? "")
         )
@@ -662,25 +679,32 @@ export function AchievementsPage({
     }
     if (filter === 2) {
       return AWARDS.map((award, index) => ({ award, index }))
-        .filter(({ award }) => !awardEarned(award, metrics.values, earnedAt))
+        .filter(({ award }) => !awardEarned(award, values, earnedAt))
         .sort((left, right) => {
-          const leftHidden = awardHidden(left.award, metrics.values, earnedAt) ? 1 : 0
-          const rightHidden = awardHidden(right.award, metrics.values, earnedAt) ? 1 : 0
+          const leftHidden = awardHidden(left.award, values, earnedAt) ? 1 : 0
+          const rightHidden = awardHidden(right.award, values, earnedAt) ? 1 : 0
           if (leftHidden !== rightHidden) return leftHidden - rightHidden
           return (
-            awardFraction(right.award, metrics.values, earnedAt) -
-            awardFraction(left.award, metrics.values, earnedAt)
+            awardFraction(right.award, values, earnedAt) -
+            awardFraction(left.award, values, earnedAt)
           )
         })
         .map(({ index }) => index)
     }
     return []
-  }, [filter, metrics.values, earnedAt])
+  }, [filter, values, earnedAt])
 
   const tiers: (Tier | null)[] = ["Common", "Bronze", "Silver", "Gold", "Platinum", null]
 
   return (
+    <LockedContext.Provider value={locked}>
     <div className="flex flex-col gap-3 pb-6">
+      {locked ? (
+        <div className="flex items-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-[12px] text-muted-foreground">
+          <span className="size-1.5 shrink-0 rounded-full bg-primary/70" />
+          <span>{t("该角色存在 GM 痕迹，成就已锁定")}</span>
+        </div>
+      ) : null}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <span className="h-4 w-[3px] shrink-0 rounded-sm bg-primary" />
         <h2 className="text-[18px] font-semibold text-foreground">{t("成就")}</h2>
@@ -709,7 +733,7 @@ export function AchievementsPage({
                 const all = AWARDS.filter((award) => award.tier === tier).length
                 const got = AWARDS.filter(
                   (award) =>
-                    award.tier === tier && awardEarned(award, metrics.values, earnedAt)
+                    award.tier === tier && awardEarned(award, values, earnedAt)
                 ).length
                 return (
                   <span key={tier ?? "special"} className="flex items-center gap-[5px]">
@@ -731,7 +755,7 @@ export function AchievementsPage({
               <AllAwards
                 selected={safeSelected}
                 onSelect={setSelected}
-                values={metrics.values}
+                values={values}
                 earnedAt={earnedAt}
               />
             ) : (
@@ -740,7 +764,7 @@ export function AchievementsPage({
                 selected={safeSelected}
                 onSelect={setSelected}
                 earnedOnly={filter === 1}
-                values={metrics.values}
+                values={values}
                 earnedAt={earnedAt}
               />
             )}
@@ -750,10 +774,11 @@ export function AchievementsPage({
         <DetailPanel
           selected={safeSelected}
           onSelect={setSelected}
-          values={metrics.values}
+          values={values}
           earnedAt={earnedAt}
         />
       </div>
     </div>
+    </LockedContext.Provider>
   )
 }

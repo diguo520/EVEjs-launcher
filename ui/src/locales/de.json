@@ -4748,5 +4748,6 @@
   "还差 {n} 个星系": "Noch {n} Sternensysteme",
   "你获得了 {name}": "Du hast {name} erhalten",
   "{author} 获得了成就：{name}": "{author} hat den Erfolg erhalten: {name}",
-  "还差 {n} m³": "Noch {n} m³"
+  "还差 {n} m³": "Noch {n} m³",
+  "该角色存在 GM 痕迹，成就已锁定": "Bei diesem Charakter wurden GM-Spuren erkannt. Erfolge sind gesperrt."
 }

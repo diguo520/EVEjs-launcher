@@ -882,6 +882,10 @@ async fn dispatch(
             let input = args.first().cloned().unwrap_or(Value::Null);
             Ok(crate::eve_achievements::mining_volume(&root, &input).await)
         }
+        "achievements:gmTaint" => {
+            let input = args.first().cloned().unwrap_or(Value::Null);
+            Ok(crate::eve_achievements::gm_taint(&root, &input).await)
+        }
         "achievements:feed" => {
             let force = args.first().and_then(Value::as_bool).unwrap_or(false);
             let runtime = state.runtime.clone();

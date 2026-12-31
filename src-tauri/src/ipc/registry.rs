@@ -29,6 +29,7 @@ pub const HANDLED: &[&str] = &[
     "achievements:feed",
     "achievements:xmpp",
     "achievements:miningVolume",
+    "achievements:gmTaint",
     "app:quit",
     "author:exportKey",
     "author:get",

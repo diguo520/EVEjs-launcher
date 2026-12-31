@@ -1,13 +1,13 @@
 {
   "generatedFrom": "E:\\Games\\EveJS-v0.12.8\\launcher\\launcher",
-  "generatedAt": "2026-12-31T11:30:28.513Z",
+  "generatedAt": "2026-12-31T12:00:33.831Z",
   "counts": {
-    "invoke": 170,
+    "invoke": 171,
     "send": 8,
     "events": 12,
-    "requests": 178,
+    "requests": 179,
     "registered": 84,
-    "apiTotal": 190
+    "apiTotal": 191
   },
   "invoke": [
     {
@@ -1429,6 +1429,15 @@
     {
       "api": "achievementsMiningVolume",
       "channel": "achievements:miningVolume",
+      "kind": "invoke",
+      "signature": "input: { characterId: string }",
+      "params": [
+        "input"
+      ]
+    },
+    {
+      "api": "achievementsGmTaint",
+      "channel": "achievements:gmTaint",
       "kind": "invoke",
       "signature": "input: { characterId: string }",
       "params": [
