@@ -4,9 +4,11 @@ import lottie from "lottie-web"
 import { EVE_RARITY_COLOR, type EveBadge } from "@/lib/eve-badges"
 import { cn } from "@/lib/utils"
 
+import animBundleUrl from "../../images/eve-badges-anim.tgs?url"
+
 const ICON_URLS = import.meta.glob("../../images/eve-badges/*.{webp,svg,png}", {
   eager: true,
-  query: "?url",
+  query: "?url&no-inline",
   import: "default",
 }) as Record<string, string>
 
@@ -16,40 +18,34 @@ for (const [path, url] of Object.entries(ICON_URLS)) {
   if (key) ICON_BY_KEY[key] = url
 }
 
-const ANIM_URLS = import.meta.glob("../../images/eve-badges-anim/*.tgs", {
-  eager: true,
-  query: "?url",
-  import: "default",
-}) as Record<string, string>
+/**
+ * 102 段 Lottie 打成一个 gzip 包（key = <icon>_play / _play2）：
+ * 单流压缩能共享结构字典，体积比 102 个独立 .tgs 小一半；首次 hover 时取一次并缓存在内存。
+ */
+let animBundlePromise: Promise<Record<string, unknown>> | null = null
 
-const ANIM_BY_KEY: Record<string, string> = {}
-for (const [path, url] of Object.entries(ANIM_URLS)) {
-  const key = path.split("/").pop()?.replace(/\.tgs$/, "")
-  if (key) ANIM_BY_KEY[key] = url
-}
-
-const animDataCache = new Map<string, Promise<unknown>>()
-
-async function loadAnimationData(key: string): Promise<unknown | null> {
-  const url = ANIM_BY_KEY[key]
-  if (!url) return null
-  const cached = animDataCache.get(key)
-  if (cached) return cached
+async function loadAnimBundle(): Promise<Record<string, unknown>> {
+  if (animBundlePromise) return animBundlePromise
   const pending = (async () => {
-    const response = await fetch(url)
+    const response = await fetch(animBundleUrl)
     if (!response.ok) throw new Error(`HTTP ${response.status}`)
     const compressed = await response.arrayBuffer()
     const stream = new Blob([compressed])
       .stream()
       .pipeThrough(new DecompressionStream("gzip"))
     const text = await new Response(stream).text()
-    return JSON.parse(text) as unknown
+    return JSON.parse(text) as Record<string, unknown>
   })().catch((error) => {
-    animDataCache.delete(key)
+    animBundlePromise = null
     throw error
   })
-  animDataCache.set(key, pending)
+  animBundlePromise = pending
   return pending
+}
+
+async function loadAnimationData(key: string): Promise<unknown | null> {
+  const bundle = await loadAnimBundle()
+  return bundle[key] ?? null
 }
 
 function eveBadgeIconUrl(icon: string): string {
@@ -96,10 +92,7 @@ export const EveBadgeArt = forwardRef<
 
   function playAnimation() {
     if (busyRef.current || reducedMotion()) return
-    const candidates = [`${badge.icon}_play`, `${badge.icon}_play2`].filter(
-      (key) => ANIM_BY_KEY[key]
-    )
-    if (candidates.length === 0) return
+    const candidates = [`${badge.icon}_play`, `${badge.icon}_play2`]
     const key = candidates[Math.floor(Math.random() * candidates.length)]
     busyRef.current = true
     setAnimating(true)

@@ -8,26 +8,25 @@ import {
   eveBadgeProgress,
   filterEveBadges,
 } from "@/lib/eve-badges"
+import animKeysJson from "@/data/eve-badge-anims.json?raw"
 
 const ICON_FILES = import.meta.glob("../images/eve-badges/*.{webp,svg,png}", {
   eager: true,
   query: "?url",
   import: "default",
 }) as Record<string, string>
-const ANIM_FILES = import.meta.glob("../images/eve-badges-anim/*.tgs", {
-  eager: true,
-  query: "?url",
-  import: "default",
-}) as Record<string, string>
-
 const iconKeys = new Set(
   Object.keys(ICON_FILES).map((path) =>
     path.split("/").pop()?.replace(/\.(webp|svg|png)$/, "")
   )
 )
-const animKeys = new Set(
-  Object.keys(ANIM_FILES).map((path) => path.split("/").pop()?.replace(/\.tgs$/, ""))
-)
+const ANIM_BUNDLE_FILES = import.meta.glob("../images/eve-badges-anim.tgs", {
+  eager: true,
+  query: "?url",
+  import: "default",
+}) as Record<string, string>
+const ANIM_BUNDLE = JSON.parse(animKeysJson) as unknown[]
+const animKeys = new Set(ANIM_BUNDLE.map(String))
 
 describe("EVE achievement badges", () => {
   it("迁移了 51 枚徽章，id 与 icon 键唯一", () => {
@@ -58,6 +57,7 @@ describe("EVE achievement badges", () => {
   })
 
   it("每枚徽章都有静态图标和 _play / _play2 两段 Lottie", () => {
+    expect(Object.keys(ANIM_BUNDLE_FILES)).toHaveLength(1)
     for (const badge of EVE_BADGES) {
       expect(iconKeys.has(badge.icon), `icon ${badge.icon}`).toBe(true)
       expect(animKeys.has(`${badge.icon}_play`), `anim ${badge.icon}_play`).toBe(true)

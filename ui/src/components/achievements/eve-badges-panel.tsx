@@ -50,13 +50,14 @@ function CategoryPill({
 }
 
 function RarityTag({ badge }: { badge: EveBadge }) {
+  const { t } = useLocale()
   const rarity = EVE_RARITY_COLOR[badge.rarity]
   return (
     <span
       className="rounded-sm border border-white/5 px-1.5 py-px text-[10px] tracking-[0.06em]"
       style={{ color: rarity.color, background: rarity.soft }}
     >
-      {eveBadgeRarityLabel(badge.rarity)}
+      {t(eveBadgeRarityLabel(badge.rarity))}
     </span>
   )
 }
@@ -98,7 +99,7 @@ function EveBadgeCard({
           earned || active ? "text-foreground" : "text-muted-foreground"
         )}
       >
-        {badge.name}
+        {t(badge.name)}
       </span>
       <RarityTag badge={badge} />
       {earned ? (
@@ -109,7 +110,7 @@ function EveBadgeCard({
         <>
           <EveBadgeProgressBar value={value} badge={badge} className="px-1" />
           <span className="text-center text-[10px] leading-tight text-tertiary">
-            {badge.condition}
+            {t(badge.condition)}
           </span>
         </>
       )}
@@ -138,17 +139,17 @@ function EveBadgeDetail({
           className="text-[12px] font-semibold"
           style={{ color: rarity.color }}
         >
-          {`${eveBadgeCategoryLabel(badge.category)} · ${eveBadgeRarityLabel(badge.rarity)}`}
+          {`${t(eveBadgeCategoryLabel(badge.category))} · ${t(eveBadgeRarityLabel(badge.rarity))}`}
         </span>
         <span className="text-center text-[22px] font-bold text-foreground">
-          {badge.name}
+          {t(badge.name)}
         </span>
         <span className="text-center text-[13px] text-muted-foreground">
-          {badge.condition}
+          {t(badge.condition)}
         </span>
         {badge.flavor ? (
           <span className="text-center text-[11.5px] leading-relaxed text-tertiary">
-            {badge.flavor}
+            {t(badge.flavor)}
           </span>
         ) : null}
         <div className="w-full pt-1">
@@ -213,7 +214,7 @@ export function EveBadgesPanel({
                 active={category === item.key}
                 onClick={() => setCategory(item.key)}
               >
-                {`${item.name} ${total}`}
+                {`${t(item.name)} ${total}`}
               </CategoryPill>
             )
           })}
@@ -276,7 +277,12 @@ export function EveBadgesPanel({
         </div>
 
         {selected ? (
-          <EveBadgeDetail badge={selected} earnedAt={earnedAt} progress={progress} />
+          <EveBadgeDetail
+            key={selected.id}
+            badge={selected}
+            earnedAt={earnedAt}
+            progress={progress}
+          />
         ) : null}
       </div>
     </div>
