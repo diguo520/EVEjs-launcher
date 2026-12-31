@@ -4556,6 +4556,14 @@
   "口碑爆棚": "Réputation explosive",
   "自己的模组下载量达到 10,000": "10 000 téléchargements de votre propre module",
   "大家都在用": "Tout le monde l'utilise",
+  "教程": "Tutoriel",
+  "动画教程": "Tutoriel animé",
+  "暂停": "Pause",
+  "继续": "Reprendre",
+  "重播": "Rejouer",
+  "正在加载教程…": "Chargement du tutoriel…",
+  "教程加载失败": "Échec du chargement du tutoriel",
+  "第 {index} / {total} 段": "Segment {index} / {total}",
   "启动器成就": "Succès du lanceur",
   "EVE 徽章": "Badges EVE"
 }

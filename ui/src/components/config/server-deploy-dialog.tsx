@@ -5,6 +5,7 @@ import {
   FolderOpen,
   KeyRound,
   Loader2,
+  PlayCircle,
   Rocket,
   Server,
   ShieldCheck,
@@ -35,6 +36,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
+import { DeployServerTutorialDialog } from "@/components/tutorials/deploy-server-tutorial-dialog"
 
 type DeployPurpose = "server" | "play"
 type MarketSeed = "none" | "v1" | "v2" | "v3" | "v4"
@@ -224,6 +226,7 @@ export function ServerDeployDialog({
   const [logLines, setLogLines] = React.useState<string[]>([])
   const [logPath, setLogPath] = React.useState("")
   const [deployedRoot, setDeployedRoot] = React.useState("")
+  const [tutorialOpen, setTutorialOpen] = React.useState(false)
 
   // 远程 Linux 模式
   const [mode, setMode] = React.useState<DeployMode>("local")
@@ -378,6 +381,7 @@ export function ServerDeployDialog({
 
   const close = (next: boolean) => {
     if (!next && busy) return
+    if (!next) setTutorialOpen(false)
     onOpenChange(next)
   }
 
@@ -1223,6 +1227,18 @@ export function ServerDeployDialog({
                 <span className="ml-auto text-[11px] tabular text-muted-foreground">
                   {progress}%
                 </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="h-7 px-2 text-[11px]"
+                  onClick={() => setTutorialOpen(true)}
+                  aria-label={t("动画教程")}
+                  title={t("动画教程")}
+                >
+                  <PlayCircle />
+                  {t("教程")}
+                </Button>
               </div>
               <Progress className="mt-3" value={progress} tone={progressTone} />
               <p className="mt-2 min-h-4 text-[11px] text-muted-foreground">
@@ -1385,6 +1401,7 @@ export function ServerDeployDialog({
             {t("关闭")}
           </Button>
         </DialogFooter>
+        <DeployServerTutorialDialog open={tutorialOpen} onOpenChange={setTutorialOpen} />
       </DialogContent>
     </Dialog>
   )

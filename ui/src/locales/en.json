@@ -4556,6 +4556,14 @@
   "口碑爆棚": "Word of Mouth",
   "自己的模组下载量达到 10,000": "10,000 Mod Downloads",
   "大家都在用": "Everyone's Using It",
+  "教程": "Tutorial",
+  "动画教程": "Animated tutorial",
+  "暂停": "Pause",
+  "继续": "Resume",
+  "重播": "Replay",
+  "正在加载教程…": "Loading tutorial…",
+  "教程加载失败": "Failed to load the tutorial",
+  "第 {index} / {total} 段": "Segment {index} / {total}",
   "启动器成就": "Launcher achievements",
   "EVE 徽章": "EVE badges"
 }
