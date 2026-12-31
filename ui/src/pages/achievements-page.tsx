@@ -1,15 +1,10 @@
 import { useMemo, useState } from "react"
 import { Check } from "lucide-react"
 
-import { EveBadgesPanel } from "@/components/achievements/eve-badges-panel"
 import { TrophyBadge } from "@/components/achievements/trophy-badge"
 import { useLocale } from "@/components/shell/locale-provider"
 import { t } from "@/lib/i18n"
 import type { AchievementMetrics } from "@/hooks/use-achievement-metrics"
-import {
-  eveProgressFromValues,
-  useEveBadgeEarnedAt,
-} from "@/hooks/use-eve-badge-progress"
 import {
   AWARDS,
   PATH_ORDER,
@@ -32,6 +27,7 @@ import {
 import { cn } from "@/lib/utils"
 
 const TIER_COLOR: Record<Tier, string> = {
+  Common: "#A9BED6",
   Bronze: "#C98B55",
   Silver: "#B9C2CC",
   Gold: "#E7B84B",
@@ -213,8 +209,9 @@ function PathTile({
 }) {
   const metric = AWARDS[path[0]].metric
   const got = path.filter((index) => awardEarned(AWARDS[index], values, earnedAt)).length
-  const full = path.length >= 5 || spanFull
-  const trophySize = path.length >= 5 ? 72 : path.length === 4 ? 64 : 70
+  const dense = path.length > 5
+  const full = dense || path.length >= 5 || spanFull
+  const trophySize = dense ? 48 : path.length >= 5 ? 72 : path.length === 4 ? 64 : 70
   return (
     <div
       className={cn(
@@ -230,7 +227,7 @@ function PathTile({
           {got} / {path.length}
         </span>
       </div>
-      <div className="flex w-full items-start">
+      <div className={cn("flex w-full items-start", dense && "flex-wrap gap-1")}>
         {path.map((index, position) => {
           const award = AWARDS[index]
           const way = pathWay(path, position, values, earnedAt)
@@ -241,7 +238,10 @@ function PathTile({
               type="button"
               onClick={() => onSelect(index)}
               className={cn(
-                "flex min-w-0 flex-1 flex-col items-center gap-1 rounded-lg border p-0.5 transition-colors",
+                "flex min-w-0 flex-col items-center gap-1 rounded-lg border p-0.5 transition-colors",
+                dense
+                  ? "w-[calc(12.5%-4px)]"
+                  : "flex-1",
                 active
                   ? "border-primary/[0.32] bg-primary/[0.08]"
                   : "border-transparent hover:bg-secondary/50"
@@ -567,7 +567,7 @@ function DetailPanel({
   return (
     <aside className="sticky top-0 flex w-[350px] shrink-0 flex-col rounded-[14px] border border-border bg-card">
       <div className="flex flex-col items-center gap-2.5 px-[18px] pb-6 pt-[18px]">
-        <TrophyBadge award={award} size={210} values={values} earnedAt={earnedAt} />
+        <TrophyBadge key={award.key} award={award} size={210} values={values} earnedAt={earnedAt} />
         <span
           className="text-[12px] font-semibold"
           style={{ color: hidden ? TEXT_3 : tierColor(award.tier) }}
@@ -697,14 +697,8 @@ export function AchievementsPage({
   earnedAt: Record<string, string>
 }) {
   const { t } = useLocale()
-  const [section, setSection] = useState<"awards" | "eve">("awards")
   const [selectedState, setSelected] = useState<number | null>(null)
   const [filter, setFilter] = useState<0 | 1 | 2>(0)
-  const eveProgress = useMemo(
-    () => eveProgressFromValues(metrics.values),
-    [metrics.values]
-  )
-  const eveEarnedAt = useEveBadgeEarnedAt(eveProgress)
   const selected = selectedState ?? defaultSelected(metrics.values, earnedAt)
   const safeSelected = Math.min(Math.max(selected, 0), AWARDS.length - 1)
   const earned = AWARDS.filter((award) => awardEarned(award, metrics.values, earnedAt)).length
@@ -736,7 +730,7 @@ export function AchievementsPage({
     return []
   }, [filter, metrics.values, earnedAt])
 
-  const tiers: (Tier | null)[] = ["Bronze", "Silver", "Gold", "Platinum", null]
+  const tiers: (Tier | null)[] = ["Common", "Bronze", "Silver", "Gold", "Platinum", null]
 
   return (
     <div className="flex flex-col gap-3 pb-6">
@@ -746,26 +740,8 @@ export function AchievementsPage({
         <span className="tabular text-[11px] tracking-[0.1em] text-tertiary">
           AWARDS &amp; TROPHIES
         </span>
-        <span className="flex-1" />
-        <div className="flex items-center gap-0.5 rounded-lg bg-card p-[3px]">
-          <FilterPill active={section === "awards"} onClick={() => setSection("awards")}>
-            {t("启动器成就")}
-          </FilterPill>
-          <FilterPill active={section === "eve"} onClick={() => setSection("eve")}>
-            {t("EVE 徽章")}
-          </FilterPill>
-        </div>
       </div>
 
-      {section === "eve" ? (
-        <EveBadgesPanel
-          earnedAt={eveEarnedAt}
-          progress={eveProgress}
-          loading={metrics.loading}
-          error={metrics.error}
-          onRetry={() => void metrics.refresh()}
-        />
-      ) : (
       <div className="flex items-start gap-3.5">
         <div className="flex min-w-0 flex-1 flex-col gap-3">
           <div className="flex w-full flex-wrap items-center gap-3">
@@ -831,7 +807,6 @@ export function AchievementsPage({
           earnedAt={earnedAt}
         />
       </div>
-      )}
     </div>
   )
 }

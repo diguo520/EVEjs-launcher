@@ -1,9 +1,23 @@
 import raw from "@/data/achievements.json"
 import { t } from "@/lib/i18n"
 
-export type AwardGroup = "Mods" | "Community" | "Author" | "Accounts" | "Services" | "Activity" | "Secret"
+export type AwardGroup =
+  | "Mods"
+  | "Community"
+  | "Author"
+  | "Accounts"
+  | "Services"
+  | "Activity"
+  | "Secret"
+  | "Combat"
+  | "Explore"
+  | "Mining"
+  | "Industry"
+  | "Isk"
+  | "Orders"
+  | "Special"
 
-export type Tier = "Bronze" | "Silver" | "Gold" | "Platinum"
+export type Tier = "Common" | "Bronze" | "Silver" | "Gold" | "Platinum"
 
 export type Metric =
   | "installedMods"
@@ -27,6 +41,13 @@ export type Metric =
   | "nightFlag"
   | "weekendFlag"
   | "allServicesFlag"
+  | "eveCombat"
+  | "eveExplore"
+  | "eveMining"
+  | "eveIndustry"
+  | "eveIsk"
+  | "eveOrders"
+  | "eveSpecial"
 
 export type Unit = "Count" | "Seconds" | "Flag"
 
@@ -68,6 +89,13 @@ export const EMPTY_VALUES: AwardValues = {
   nightFlag: 0,
   weekendFlag: 0,
   allServicesFlag: 0,
+  eveCombat: 0,
+  eveExplore: 0,
+  eveMining: 0,
+  eveIndustry: 0,
+  eveIsk: 0,
+  eveOrders: 0,
+  eveSpecial: 0,
 }
 
 interface AwardData {
@@ -79,7 +107,7 @@ interface AwardData {
 
 const data = raw as unknown as AwardData
 
-/** 成就目录（全部来自启动器内的用户动作） */
+/** 成就目录（启动器内行为指标 + EVE 游戏内指标） */
 export const AWARDS: AwardDef[] = data.awards
 
 export const PATH_ORDER: Metric[] = [
@@ -101,6 +129,13 @@ export const PATH_ORDER: Metric[] = [
   "launcherTime",
   "activeDays",
   "streakDays",
+  "eveCombat",
+  "eveExplore",
+  "eveMining",
+  "eveIndustry",
+  "eveIsk",
+  "eveOrders",
+  "eveSpecial",
 ]
 
 function metricUnit(metric: Metric): Unit {

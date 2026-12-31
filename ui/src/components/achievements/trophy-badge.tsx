@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import lottie from "lottie-web"
 
+import eveAnimBundleUrl from "../../images/eve-badges-anim.tgs?url"
 import { awardEarned, awardFraction, awardHidden, type AwardDef, type AwardValues } from "@/lib/achievements"
 import { t } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
@@ -17,6 +18,18 @@ for (const [path, url] of Object.entries(TROPHY_URLS)) {
   if (key) TROPHY_BY_KEY[key] = url
 }
 
+const EVE_BADGE_URLS = import.meta.glob("../../images/eve-badges/*.{webp,svg}", {
+  eager: true,
+  query: "?url&no-inline",
+  import: "default",
+}) as Record<string, string>
+
+const EVE_BADGE_BY_KEY: Record<string, string> = {}
+for (const [path, url] of Object.entries(EVE_BADGE_URLS)) {
+  const key = path.split("/").pop()?.replace(/\.(webp|svg)$/, "")
+  if (key) EVE_BADGE_BY_KEY[key] = url
+}
+
 const ANIM_URLS = import.meta.glob("../../images/trophies-anim/*.tgs", {
   eager: true,
   query: "?url",
@@ -29,12 +42,12 @@ for (const [path, url] of Object.entries(ANIM_URLS)) {
   if (key) ANIM_BY_KEY[key] = url
 }
 
-const animDataCache = new Map<string, Promise<unknown>>()
+const oldAnimCache = new Map<string, Promise<unknown>>()
 
-async function loadAnimationData(key: string): Promise<unknown | null> {
+async function loadOldAnimation(key: string): Promise<unknown | null> {
   const url = ANIM_BY_KEY[key]
   if (!url) return null
-  const cached = animDataCache.get(key)
+  const cached = oldAnimCache.get(key)
   if (cached) return cached
   const pending = (async () => {
     const response = await fetch(url)
@@ -46,22 +59,63 @@ async function loadAnimationData(key: string): Promise<unknown | null> {
     const text = await new Response(stream).text()
     return JSON.parse(text) as unknown
   })().catch((error) => {
-    animDataCache.delete(key)
+    oldAnimCache.delete(key)
     throw error
   })
-  animDataCache.set(key, pending)
+  oldAnimCache.set(key, pending)
   return pending
+}
+
+/** 51 枚 EVE 徽章的 102 段 Lottie 合并成一个 gzip 包（key = <icon>_play / _play2） */
+let eveAnimBundle: Promise<Record<string, unknown>> | null = null
+
+async function loadEveBundle(): Promise<Record<string, unknown>> {
+  if (eveAnimBundle) return eveAnimBundle
+  const pending = (async () => {
+    const response = await fetch(eveAnimBundleUrl)
+    if (!response.ok) throw new Error(`HTTP ${response.status}`)
+    const compressed = await response.arrayBuffer()
+    const stream = new Blob([compressed])
+      .stream()
+      .pipeThrough(new DecompressionStream("gzip"))
+    const text = await new Response(stream).text()
+    return JSON.parse(text) as Record<string, unknown>
+  })().catch((error) => {
+    eveAnimBundle = null
+    throw error
+  })
+  eveAnimBundle = pending
+  return pending
+}
+
+async function loadAnimationData(key: string): Promise<unknown | null> {
+  if (ANIM_BY_KEY[key]) return loadOldAnimation(key)
+  const bundle = await loadEveBundle()
+  return bundle[key] ?? null
+}
+
+function isEveBadge(award: AwardDef): boolean {
+  return Boolean(EVE_BADGE_BY_KEY[award.icon])
 }
 
 export function trophyAssetUrl(key: string): string {
   return TROPHY_BY_KEY[key] ?? TROPHY_BY_KEY.hidden ?? ""
 }
 
+function eveBadgeUrl(icon: string): string {
+  return EVE_BADGE_BY_KEY[icon] ?? TROPHY_BY_KEY.hidden ?? ""
+}
+
 /** 未解锁统一显示灰色隐藏徽章；解锁后显示该成就对应的奖杯 */
 function trophySrc(award: AwardDef, values: AwardValues, earnedAt: Record<string, string>) {
+  if (EVE_BADGE_BY_KEY[award.icon]) return eveBadgeUrl(award.icon)
   if (!awardEarned(award, values, earnedAt)) return TROPHY_BY_KEY.hidden ?? ""
   return TROPHY_BY_KEY[award.icon] ?? TROPHY_BY_KEY.hidden ?? ""
 }
+
+/** EVE 徽章未解锁：整枚暗银浮雕（保持轮廓完整，不裁切成半截） */
+const EVE_LOCKED_FILTER =
+  "grayscale(1) brightness(.82) contrast(1.02) drop-shadow(0 1px 0 rgba(226,236,247,.28)) drop-shadow(0 2px 4px rgba(0,0,0,.55))"
 
 export function TrophyBadge({
   award,
@@ -76,15 +130,16 @@ export function TrophyBadge({
   values: AwardValues
   earnedAt: Record<string, string>
   className?: string
-  /** 未解锁时按进度从底部填充彩色徽章；0–1 */
+  /** 未解锁时按进度从底部填充彩色徽章；0–1（仅老奖杯使用） */
   progress?: number
 }) {
   const hidden = awardHidden(award, values, earnedAt)
   const earned = awardEarned(award, values, earnedAt)
-  const fill = !earned
+  const eve = isEveBadge(award)
+  const fill = !eve && !earned
     ? Math.max(0, Math.min(100, (progress ?? awardFraction(award, values, earnedAt)) * 100))
     : null
-  const animationKeyBase = earned ? award.icon : "hidden"
+  const animationKeyBase = eve ? award.icon : earned ? award.icon : "hidden"
   const [animating, setAnimating] = useState(false)
   const [shownFill, setShownFill] = useState(0)
   const overlayRef = useRef<HTMLSpanElement | null>(null)
@@ -95,6 +150,7 @@ export function TrophyBadge({
     () => () => {
       animationRef.current?.destroy()
       animationRef.current = null
+      overlayRef.current?.replaceChildren()
     },
     []
   )
@@ -109,11 +165,11 @@ export function TrophyBadge({
   }, [fill])
 
   function playAnimation() {
-    if (fill !== null && fill <= 0.001) return
+    if (!eve && fill !== null && fill <= 0.001) return
     if (busyRef.current) return
     if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return
     const candidates = [`${animationKeyBase}_play`, `${animationKeyBase}_play2`].filter(
-      (key) => ANIM_BY_KEY[key]
+      (key) => eve || ANIM_BY_KEY[key]
     )
     if (candidates.length === 0) return
     const key = candidates[Math.floor(Math.random() * candidates.length)]
@@ -135,6 +191,7 @@ export function TrophyBadge({
         animation.addEventListener("complete", () => {
           animationRef.current?.destroy()
           animationRef.current = null
+          container.replaceChildren()
           busyRef.current = false
           setAnimating(false)
         })
@@ -151,7 +208,25 @@ export function TrophyBadge({
       style={{ width: size, height: size }}
       onMouseEnter={playAnimation}
     >
-      {fill !== null ? (
+      {eve ? (
+        <span
+          className="absolute inset-0 transition-opacity"
+          aria-hidden="true"
+          style={{
+            filter: earned ? undefined : EVE_LOCKED_FILTER,
+            opacity: earned ? (animating ? 0 : 1) : animating ? 0 : 0.94,
+          }}
+        >
+          <img
+            src={trophySrc(award, values, earnedAt)}
+            alt=""
+            width={size}
+            height={size}
+            draggable={false}
+            className="size-full select-none object-contain"
+          />
+        </span>
+      ) : fill !== null ? (
         <span className="absolute inset-0 transition-opacity" aria-hidden="true">
           {shownFill < 99.5 ? (
             <img
@@ -199,15 +274,15 @@ export function TrophyBadge({
         ref={overlayRef}
         aria-hidden="true"
         className={cn(
-          "pointer-events-none absolute inset-0 [&>svg]:size-full",
-          earned || fill !== null ? "" : "opacity-40 grayscale"
+          "pointer-events-none absolute inset-0 [&>svg]:block [&>svg]:size-full",
+          !eve && (earned || fill !== null ? "" : "opacity-40 grayscale")
         )}
         style={
-          fill !== null
-            ? {
-                clipPath: `inset(${100 - shownFill}% 0 0 0)`,
-              }
-            : undefined
+          eve
+            ? { filter: earned ? undefined : EVE_LOCKED_FILTER }
+            : fill !== null
+              ? { clipPath: `inset(${100 - shownFill}% 0 0 0)` }
+              : undefined
         }
       />
     </span>

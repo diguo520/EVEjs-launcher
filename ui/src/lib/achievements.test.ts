@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest"
 
+const EVE_ICONS = import.meta.glob("../images/eve-badges/*.{webp,svg}", {
+  eager: true,
+  query: "?url",
+  import: "default",
+}) as Record<string, string>
+const EVE_ANIM_BUNDLES = import.meta.glob("../images/eve-badges-anim.tgs", {
+  eager: true,
+  query: "?url",
+  import: "default",
+}) as Record<string, string>
+
 import {
   AWARDS,
   EMPTY_VALUES,
@@ -21,12 +32,40 @@ function withValues(partial: Partial<AwardValues>): AwardValues {
 }
 
 describe("launcher achievements catalogue", () => {
-  it("uses launcher action metrics across all 79 unique awards", () => {
+  it("uses launcher action metrics across all 130 unique awards", () => {
     const keys = new Set(AWARDS.map((award) => award.key))
-    expect(AWARDS).toHaveLength(79)
-    expect(keys.size).toBe(79)
+    expect(AWARDS).toHaveLength(130)
+    expect(keys.size).toBe(130)
     expect(AWARDS.filter((award) => award.group === "Secret")).toHaveLength(11)
-    expect(AWARDS.filter((award) => award.group !== "Secret")).toHaveLength(68)
+    expect(AWARDS.filter((award) => award.group !== "Secret")).toHaveLength(119)
+  })
+
+  it("merges the 51 EVE badges into the catalogue with icons and animations", () => {
+    const eveAwards = AWARDS.filter((award) => award.metric.startsWith("eve"))
+    expect(eveAwards).toHaveLength(51)
+    expect(eveAwards.filter((award) => award.key.startsWith("ship_"))).toHaveLength(28)
+    const iconKeys = new Set(
+      Object.keys(EVE_ICONS).map((path) =>
+        path.split("/").pop()?.replace(/\.(webp|svg)$/, "")
+      )
+    )
+    expect(Object.keys(EVE_ANIM_BUNDLES)).toHaveLength(1)
+    for (const award of eveAwards) {
+      expect(iconKeys.has(award.icon), award.icon).toBe(true)
+      expect(award.name.length).toBeGreaterThan(0)
+      expect(award.desc.length).toBeGreaterThan(0)
+    }
+    const groups = new Set(eveAwards.map((award) => award.group))
+    expect([...groups].sort()).toEqual([
+      "Combat",
+      "Explore",
+      "Industry",
+      "Isk",
+      "Mining",
+      "Orders",
+      "Special",
+    ])
+    expect(eveAwards.filter((award) => award.tier === "Common")).toHaveLength(2)
   })
 
   it("every visible award is on a sorted metric path except one-off singles", () => {
@@ -34,7 +73,11 @@ describe("launcher achievements catalogue", () => {
     for (const metric of PATH_ORDER) {
       const path = pathFor(metric)
       for (let index = 1; index < path.length; index += 1) {
-        expect(AWARDS[path[index - 1]].target).toBeLessThan(AWARDS[path[index]].target)
+        if (metric.startsWith("eve")) {
+          expect(AWARDS[path[index - 1]].target).toBeLessThanOrEqual(AWARDS[path[index]].target)
+        } else {
+          expect(AWARDS[path[index - 1]].target).toBeLessThan(AWARDS[path[index]].target)
+        }
       }
       for (const index of path) {
         expect(AWARDS[index].group).not.toBe("Secret")
