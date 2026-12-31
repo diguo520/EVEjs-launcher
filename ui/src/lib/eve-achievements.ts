@@ -1,4 +1,5 @@
 import { AWARDS, type AwardValues, type Metric } from "@/lib/achievements"
+import { callOr, hasIpc } from "@/lib/ipc"
 
 export const EVE_API_BASE = "http://127.0.0.1:26002"
 
@@ -97,7 +98,6 @@ export function mapEveStats(stats: EveStats | null | undefined): Partial<AwardVa
     eveExploreGate: num(stats.gateJumps),
     eveExploreWormhole: num(stats.uniqueWormholeSystemsVisited),
     eveExploreSystem: num(stats.uniqueSystemsVisited),
-    eveMining: num(stats.minedUnits),
     eveIndustry: num(stats.manufacturingJobs),
     eveIsk: num(stats.iskBalance),
     eveOrders: num(stats.maxMarketOrderAmount),
@@ -110,6 +110,22 @@ export function mapEveStats(stats: EveStats | null | undefined): Partial<AwardVa
     values[shipMetric(key)] = owned.has(key) ? 1 : 0
   }
   return values
+}
+
+export async function fetchMiningVolume(
+  characterId: string | number | null | undefined
+): Promise<number | null> {
+  const id = parseCharacterId(characterId)
+  if (id === null || !hasIpc()) return null
+  const reply = await callOr<{ ok?: boolean; volume?: number }>(
+    "achievementsMiningVolume",
+    null,
+    { characterId: String(id) }
+  )
+  if (reply?.ok !== true || typeof reply.volume !== "number" || !Number.isFinite(reply.volume)) {
+    return null
+  }
+  return Math.max(0, reply.volume)
 }
 
 export function parseCharacterId(value: string | number | null | undefined): number | null {

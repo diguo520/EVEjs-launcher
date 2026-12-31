@@ -99,6 +99,24 @@ export function nextAnnouncements(
   return { fresh, seen: nextSeen }
 }
 
+// i18n-exempt: XMPP 游戏内 Local 聊天正文，发送到游戏服务器，不走界面本地化
+export function xmppAnnouncementText(authorId: string, achievementName: string): string {
+  return `${authorId} 获得了成就：${achievementName}`
+}
+
+export async function sendXmppAnnouncement(
+  characterId: string | null | undefined,
+  authorId: string,
+  achievementName: string
+): Promise<boolean> {
+  if (!hasIpc() || !characterId) return false
+  const reply = await callOr<{ ok?: boolean }>("achievementsXmpp", null, {
+    characterId,
+    text: xmppAnnouncementText(authorId, achievementName),
+  })
+  return reply?.ok === true
+}
+
 export async function fetchAchievementAnnouncements(
   force = false
 ): Promise<AchievementAnnouncement[]> {

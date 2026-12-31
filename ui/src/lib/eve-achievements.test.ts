@@ -29,7 +29,7 @@ const stats = {
 
 describe("EVE achievement stats mapping", () => {
   it("maps backend stats onto every EVE metric and unlocks the matching badges", () => {
-    const values = { ...EMPTY_VALUES, ...mapEveStats(stats) }
+    const values = { ...EMPTY_VALUES, ...mapEveStats(stats), eveMining: 1_000_000_000 }
     const earned = (key: string) =>
       awardEarned(AWARDS.find((award) => award.key === key)!, values, {})
     for (const key of [
@@ -106,7 +106,7 @@ describe("EVE achievement stats mapping", () => {
   })
 
   it("only reports newly earned badges so broadcasts are not repeated", () => {
-    const values = { ...EMPTY_VALUES, ...mapEveStats(stats) }
+    const values = { ...EMPTY_VALUES, ...mapEveStats(stats), eveMining: 1_000_000_000 }
     const first = newlyEarnedAwards(values, {}).map((award) => award.key)
     expect(first).toContain("kill_5k")
     const earnedAt = Object.fromEntries(first.map((key) => [key, "2026-12-31"]))

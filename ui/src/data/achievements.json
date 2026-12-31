@@ -1029,7 +1029,7 @@
       "group": "Mining",
       "tier": "Common",
       "metric": "eveMining",
-      "target": 10000000,
+      "target": 1000000000,
       "unit": "Count"
     },
     {
@@ -1041,7 +1041,7 @@
       "group": "Mining",
       "tier": "Silver",
       "metric": "eveMining",
-      "target": 50000000,
+      "target": 5000000000,
       "unit": "Count"
     },
     {
@@ -1053,7 +1053,7 @@
       "group": "Mining",
       "tier": "Gold",
       "metric": "eveMining",
-      "target": 100000000,
+      "target": 10000000000,
       "unit": "Count"
     },
     {

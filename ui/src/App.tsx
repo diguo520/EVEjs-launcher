@@ -106,7 +106,7 @@ export function App() {
     characterId: activeCharacterId,
   })
   const earnedAt = useEarnedAwards(achievementMetrics.values, activeCharacterId)
-  useAchievementAnnouncements()
+  useAchievementAnnouncements(activeCharacterId)
   useLauncherNotifications({
     values: achievementMetrics.values,
     earnedAt,

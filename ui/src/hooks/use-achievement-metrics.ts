@@ -4,7 +4,7 @@ import { readAchievementCounters } from "@/lib/achievement-counters"
 import { MOD_FAVORITES_STORAGE_KEY, parseFavoriteIds } from "@/lib/mod-favorites"
 import type { LauncherActivity } from "@/hooks/use-launcher-activity"
 import { EMPTY_VALUES, type AwardValues } from "@/lib/achievements"
-import { fetchEveStats, mapEveStats } from "@/lib/eve-achievements"
+import { fetchEveStats, fetchMiningVolume, mapEveStats } from "@/lib/eve-achievements"
 import {
   callOr,
   hasIpc,
@@ -221,9 +221,14 @@ export function useAchievementMetrics(input: {
       if (alive) setEveValues({})
     })
     if (!characterId) return
-    void fetchEveStats(characterId).then((stats) => {
-      if (alive) setEveValues(mapEveStats(stats))
-    })
+    void Promise.all([fetchEveStats(characterId), fetchMiningVolume(characterId)]).then(
+      ([stats, volume]) => {
+        if (!alive) return
+        const mapped = mapEveStats(stats)
+        if (volume !== null) mapped.eveMining = volume
+        setEveValues(mapped)
+      }
+    )
     return () => {
       alive = false
     }
@@ -245,7 +250,13 @@ export function useAchievementMetrics(input: {
 
   const refresh = useCallback(async () => {
     setCommunity(readCommunityValues())
-    void fetchEveStats(characterId).then((stats) => setEveValues(mapEveStats(stats)))
+    void Promise.all([fetchEveStats(characterId), fetchMiningVolume(characterId)]).then(
+      ([stats, volume]) => {
+        const mapped = mapEveStats(stats)
+        if (volume !== null) mapped.eveMining = volume
+        setEveValues(mapped)
+      }
+    )
     if (!hasIpc()) {
       setCounts(EMPTY_COUNTS)
       setError(null)

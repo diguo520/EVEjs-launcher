@@ -5,6 +5,7 @@ import {
   nextAnnouncements,
   parseAnnouncements,
   selfAnnouncementKey,
+  xmppAnnouncementText,
   type AchievementAnnouncement,
 } from "@/lib/achievement-announcements"
 
@@ -33,6 +34,10 @@ describe("achievement announcements", () => {
     })
     expect(items).toHaveLength(1)
     expect(parseAnnouncements({ ok: false })).toEqual([])
+  })
+
+  it("formats game chat text with the author id and achievement name", () => {
+    expect(xmppAnnouncementText("au-2", "烟花鉴赏家")).toBe("au-2 获得了成就：烟花鉴赏家")
   })
 
   it("reminds each announcement once and skips the one we reported ourselves", () => {

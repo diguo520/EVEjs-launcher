@@ -868,6 +868,26 @@
         "force"
       ],
       "why": "跨用户成就公告快照 GET /v1/achievements.json 需要沿用 RATINGS_PUBKEY 在 Rust 验签；渲染层只读验签后的 items。"
+    },
+    {
+      "api": "achievementsXmpp",
+      "channel": "achievements:xmpp",
+      "kind": "invoke",
+      "signature": "input: { characterId: string; text: string }",
+      "params": [
+        "input"
+      ],
+      "why": "游戏内 Local 聊天成就广播（EVLA-27）：由随包 sidecar xmpp-broadcast.mjs 发 groupchat；sidecar 由 Rust 的 sidecar::run 调起，渲染层只发文本。"
+    },
+    {
+      "api": "achievementsMiningVolume",
+      "channel": "achievements:miningVolume",
+      "kind": "invoke",
+      "signature": "input: { characterId: string }",
+      "params": [
+        "input"
+      ],
+      "why": "采矿三枚徽章改按体积 m³ 计算（EVLA-26）：Node sidecar 只读 gamestore.sqlite 的 mining_ledger_events × item volume 表；Rust 无 sqlite crate，故走 sidecar。"
     }
   ],
   "overrides": [

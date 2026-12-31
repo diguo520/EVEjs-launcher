@@ -1,13 +1,13 @@
 {
   "generatedFrom": "E:\\Games\\EveJS-v0.12.8\\launcher\\launcher",
-  "generatedAt": "2026-12-31T11:03:05.102Z",
+  "generatedAt": "2026-12-31T11:30:28.513Z",
   "counts": {
-    "invoke": 168,
+    "invoke": 170,
     "send": 8,
     "events": 12,
-    "requests": 176,
+    "requests": 178,
     "registered": 84,
-    "apiTotal": 188
+    "apiTotal": 190
   },
   "invoke": [
     {
@@ -1415,6 +1415,24 @@
       "signature": "force?: boolean",
       "params": [
         "force"
+      ]
+    },
+    {
+      "api": "achievementsXmpp",
+      "channel": "achievements:xmpp",
+      "kind": "invoke",
+      "signature": "input: { characterId: string; text: string }",
+      "params": [
+        "input"
+      ]
+    },
+    {
+      "api": "achievementsMiningVolume",
+      "channel": "achievements:miningVolume",
+      "kind": "invoke",
+      "signature": "input: { characterId: string }",
+      "params": [
+        "input"
       ]
     }
   ],

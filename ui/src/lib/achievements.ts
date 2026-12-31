@@ -327,7 +327,7 @@ export function amount(unit: Unit, value: number): string {
 
 /** ISK 与订单类金额按 K / M / B / T 缩写展示（1.5B、10B），不显示 10,000,000,000 这种长串 */
 function isCompactMetric(metric: Metric): boolean {
-  return metric === "eveIsk" || metric === "eveOrders"
+  return metric === "eveIsk" || metric === "eveOrders" || metric === "eveMining"
 }
 
 export function compactNumber(value: number): string {
@@ -349,6 +349,7 @@ export function compactNumber(value: number): string {
 }
 
 function awardAmount(award: AwardDef, value: number): string {
+  if (award.metric === "eveMining") return `${compactNumber(value)} m³`
   return isCompactMetric(award.metric) ? compactNumber(value) : amount(award.unit, value)
 }
 
@@ -395,7 +396,7 @@ export function remainingText(
     case "eveExploreSystem":
       return t("还差 {n} 个星系", { n: grouped(left) })
     case "eveMining":
-      return t("还差 {n} 单位矿石", { n: grouped(left) })
+      return t("还差 {n} m³", { n: compactNumber(left) })
     case "eveIndustry":
       return t("还差 {n} 次制造", { n: grouped(left) })
     case "eveIsk":
@@ -445,6 +446,7 @@ export function remainingText(
 
 export function standing(metric: Metric, values: AwardValues): string {
   const value = values[metric] ?? 0
+  if (metric === "eveMining") return `${compactNumber(value)} m³`
   return isCompactMetric(metric) ? compactNumber(value) : amount(metricUnit(metric), value)
 }
 
