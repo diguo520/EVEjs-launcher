@@ -4,7 +4,7 @@ import { readAchievementCounters } from "@/lib/achievement-counters"
 import { MOD_FAVORITES_STORAGE_KEY, parseFavoriteIds } from "@/lib/mod-favorites"
 import type { LauncherActivity } from "@/hooks/use-launcher-activity"
 import { EMPTY_VALUES, type AwardValues } from "@/lib/achievements"
-import { fetchEveStats, fetchMiningVolume, mapEveStats } from "@/lib/eve-achievements"
+import { fetchMiningVolume } from "@/lib/eve-achievements"
 import {
   callOr,
   hasIpc,
@@ -221,14 +221,12 @@ export function useAchievementMetrics(input: {
       if (alive) setEveValues({})
     })
     if (!characterId) return
-    void Promise.all([fetchEveStats(characterId), fetchMiningVolume(characterId)]).then(
-      ([stats, volume]) => {
-        if (!alive) return
-        const mapped = mapEveStats(stats)
-        if (volume !== null) mapped.eveMining = volume
-        setEveValues(mapped)
-      }
-    )
+    // 26002 的 stats 接口已随服务端回滚下线；其余 EVE 指标等新的只读数据源，
+    // 当前只有 mining_ledger_events 的体积 m³ 可读。映射结构保留在 eve-achievements.ts。
+    void fetchMiningVolume(characterId).then((volume) => {
+      if (!alive) return
+      setEveValues(volume === null ? {} : { eveMining: volume })
+    })
     return () => {
       alive = false
     }
@@ -250,13 +248,9 @@ export function useAchievementMetrics(input: {
 
   const refresh = useCallback(async () => {
     setCommunity(readCommunityValues())
-    void Promise.all([fetchEveStats(characterId), fetchMiningVolume(characterId)]).then(
-      ([stats, volume]) => {
-        const mapped = mapEveStats(stats)
-        if (volume !== null) mapped.eveMining = volume
-        setEveValues(mapped)
-      }
-    )
+    void fetchMiningVolume(characterId).then((volume) => {
+      setEveValues(volume === null ? {} : { eveMining: volume })
+    })
     if (!hasIpc()) {
       setCounts(EMPTY_COUNTS)
       setError(null)

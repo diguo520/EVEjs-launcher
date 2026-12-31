@@ -6,7 +6,7 @@ import {
   reportAchievementAnnouncement,
   sendXmppAnnouncement,
 } from "@/lib/achievement-announcements"
-import { awardDisplayName, broadcastAchievement } from "@/lib/eve-achievements"
+import { awardDisplayName } from "@/lib/eve-achievements"
 import { t } from "@/lib/i18n"
 import { newlyEarnedAwards, type AwardValues } from "@/lib/achievements"
 
@@ -57,7 +57,6 @@ export function useEarnedAwards(
       for (const award of pending) {
         const name = t(awardDisplayName(award.key))
         toast(t("你获得了 {name}", { name }))
-        void broadcastAchievement(characterId, award.key, name)
         void reportAchievementAnnouncement(award.key, name).then((reported) => {
           if (reported && characterId) {
             void sendXmppAnnouncement(characterId, characterId, name)
