@@ -53,13 +53,24 @@ class FakeXmppPeer {
 
   send(xml) {
     if (this.options.silent) return;
-    queueMicrotask(() => {
-      if (this.options.realSocket) {
-        this.socket.write(xml);
-      } else {
-        this.socket.emit("data", Buffer.from(xml, "utf8"));
-      }
-    });
+    const chunks = [];
+    if (this.options.splitChunks && xml.length > 1) {
+      const mid = Math.floor(xml.length / 2);
+      chunks.push(xml.slice(0, mid), xml.slice(mid));
+    } else {
+      chunks.push(xml);
+    }
+    const deliver = (index) => {
+      queueMicrotask(() => {
+        if (this.options.realSocket) {
+          this.socket.write(chunks[index]);
+        } else {
+          this.socket.emit("data", Buffer.from(chunks[index], "utf8"));
+        }
+        if (index + 1 < chunks.length) deliver(index + 1);
+      });
+    };
+    deliver(0);
   }
 
   onClientData(chunk) {
@@ -124,6 +135,18 @@ class FakeXmppPeer {
         this.send(
           `<message from='local@conference.localhost/admin' to='123@localhost/eveclient' type='groupchat' id='e1'><body>${payload}</body></message>`,
         );
+        return;
+      }
+      if (this.options.noEcho) return;
+      if (this.options.failAfterMessage) {
+        queueMicrotask(() => {
+          const error = Object.assign(new Error("write EPIPE"), { code: "EPIPE" });
+          this.socket.emit("error", error);
+        });
+        return;
+      }
+      if (this.options.closeAfterMessage) {
+        queueMicrotask(() => this.socket.emit("close"));
         return;
       }
       const bodyMatch = /<body>([\s\S]*?)<\/body>/i.exec(message);
@@ -240,6 +263,67 @@ test("无活跃角色会话：服务端拒收时报 MESSAGE 并带原因", async
       error.code === "MESSAGE" &&
       /no active game session/.test(error.message),
   );
+});
+
+test("分片到达的 features 不会被提前解析，仍按完整报文推进", async () => {
+  const connect = mockConnect({ splitChunks: true });
+  const result = await broadcast({ characterId: "123", text: "你好 <world> & friends", connect });
+  assert.equal(result.ok, true);
+});
+
+test("分片到达的 admin 拒收消息仍能识别为 MESSAGE", async () => {
+  const connect = mockConnect({ noSession: true, splitChunks: true });
+  await assert.rejects(
+    broadcast({ characterId: "123", text: "hi", connect }),
+    (error) => error instanceof XmppBroadcastError && error.code === "MESSAGE" && /no active game session/.test(error.message),
+  );
+});
+
+test("发完消息后传输错误不得当成功（保留 CONNECTION）", async () => {
+  const connect = mockConnect({ failAfterMessage: true });
+  await assert.rejects(
+    broadcast({ characterId: "123", text: "hi", connect }),
+    (error) => error instanceof XmppBroadcastError && error.code === "CONNECTION" && /EPIPE/.test(error.message),
+  );
+});
+
+test("发完消息后连接未确认关闭不得当成功", async () => {
+  const connect = mockConnect({ closeAfterMessage: true });
+  await assert.rejects(
+    broadcast({ characterId: "123", text: "hi", connect }),
+    (error) => error instanceof XmppBroadcastError && error.code === "CONNECTION",
+  );
+});
+
+test("未收到回显确认不得当成功（超时）", async () => {
+  const connect = mockConnect({ noEcho: true });
+  await assert.rejects(
+    broadcast({ characterId: "123", text: "hi", timeoutMs: 80, connect }),
+    (error) => error instanceof XmppBroadcastError && error.code === "TIMEOUT" && /wait-message-outcome/.test(error.message),
+  );
+});
+
+test("非 loopback 必须校验证书，loopback 才允许默认不校验", async () => {
+  const baseConnect = mockConnect();
+  const seen = [];
+  const connect = (options) => {
+    seen.push(options);
+    return baseConnect(options);
+  };
+  await broadcast({ characterId: "123", text: "hi", host: "10.1.2.3", connect });
+  assert.equal(seen[0].rejectUnauthorized, true);
+  assert.equal(seen[0].ca, undefined);
+  assert.equal(seen[0].servername, undefined);
+  await broadcast({ characterId: "123", text: "hi", host: "127.0.0.1", connect });
+  assert.equal(seen[1].rejectUnauthorized, false);
+  assert.equal(seen[1].servername, "localhost");
+  await broadcast({ characterId: "123", text: "hi", host: "localhost", connect });
+  assert.equal(seen[2].rejectUnauthorized, false);
+  await broadcast({ characterId: "123", text: "hi", host: "::1", connect });
+  assert.equal(seen[3].rejectUnauthorized, false);
+  await broadcast({ characterId: "123", text: "hi", host: "chat.example.com", connect });
+  assert.equal(seen[4].rejectUnauthorized, true);
+  assert.equal(seen[4].servername, "chat.example.com");
 });
 
 test("超时：静默服务端在 timeoutMs 后报 TIMEOUT", async () => {

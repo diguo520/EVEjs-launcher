@@ -17,7 +17,8 @@
 //   --ca            可选，本地 CA 证书路径。evejs 服务端默认在
 //                   <evejs>\_local\certs\xmpp-ca-cert.pem（启动器常量 src-tauri/src/clientcert.rs SERVER_CA_REL）。
 //                   传了 --ca：校验证书（rejectUnauthorized:true）。
-//                   不传 --ca：rejectUnauthorized:false（接受服务端自签的 xmpp-dev-cert.pem，仅限本机回环）。
+//                   不传 --ca：仅 loopback（127.0.0.1 / ::1 / localhost）允许 rejectUnauthorized:false
+//                   （接受服务端自签的 xmpp-dev-cert.pem）；非 loopback 必须走系统 CA 校验，自签证书会直接报 TLS 失败。
 //   --timeout-ms    默认 5000，整个握手+发送+确认的总超时
 //
 // 退出码 / 输出：
@@ -34,7 +35,7 @@
 //   5. 发 bind（resource=eveclient）→ 收 <iq type='result'>（含 jid）
 //   6. 发 session → 收 <iq type='result'>
 //   7. 发 <message to='local@conference.localhost' type='groupchat'><body>...</body></message>
-//      等服务端回显/拒收提示（最多 600ms），然后关闭连接
+//      等完整回显（成功）或 admin 拒收消息（失败）；超时、连接提前关闭、传输错误一律失败，不以“已写出”当成功
 //
 // 注意：消息归属就是该角色本人（Local 里显示为玩家自己说的话），且会进房间 backlog 并计数聊天成就。
 
@@ -50,7 +51,6 @@ const ROOM_JID = "local@conference.localhost";
 const DEFAULT_HOST = "127.0.0.1";
 const DEFAULT_PORT = 5222;
 const DEFAULT_TIMEOUT_MS = 5000;
-const CONFIRM_WINDOW_MS = 600;
 
 export class XmppBroadcastError extends Error {
   constructor(code, message) {
@@ -125,9 +125,25 @@ function isAdminMessage(xml) {
   return Boolean(fromMatch && /\/admin$/i.test(fromMatch[1]));
 }
 
-function hasIqStanza(buffer) {
-  if (/<iq\b[^>]*\/>/i.test(buffer)) return true;
-  return /<iq\b/i.test(buffer) && /<\/iq>/i.test(buffer);
+function takeCompleteElement(buffer, tag) {
+  const full = new RegExp(`<${tag}\\b[^>]*>[\\s\\S]*?<\\/${tag}>`, "i").exec(buffer);
+  const selfClosing = new RegExp(`<${tag}\\b[^>]*\\/>`, "i").exec(buffer);
+  let match = null;
+  if (full && selfClosing) {
+    match = full.index <= selfClosing.index ? full : selfClosing;
+  } else {
+    match = full || selfClosing;
+  }
+  if (!match) return null;
+  return {
+    xml: match[0],
+    next: buffer.slice(match.index + match[0].length),
+  };
+}
+
+function isLoopbackHost(host) {
+  const normalized = String(host || "").trim().toLowerCase();
+  return normalized === "127.0.0.1" || normalized === "::1" || normalized === "localhost";
 }
 
 function iqType(xml) {
@@ -166,11 +182,13 @@ export function broadcast(rawOptions) {
   }
 
   const connect = rawOptions.connect || defaultConnect;
+  const loopback = isLoopbackHost(host);
+  const servername = net.isIP(host) ? (loopback ? "localhost" : undefined) : host;
   const tlsOptions = {
     host,
     port,
-    servername: net.isIP(host) ? "localhost" : host,
-    rejectUnauthorized: Boolean(ca),
+    ...(servername ? { servername } : {}),
+    rejectUnauthorized: Boolean(ca) || !loopback,
     ...(ca ? { ca } : {}),
   };
 
@@ -187,14 +205,10 @@ export function broadcast(rawOptions) {
     let stage = "connecting";
     let buffer = "";
     let totalTimer = null;
-    let confirmTimer = null;
-    let messageSent = false;
 
     const cleanup = () => {
       if (totalTimer) clearTimeout(totalTimer);
-      if (confirmTimer) clearTimeout(confirmTimer);
       totalTimer = null;
-      confirmTimer = null;
       socket.removeListener?.("secureConnect", onSecureConnect);
       socket.removeListener?.("data", onData);
       socket.removeListener?.("error", onError);
@@ -238,87 +252,90 @@ export function broadcast(rawOptions) {
       write(stanzas.stream);
     };
 
-    const startConfirmWindow = () => {
-      stage = "wait-message-outcome";
-      messageSent = true;
-      confirmTimer = setTimeout(() => succeed(), CONFIRM_WINDOW_MS);
-    };
-
     const process = () => {
       if (settled) return;
-      if (/<stream:error\b/i.test(buffer)) {
-        fail("PROTOCOL", `服务端返回 stream error: ${buffer.slice(0, 200)}`);
+      const streamError = takeCompleteElement(buffer, "stream:error");
+      if (streamError) {
+        fail("PROTOCOL", `服务端返回 stream error: ${streamError.xml.slice(0, 200)}`);
         return;
       }
 
       if (stage === "wait-stream-features-1") {
-        if (!buffer.includes("<stream:features")) return;
-        if (!buffer.includes("PLAIN")) {
+        const features = takeCompleteElement(buffer, "stream:features");
+        if (!features) return;
+        buffer = features.next;
+        if (!/\bPLAIN\b/.test(features.xml)) {
           fail("AUTH", "服务端 features 未提供 SASL PLAIN 机制");
           return;
         }
-        buffer = "";
         stage = "wait-auth-success";
         write(stanzas.auth);
         return;
       }
 
       if (stage === "wait-auth-success") {
-        if (/<failure\b/i.test(buffer)) {
-          fail("AUTH", `SASL 认证失败: ${extractFailureCondition(buffer) || "server rejected auth"}`);
+        const failure = takeCompleteElement(buffer, "failure");
+        if (failure) {
+          fail("AUTH", `SASL 认证失败: ${extractFailureCondition(failure.xml) || "server rejected auth"}`);
           return;
         }
-        if (!buffer.includes("<success")) return;
-        buffer = "";
+        const success = takeCompleteElement(buffer, "success");
+        if (!success) return;
+        buffer = success.next;
         stage = "wait-stream-features-2";
         write(stanzas.stream);
         return;
       }
 
       if (stage === "wait-stream-features-2") {
-        if (!buffer.includes("<stream:features")) return;
-        if (!buffer.includes("<bind")) {
+        const features = takeCompleteElement(buffer, "stream:features");
+        if (!features) return;
+        buffer = features.next;
+        if (!/<bind\b/i.test(features.xml)) {
           fail("BIND", "服务端 features 未提供 resource bind");
           return;
         }
-        buffer = "";
         stage = "wait-bind-result";
         write(stanzas.bind);
         return;
       }
 
       if (stage === "wait-bind-result") {
-        if (!hasIqStanza(buffer)) return;
-        const type = iqType(buffer);
+        const iq = takeCompleteElement(buffer, "iq");
+        if (!iq) return;
+        buffer = iq.next;
+        const type = iqType(iq.xml);
         if (type === "error") {
           fail("BIND", "resource bind 失败（服务端返回 iq error）");
           return;
         }
         if (type !== "result") return;
-        buffer = "";
         stage = "wait-session-result";
         write(stanzas.session);
         return;
       }
 
       if (stage === "wait-session-result") {
-        if (!hasIqStanza(buffer)) return;
-        const type = iqType(buffer);
+        const iq = takeCompleteElement(buffer, "iq");
+        if (!iq) return;
+        buffer = iq.next;
+        const type = iqType(iq.xml);
         if (type === "error") {
           fail("SESSION", "session 建立失败（服务端返回 iq error）");
           return;
         }
         if (type !== "result") return;
-        buffer = "";
+        stage = "wait-message-outcome";
         write(stanzas.message);
-        startConfirmWindow();
         return;
       }
 
       if (stage === "wait-message-outcome") {
-        if (!/<message\b/i.test(buffer)) return;
-        if (isAdminMessage(buffer)) {
-          const serverMessage = extractAdminMessage(buffer) || buffer.slice(0, 200);
+        const message = takeCompleteElement(buffer, "message");
+        if (!message) return;
+        buffer = message.next;
+        if (isAdminMessage(message.xml)) {
+          const serverMessage = extractAdminMessage(message.xml) || message.xml.slice(0, 200);
           fail("MESSAGE", `服务端拒收消息: ${serverMessage}`);
           return;
         }
@@ -332,28 +349,16 @@ export function broadcast(rawOptions) {
     };
 
     const onError = (error) => {
-      if (messageSent && !settled) {
-        succeed();
-        return;
-      }
       const code = stage === "connecting" ? "TLS" : "CONNECTION";
-      fail(code, `${stage === "connecting" ? "TLS 连接失败" : "连接出错"}（${host}:${port}）: ${error.message}`);
+      fail(code, `${stage === "connecting" ? "TLS 连接失败" : "传输错误"}（${host}:${port}，阶段 ${stage}）: ${error.message}`);
     };
 
     const onClose = () => {
       if (settled) return;
-      if (messageSent && stage === "wait-message-outcome") {
-        succeed();
-        return;
-      }
-      fail("CONNECTION", `连接在阶段 ${stage} 被关闭`);
+      fail("CONNECTION", `连接在阶段 ${stage} 被关闭（未确认送达）`);
     };
 
     totalTimer = setTimeout(() => {
-      if (messageSent && stage === "wait-message-outcome") {
-        succeed();
-        return;
-      }
       fail("TIMEOUT", `等待超时（${timeoutMs}ms，阶段 ${stage}）`);
     }, timeoutMs);
 
