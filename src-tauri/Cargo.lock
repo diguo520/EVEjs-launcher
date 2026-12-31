@@ -1089,7 +1089,7 @@ dependencies = [
 
 [[package]]
 name = "evejs-launcher"
-version = "0.9.11"
+version = "0.9.12"
 dependencies = [
  "ed25519-dalek",
  "flate2",

@@ -562,10 +562,11 @@ function DetailPanel({
     }
   }, [earned, selected, values, earnedAt])
 
-  const path = award.group === "Secret" ? [] : pathFor(award.metric)
+  const path =
+    award.group === "Secret" || award.group === "Special" ? [] : pathFor(award.metric)
 
   return (
-    <aside className="sticky top-0 flex w-[350px] shrink-0 flex-col rounded-[14px] border border-border bg-card">
+    <aside className="sticky top-0 flex max-h-[calc(100vh-140px)] w-[350px] shrink-0 flex-col overflow-y-auto rounded-[14px] border border-border bg-card">
       <div className="flex flex-col items-center gap-2.5 px-[18px] pb-6 pt-[18px]">
         <TrophyBadge key={award.key} award={award} size={210} values={values} earnedAt={earnedAt} />
         <span

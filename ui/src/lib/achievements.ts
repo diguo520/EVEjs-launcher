@@ -299,6 +299,9 @@ export function progressText(award: AwardDef, values: AwardValues): string | nul
 
 export function remainingText(award: AwardDef, values: AwardValues): string {
   if (award.unit === "Flag") return t("完成对应操作即可解锁")
+  if (award.metric.startsWith("eve") && award.target <= 1) {
+    return t("完成对应操作即可解锁")
+  }
   const left = Math.max(award.target - awardValue(award, values), 1)
   if (isCompactMetric(award.metric)) return t("还差 {n}", { n: compactNumber(left) })
   if (award.unit === "Seconds") return t("还差 {n}", { n: amount("Seconds", left) })
