@@ -8,7 +8,7 @@ import type { AchievementMetrics } from "@/hooks/use-achievement-metrics"
 import {
   AWARDS,
   PATH_ORDER,
-  SOLO_METRICS,
+  SPECIAL_METRICS,
   awardEarned,
   awardFraction,
   awardHidden,
@@ -210,6 +210,7 @@ function PathTile({
 }) {
   const metric = AWARDS[path[0]].metric
   const solo = AWARDS[path[0]].group === "Solo"
+  const grouped = solo || AWARDS[path[0]].group === "Special"
   const got = path.filter((index) => awardEarned(AWARDS[index], values, earnedAt)).length
   const dense = path.length > 5
   const full = dense || path.length >= 5 || spanFull
@@ -225,7 +226,7 @@ function PathTile({
         <span className="text-[12px] font-bold text-foreground">
           {solo ? t("独一无二") : pathTitle(metric)}
         </span>
-        {solo ? null : (
+        {grouped ? null : (
           <span className="text-[11px] text-muted-foreground">{standing(metric, values)}</span>
         )}
         <span className="flex-1" />
@@ -236,7 +237,7 @@ function PathTile({
       <div className={cn("flex w-full items-start", dense && "flex-wrap gap-1")}>
         {path.map((index, position) => {
           const award = AWARDS[index]
-          const way = solo
+          const way = grouped
             ? awardFraction(award, values, earnedAt)
             : pathWay(path, position, values, earnedAt)
           const active = index === selected
@@ -401,17 +402,17 @@ function AllAwards({
   const onPath = useMemo(() => {
     const flags = new Array<boolean>(AWARDS.length).fill(false)
     const rows: number[][] = []
-    let soloAdded = false
+    let specialAdded = false
     for (const metric of PATH_ORDER) {
-      if (SOLO_METRICS.includes(metric)) {
-        if (soloAdded) continue
-        soloAdded = true
-        const solo = AWARDS.map((award, index) => ({ award, index }))
-          .filter(({ award }) => award.group === "Solo")
+      if (SPECIAL_METRICS.includes(metric)) {
+        if (specialAdded) continue
+        specialAdded = true
+        const special = AWARDS.map((award, index) => ({ award, index }))
+          .filter(({ award }) => award.group === "Special")
           .map(({ index }) => index)
-        if (solo.length === 0) continue
-        solo.forEach((index) => (flags[index] = true))
-        rows.push(solo)
+        if (special.length === 0) continue
+        special.forEach((index) => (flags[index] = true))
+        rows.push(special)
         continue
       }
       const path = pathFor(metric)
@@ -553,7 +554,9 @@ function DetailPanel({
   }, [earned, selected, values, earnedAt])
 
   const path =
-    award.group === "Secret" || award.group === "Special" ? [] : pathFor(award.metric)
+    award.group === "Secret" || award.group === "Special" || award.group === "Solo"
+      ? []
+      : pathFor(award.metric)
 
   return (
     <aside className="sticky top-0 flex max-h-[calc(100vh-140px)] w-[350px] shrink-0 flex-col overflow-y-auto rounded-[14px] border border-border bg-card">

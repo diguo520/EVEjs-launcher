@@ -94,13 +94,16 @@ describe("launcher achievements catalogue", () => {
     expect(onPath.size).toBe(visible)
   })
 
-  it("keeps the capsule target at 100 and puts crest, capsule and legend in one solo group", () => {
+  it("keeps the capsule target at 100 with crest/capsule/legend in Special and hidden-class badges in Solo", () => {
     const capsule = AWARDS.find((award) => award.key === "capsule")!
     const crest = AWARDS.find((award) => award.key === "crest")!
     const legend = AWARDS.find((award) => award.key === "legend")!
     expect(capsule.target).toBe(100)
-    for (const award of [capsule, crest, legend]) expect(award.group).toBe("Solo")
+    for (const award of [capsule, crest, legend]) expect(award.group).toBe("Special")
     expect(new Set([capsule.metric, crest.metric, legend.metric]).size).toBe(3)
+    const solo = AWARDS.filter((award) => award.group === "Solo")
+    expect(solo).toHaveLength(29)
+    expect(solo.every((award) => award.metric === "eveSpecial")).toBe(true)
     const order = PATH_ORDER.indexOf("eveOrders")
     expect(PATH_ORDER.indexOf("eveCrest")).toBe(order + 1)
     expect(PATH_ORDER.indexOf("eveSpecial")).toBeGreaterThan(order)
@@ -109,15 +112,20 @@ describe("launcher achievements catalogue", () => {
     expect(pathFor("eveLegend")).toHaveLength(1)
   })
 
-  it("hides locked special awards like secret ones and unlocks legend only with every other award", () => {
+  it("hides locked solo awards like secret ones and unlocks legend only with every other award", () => {
     const values = withValues({ eveSpecial: 0 })
-    const special = AWARDS.filter((award) => award.group === "Special")
-    expect(special.length).toBeGreaterThan(0)
-    for (const award of special) {
+    const solo = AWARDS.filter((award) => award.group === "Solo")
+    expect(solo.length).toBeGreaterThan(0)
+    for (const award of solo) {
       expect(awardHidden(award, values, {})).toBe(true)
+      expect(awardFraction(award, values, {})).toBe(0)
     }
     const unlocked = { ...values, eveSpecial: 100000 }
-    expect(awardHidden(special[0], unlocked, {})).toBe(false)
+    expect(awardHidden(solo[0], unlocked, {})).toBe(false)
+    const special = AWARDS.filter((award) => award.group === "Special")
+    for (const award of special) {
+      expect(awardHidden(award, withValues({}), {})).toBe(false)
+    }
 
     const legend = AWARDS.find((award) => award.key === "legend")!
     const others = AWARDS.filter((award) => award.key !== "legend")

@@ -148,8 +148,8 @@ export const PATH_ORDER: Metric[] = [
   "eveSpecial",
 ]
 
-/** 单独成组（仅一枚、独立分块展示）的指标 */
-export const SOLO_METRICS: Metric[] = ["eveCrest", "eveCapsule", "eveLegend"]
+/** 特种组的三个指标，合并成同一个分组卡片展示 */
+export const SPECIAL_METRICS: Metric[] = ["eveCrest", "eveCapsule", "eveLegend"]
 
 function metricUnit(metric: Metric): Unit {
   if (metric === "gameTime" || metric === "launcherTime") return "Seconds"
@@ -201,7 +201,7 @@ export function awardHidden(
   earnedAt: Record<string, string>
 ): boolean {
   return (
-    (award.group === "Secret" || award.group === "Special") &&
+    (award.group === "Secret" || award.group === "Solo") &&
     !awardEarned(award, values, earnedAt)
   )
 }
