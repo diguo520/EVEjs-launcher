@@ -3,6 +3,7 @@ import { toast } from "sonner"
 
 import { localDateKey } from "@/hooks/use-launcher-activity"
 import {
+  fetchOwnAuthorName,
   reportAchievementAnnouncement,
   sendXmppAnnouncement,
 } from "@/lib/achievement-announcements"
@@ -50,16 +51,18 @@ export function useEarnedAwards(
     const today = localDateKey(new Date())
     const next = { ...earnedAt }
     for (const award of pending) next[award.key] = today
-    void Promise.resolve().then(() => {
+    void Promise.resolve().then(async () => {
+      if (!alive) return
+      const authorName = await fetchOwnAuthorName()
       if (!alive) return
       saveEarned(next)
       setEarnedAt(next)
       for (const award of pending) {
         const name = t(awardDisplayName(award.key))
         toast(t("你获得了 {name}", { name }))
-        void reportAchievementAnnouncement(award.key, name).then((reported) => {
+        void reportAchievementAnnouncement(award.key, name, authorName).then((reported) => {
           if (reported && characterId) {
-            void sendXmppAnnouncement(characterId, characterId, name)
+            void sendXmppAnnouncement(characterId, authorName, name)
           }
         })
       }

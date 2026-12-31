@@ -450,6 +450,46 @@ export function standing(metric: Metric, values: AwardValues): string {
   return isCompactMetric(metric) ? compactNumber(value) : amount(metricUnit(metric), value)
 }
 
+const GROUP_TOTAL_METRICS: Partial<Record<AwardGroup, Metric[]>> = {
+  Combat: ["eveCombat"],
+  Explore: ["eveExploreGate", "eveExploreWormhole", "eveExploreSystem"],
+  Mining: ["eveMining"],
+  Industry: ["eveIndustry"],
+  Isk: ["eveIsk"],
+  Orders: ["eveOrders"],
+}
+
+/** 分组标题后的数值总量（战斗击毁、采矿体积、ISK 等）；没有单一指标的组返回空数组 */
+export function groupMetricSummary(group: AwardGroup, values: AwardValues): string[] {
+  const metrics = GROUP_TOTAL_METRICS[group]
+  if (!metrics) return []
+  return metrics.map((metric) => groupMetricSummaryText(metric, values))
+}
+
+function groupMetricSummaryText(metric: Metric, values: AwardValues): string {
+  const value = values[metric] ?? 0
+  switch (metric) {
+    case "eveCombat":
+      return t("击毁 {n}", { n: grouped(value) })
+    case "eveExploreGate":
+      return t("跃迁 {n}", { n: grouped(value) })
+    case "eveExploreWormhole":
+      return t("虫洞 {n}", { n: grouped(value) })
+    case "eveExploreSystem":
+      return t("星系 {n}", { n: grouped(value) })
+    case "eveMining":
+      return t("采矿 {n} m³", { n: compactNumber(value) })
+    case "eveIndustry":
+      return t("制造 {n}", { n: grouped(value) })
+    case "eveIsk":
+      return t("ISK {n}", { n: compactNumber(value) })
+    case "eveOrders":
+      return t("订单 {n} ISK", { n: compactNumber(value) })
+    default:
+      return standing(metric, values)
+  }
+}
+
 export function statusLine(
   award: AwardDef,
   values: AwardValues,

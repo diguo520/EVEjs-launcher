@@ -1569,14 +1569,14 @@
     "Secret": "隐藏成就",
     "Community": "社区",
     "Author": "作者",
-    "Combat": "战斗",
-    "Explore": "探索",
-    "Mining": "采矿",
-    "Industry": "制造",
-    "Isk": "获得 ISK",
-    "Orders": "订单成交",
-    "Special": "特种",
-    "Solo": "独一无二"
+    "Combat": "星际拳击社",
+    "Explore": "宇宙遛弯",
+    "Mining": "矿石收割机",
+    "Industry": "太空流水线",
+    "Isk": "暴富进度条",
+    "Orders": "成交鬼才",
+    "Special": "支线任务",
+    "Solo": "限量版孤品"
   },
   "tierLabels": {
     "Bronze": "青铜",

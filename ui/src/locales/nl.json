@@ -4749,5 +4749,21 @@
   "你获得了 {name}": "Je hebt {name} verdiend",
   "{author} 获得了成就：{name}": "{author} heeft de prestatie behaald: {name}",
   "还差 {n} m³": "Nog {n} m³ te gaan",
-  "该角色存在 GM 痕迹，成就已锁定": "Er zijn GM-sporen gevonden op dit personage. Prestaties zijn vergrendeld."
+  "该角色存在 GM 痕迹，成就已锁定": "Er zijn GM-sporen gevonden op dit personage. Prestaties zijn vergrendeld.",
+  "星际拳击社": "Stellar Fight Club",
+  "矿石收割机": "Ertsnoeper",
+  "宇宙遛弯": "Kosmische wandeling",
+  "太空流水线": "Ruimte-assemblagelijn",
+  "支线任务": "Zijmissies",
+  "暴富进度条": "Rijkdomsmeter",
+  "成交鬼才": "Deal-tovenaar",
+  "限量版孤品": "Limited edition",
+  "击毁 {n}": "{n} kills",
+  "跃迁 {n}": "{n} sprongen",
+  "虫洞 {n}": "{n} wormgaten",
+  "星系 {n}": "{n} stelsels",
+  "采矿 {n} m³": "{n} m³ gedolven",
+  "制造 {n}": "{n} fabricages",
+  "ISK {n}": "ISK {n}",
+  "订单 {n} ISK": "{n} ISK in orders"
 }

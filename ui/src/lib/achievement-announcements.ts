@@ -1,4 +1,5 @@
-import { callOr, hasIpc } from "@/lib/ipc"
+import { callOr, hasIpc, type RawAuthorState } from "@/lib/ipc"
+import { signatureDraft } from "@/lib/mod-logic"
 
 export interface AchievementAnnouncement {
   authorId: string
@@ -24,6 +25,9 @@ interface AnnounceReply {
 const SEEN_STORAGE_KEY = "evejs-achievement-announcements-seen-v1"
 const MAX_SEEN = 5000
 const MAX_ANNOUNCEMENT_NAME = 40
+const MAX_AUTHOR_NAME = 40
+
+export const FALLBACK_ANNOUNCEMENT_AUTHOR = "指挥官"
 
 export function loadSeenAnnouncements(): string[] {
   try {
@@ -114,20 +118,54 @@ export function nextAnnouncements(
   return { fresh, seen: nextSeen }
 }
 
+export function sanitizeAuthorName(raw: unknown): string {
+  if (typeof raw !== "string") return ""
+  // eslint-disable-next-line no-control-regex
+  const cleaned = raw.replace(/[\u0000-\u001f\u007f<>]/g, "").trim()
+  if (!cleaned || cleaned.startsWith("/")) return ""
+  return cleaned.slice(0, MAX_AUTHOR_NAME)
+}
+
+/** 署名只认身份牌里填过的名字：空白、后端默认占位名都按未设置处理 */
+function ownSignature(raw: unknown): string {
+  return signatureDraft(sanitizeAuthorName(raw))
+}
+
+/** 启动器提醒与游戏内广播显示的名字：没设署名就回退「指挥官」 */
+export function announcementAuthorName(raw: unknown): string {
+  return ownSignature(raw) || FALLBACK_ANNOUNCEMENT_AUTHOR
+}
+
+/** 上报成就时带的署名：没设就不传 */
+export function announcementReportAuthor(raw: unknown): string | undefined {
+  return ownSignature(raw) || undefined
+}
+
+/** 读取本机身份牌里的署名；没填过或没有 IPC 时返回 undefined */
+export async function fetchOwnAuthorName(): Promise<string | undefined> {
+  if (!hasIpc()) return undefined
+  const state = await callOr<RawAuthorState>("authorGet", null)
+  return announcementReportAuthor(state?.author?.name)
+}
+
 // i18n-exempt: XMPP 游戏内 Local 聊天正文，发送到游戏服务器，不走界面本地化
-export function xmppAnnouncementText(authorId: string, achievementName: string): string {
-  return `${authorId} 获得了成就：${achievementName}`
+export function xmppAnnouncementText(
+  authorName: string | null | undefined,
+  achievementName: string
+): string {
+  // i18n-exempt: XMPP 游戏内 Local 聊天正文，发送到游戏服务器，不走界面本地化
+  return `${announcementAuthorName(authorName)} 获得了成就：${achievementName}`
 }
 
 export async function sendXmppAnnouncement(
   characterId: string | null | undefined,
-  authorId: string,
+  authorName: string | null | undefined,
   achievementName: string
 ): Promise<boolean> {
   if (!hasIpc() || !characterId) return false
   const reply = await callOr<{ ok?: boolean }>("achievementsXmpp", null, {
     characterId,
-    text: xmppAnnouncementText(authorId, achievementName),
+    text: xmppAnnouncementText(authorName, achievementName),
   })
   return reply?.ok === true
 }
@@ -142,12 +180,15 @@ export async function fetchAchievementAnnouncements(
 
 export async function reportAchievementAnnouncement(
   achievementId: string,
-  achievementName: string
+  achievementName: string,
+  authorName?: string | null
 ): Promise<boolean> {
   if (!hasIpc()) return false
+  const signature = announcementReportAuthor(authorName)
   const reply = await callOr<AnnounceReply>("achievementsAnnounce", null, {
     achievementId,
     achievementName,
+    ...(signature ? { authorName: signature } : {}),
   })
   if (reply?.ok === true) {
     const seen = loadSeenAnnouncements()
