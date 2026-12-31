@@ -200,10 +200,7 @@ export function TrophyBadge({
       onMouseEnter={playAnimation}
     >
       {fill !== null ? (
-        <span
-          className={cn("absolute inset-0 transition-opacity", animating && "opacity-0")}
-          aria-hidden="true"
-        >
+        <span className="absolute inset-0 transition-opacity" aria-hidden="true">
           {shownFill < 99.5 ? (
             <img
               src={trophyAssetUrl("hidden")}
