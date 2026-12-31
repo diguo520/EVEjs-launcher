@@ -53,17 +53,18 @@ export function useEarnedAwards(
     for (const award of pending) next[award.key] = today
     void Promise.resolve().then(async () => {
       if (!alive) return
-      saveEarned(next)
-      setEarnedAt(next)
       const authorName = await fetchOwnAuthorName()
       if (!alive) return
+      saveEarned(next)
+      setEarnedAt(next)
       for (const award of pending) {
         const name = t(awardDisplayName(award.key))
         toast(t("你获得了 {name}", { name }))
-        const reported = await reportAchievementAnnouncement(award.key, name, authorName)
-        if (reported && characterId) {
-          void sendXmppAnnouncement(characterId, authorName, name)
-        }
+        void reportAchievementAnnouncement(award.key, name, authorName).then((reported) => {
+          if (reported && characterId) {
+            void sendXmppAnnouncement(characterId, authorName, name)
+          }
+        })
       }
     })
     return () => {
