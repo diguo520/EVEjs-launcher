@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { createContext, useContext, useMemo, useState } from "react"
 import { Check } from "lucide-react"
 
 import { TrophyBadge } from "@/components/achievements/trophy-badge"
@@ -7,6 +7,8 @@ import { t } from "@/lib/i18n"
 import type { AchievementMetrics } from "@/hooks/use-achievement-metrics"
 import {
   AWARDS,
+  EMPTY_VALUES,
+  EVE_GROUPS,
   PATH_ORDER,
   awardEarned,
   awardFraction,
@@ -26,7 +28,10 @@ import {
 } from "@/lib/achievements"
 import { cn } from "@/lib/utils"
 
+const LockedContext = createContext(false)
+
 const TIER_COLOR: Record<Tier, string> = {
+  Common: "#A9BED6",
   Bronze: "#C98B55",
   Silver: "#B9C2CC",
   Gold: "#E7B84B",
@@ -51,7 +56,9 @@ function ProgressBar({
   color: string
   className?: string
 }) {
+  const locked = useContext(LockedContext)
   const safe = Math.min(Math.max(fraction, 0), 1)
+  if (locked) return null
   return (
     <div
       className={cn("w-full overflow-hidden rounded-full bg-input", className)}
@@ -92,63 +99,6 @@ function FilterPill({
   )
 }
 
-function StepCell({
-  index,
-  selected,
-  onSelect,
-  width,
-  trophySize,
-  showLine,
-  values,
-  earnedAt,
-}: {
-  index: number
-  selected: number
-  onSelect: (index: number) => void
-  width?: number
-  trophySize: number
-  showLine?: boolean
-  values: AwardValues
-  earnedAt: Record<string, string>
-}) {
-  const award = AWARDS[index]
-  const active = index === selected
-  return (
-    <button
-      type="button"
-      onClick={() => onSelect(index)}
-      className={cn(
-        "flex flex-col items-center gap-[5px] rounded-lg border p-1",
-        width === undefined ? "min-w-0 flex-1" : "shrink-0",
-        active
-          ? "border-primary/30 bg-primary/[0.07]"
-          : "border-transparent hover:bg-secondary/50"
-      )}
-      style={width === undefined ? undefined : { width }}
-    >
-      <TrophyBadge award={award} size={trophySize} values={values} earnedAt={earnedAt} />
-      {showLine ? (
-        <ProgressBar
-          fraction={awardFraction(award, values, earnedAt)}
-          height={3}
-          color={ACCENT}
-        />
-      ) : null}
-      <span
-        className={cn(
-          "text-center text-[11px] font-medium leading-tight",
-          awardEarned(award, values, earnedAt) || active ? "text-foreground" : "text-tertiary"
-        )}
-      >
-        {awardHidden(award, values, earnedAt) ? "???" : t(award.name)}
-      </span>
-      <span className="text-center text-[9.5px] leading-tight text-tertiary">
-        {statusLine(award, values, earnedAt)}
-      </span>
-    </button>
-  )
-}
-
 function NearestCard({
   index,
   selected,
@@ -184,7 +134,7 @@ function NearestCard({
           color={ACCENT}
         />
         <span className="text-[11px] text-muted-foreground">
-          {progressText(award, values) ?? statusLine(award, values, earnedAt)}
+          {progressText(award, values, earnedAt) ?? statusLine(award, values, earnedAt)}
         </span>
       </span>
     </button>
@@ -198,6 +148,8 @@ function PathTile({
   values,
   earnedAt,
   spanFull = false,
+  total,
+  title,
 }: {
   path: number[]
   selected: number
@@ -205,11 +157,17 @@ function PathTile({
   values: AwardValues
   earnedAt: Record<string, string>
   spanFull?: boolean
+  total?: number
+  title?: string
 }) {
   const metric = AWARDS[path[0]].metric
+  const group = AWARDS[path[0]].group
+  const solo = group === "Solo"
+  const grouped = solo || EVE_GROUPS.includes(group)
   const got = path.filter((index) => awardEarned(AWARDS[index], values, earnedAt)).length
-  const full = path.length >= 5 || spanFull
-  const trophySize = path.length >= 5 ? 72 : path.length === 4 ? 64 : 70
+  const dense = path.length > 5
+  const full = dense || path.length >= 5 || spanFull
+  const trophySize = dense ? 48 : path.length >= 5 ? 72 : path.length === 4 ? 64 : 70
   return (
     <div
       className={cn(
@@ -218,17 +176,23 @@ function PathTile({
       )}
     >
       <div className="flex items-baseline gap-2 px-0.5">
-        <span className="text-[12px] font-bold text-foreground">{pathTitle(metric)}</span>
-        <span className="text-[11px] text-muted-foreground">{standing(metric, values)}</span>
+        <span className="text-[12px] font-bold text-foreground">
+          {title ?? (grouped ? (solo ? t("独一无二") : groupLabel(group)) : pathTitle(metric))}
+        </span>
+        {grouped || title ? null : (
+          <span className="text-[11px] text-muted-foreground">{standing(metric, values)}</span>
+        )}
         <span className="flex-1" />
         <span className="tabular text-[10px] font-bold text-tertiary">
-          {got} / {path.length}
+          {got} / {total ?? path.length}
         </span>
       </div>
-      <div className="flex w-full items-start">
+      <div className={cn("flex w-full items-start", dense && "flex-wrap gap-1")}>
         {path.map((index, position) => {
           const award = AWARDS[index]
-          const way = pathWay(path, position, values, earnedAt)
+          const way = grouped
+            ? awardFraction(award, values, earnedAt)
+            : pathWay(path, position, values, earnedAt)
           const active = index === selected
           return (
             <button
@@ -236,18 +200,23 @@ function PathTile({
               type="button"
               onClick={() => onSelect(index)}
               className={cn(
-                "flex min-w-0 flex-1 flex-col items-center gap-1 rounded-lg border p-0.5 transition-colors",
+                "flex min-w-0 flex-col items-center gap-1 rounded-lg border p-0.5 transition-colors",
+                dense
+                  ? "w-[calc(12.5%-4px)]"
+                  : "flex-1",
                 active
                   ? "border-primary/[0.32] bg-primary/[0.08]"
                   : "border-transparent hover:bg-secondary/50"
               )}
             >
               <TrophyBadge award={award} size={trophySize} values={values} earnedAt={earnedAt} />
-              <ProgressBar
-                fraction={way}
-                height={3}
-                color={awardEarned(award, values, earnedAt) ? tierColor(award.tier) : ACCENT}
-              />
+              {title || awardHidden(award, values, earnedAt) ? null : (
+                <ProgressBar
+                  fraction={way}
+                  height={3}
+                  color={awardEarned(award, values, earnedAt) ? tierColor(award.tier) : ACCENT}
+                />
+              )}
               <span
                 className={cn(
                   "text-center text-[10.5px] font-medium leading-tight",
@@ -325,8 +294,8 @@ function CardGrid({
               {awardHidden(award, values, earnedAt) ? "???" : t(award.name)}
             </span>
             {!earned &&
-            award.group !== "Secret" &&
-            progressText(award, values) ? (
+            !awardHidden(award, values, earnedAt) &&
+            progressText(award, values, earnedAt) ? (
               <div className="w-full px-2.5">
                 <ProgressBar
                   fraction={awardFraction(award, values, earnedAt)}
@@ -368,7 +337,7 @@ function AllAwards({
         .filter(
           ({ award }) =>
             !awardEarned(award, values, earnedAt) &&
-            award.group !== "Secret" &&
+            !awardHidden(award, values, earnedAt) &&
             awardFraction(award, values, earnedAt) > 0
         )
         .sort(
@@ -385,22 +354,25 @@ function AllAwards({
     const flags = new Array<boolean>(AWARDS.length).fill(false)
     const rows: number[][] = []
     for (const metric of PATH_ORDER) {
+      if (metric.startsWith("eve")) continue
       const path = pathFor(metric)
       if (path.length > 1) {
         path.forEach((index) => (flags[index] = true))
         rows.push(path)
       }
     }
+    for (const group of EVE_GROUPS) {
+      const path = AWARDS.map((award, index) => ({ award, index }))
+        .filter(({ award }) => award.group === group)
+        .sort((left, right) => left.award.target - right.award.target)
+        .map(({ index }) => index)
+      if (path.length === 0) continue
+      path.forEach((index) => (flags[index] = true))
+      rows.push(path)
+    }
     return { flags, rows }
   }, [])
 
-  const singles = useMemo(
-    () =>
-      AWARDS.map((award, index) => ({ award, index }))
-        .filter(({ award, index }) => award.group !== "Secret" && !onPath.flags[index])
-        .map(({ index }) => index),
-    [onPath]
-  )
   const secrets = useMemo(
     () =>
       AWARDS.map((award, index) => ({ award, index }))
@@ -408,10 +380,21 @@ function AllAwards({
         .map(({ index }) => index),
     []
   )
+  const solo = useMemo(
+    () =>
+      AWARDS.map((award, index) => ({ award, index }))
+        .filter(({ award }) => award.group === "Solo")
+        .map(({ index }) => index),
+    []
+  )
 
-  const foundSecrets = secrets.filter((index) => awardEarned(AWARDS[index], values, earnedAt))
-  const hiddenSecrets = secrets.filter((index) => !awardEarned(AWARDS[index], values, earnedAt))
-  const gotSingles = singles.filter((index) => awardEarned(AWARDS[index], values, earnedAt)).length
+  const hiddenClass = [...secrets, ...solo]
+  const earnedHidden = hiddenClass.filter((index) =>
+    awardEarned(AWARDS[index], values, earnedAt)
+  )
+  const hiddenSecrets = hiddenClass.filter(
+    (index) => !awardEarned(AWARDS[index], values, earnedAt)
+  )
 
   return (
     <div className="flex w-full flex-col gap-3 pb-2">
@@ -444,33 +427,20 @@ function AllAwards({
             }
           />
         ))}
+        {earnedHidden.length > 0 ? (
+          <PathTile
+            key="hidden-class"
+            path={earnedHidden}
+            selected={selected}
+            onSelect={onSelect}
+            values={values}
+            earnedAt={earnedAt}
+            total={hiddenClass.length}
+            title={t("独一无二")}
+            spanFull
+          />
+        ) : null}
       </div>
-
-      {singles.length > 0 ? (
-        <div className="flex w-full flex-col gap-2 rounded-xl border border-border bg-card p-2.5">
-          <div className="flex items-baseline gap-2 px-0.5">
-            <span className="text-[12px] font-bold text-foreground">{t("独一无二")}</span>
-            <span className="flex-1" />
-            <span className="tabular text-[10px] font-bold text-tertiary">
-              {gotSingles} / {singles.length}
-            </span>
-          </div>
-          <div className="flex w-full flex-wrap gap-1">
-            {singles.map((index) => (
-              <StepCell
-                key={AWARDS[index].key}
-                index={index}
-                selected={selected}
-                onSelect={onSelect}
-                width={146}
-                trophySize={72}
-                values={values}
-                earnedAt={earnedAt}
-              />
-            ))}
-          </div>
-        </div>
-      ) : null}
 
       <div className="flex w-full flex-col gap-2 rounded-xl border border-border bg-card p-2.5">
         <div className="flex items-baseline gap-2 px-0.5">
@@ -478,25 +448,9 @@ function AllAwards({
           <span className="text-[10.5px] text-tertiary">{t("尚未解锁时只显示提示")}</span>
           <span className="flex-1" />
           <span className="tabular text-[10px] font-bold text-tertiary">
-            {foundSecrets.length} / {secrets.length}
+            {earnedHidden.length} / {hiddenClass.length}
           </span>
         </div>
-        {foundSecrets.length > 0 ? (
-          <div className="flex w-full flex-wrap gap-1">
-            {foundSecrets.map((index) => (
-              <StepCell
-                key={AWARDS[index].key}
-                index={index}
-                selected={selected}
-                onSelect={onSelect}
-                width={146}
-                trophySize={72}
-                values={values}
-                earnedAt={earnedAt}
-              />
-            ))}
-          </div>
-        ) : null}
         <div className="grid w-full grid-cols-3 gap-1.5">
           {hiddenSecrets.map((index) => {
             const award = AWARDS[index]
@@ -537,6 +491,7 @@ function DetailPanel({
 }) {
   const { t } = useLocale()
   const award = AWARDS[selected]
+  const locked = useContext(LockedContext)
   const hidden = awardHidden(award, values, earnedAt)
   const earned = awardEarned(award, values, earnedAt)
   const kicker =
@@ -557,12 +512,13 @@ function DetailPanel({
     }
   }, [earned, selected, values, earnedAt])
 
-  const path = award.group === "Secret" ? [] : pathFor(award.metric)
+  const path =
+    award.group === "Secret" || award.metric.startsWith("eve") ? [] : pathFor(award.metric)
 
   return (
-    <aside className="sticky top-0 flex w-[350px] shrink-0 flex-col rounded-[14px] border border-border bg-card">
+    <aside className="sticky top-0 flex max-h-[calc(100vh-140px)] w-[350px] shrink-0 flex-col overflow-y-auto rounded-[14px] border border-border bg-card">
       <div className="flex flex-col items-center gap-2.5 px-[18px] pb-6 pt-[18px]">
-        <TrophyBadge award={award} size={210} values={values} earnedAt={earnedAt} />
+        <TrophyBadge key={award.key} award={award} size={210} values={values} earnedAt={earnedAt} />
         <span
           className="text-[12px] font-semibold"
           style={{ color: hidden ? TEXT_3 : tierColor(award.tier) }}
@@ -602,9 +558,16 @@ function DetailPanel({
                 {t("继续使用启动器探索隐藏条件")}
               </span>
             </div>
+          ) : locked ? (
+            <div className="flex w-full flex-col items-center gap-1.5">
+              <span className="size-1.5 rounded-full bg-primary/70" />
+              <span className="text-center text-[12.5px] font-semibold text-foreground">
+                {t("该角色存在 GM 痕迹，成就已锁定")}
+              </span>
+            </div>
           ) : (
             <div className="flex w-full flex-col gap-[7px]">
-              {progressText(award, values) ? (
+              {progressText(award, values, earnedAt) ? (
                 <>
                   <ProgressBar
                     fraction={awardFraction(award, values, earnedAt)}
@@ -613,7 +576,7 @@ function DetailPanel({
                   />
                   <div className="flex w-full justify-between">
                     <span className="text-[11.5px] text-muted-foreground">
-                      {progressText(award, values)}
+                      {progressText(award, values, earnedAt)}
                     </span>
                     <span className="tabular text-[11px] font-bold text-muted-foreground">
                       {`${Math.round(awardFraction(award, values, earnedAt) * 100)}%`}
@@ -621,7 +584,9 @@ function DetailPanel({
                   </div>
                 </>
               ) : null}
-              <span className="text-[11.5px] text-tertiary">{remainingText(award, values)}</span>
+              <span className="text-[11.5px] text-tertiary">
+                {remainingText(award, values, earnedAt)}
+              </span>
             </div>
           )}
         </div>
@@ -686,23 +651,27 @@ function DetailPanel({
 
 export function AchievementsPage({
   metrics,
-  earnedAt,
+  earnedAt: rawEarnedAt,
+  locked = false,
 }: {
   metrics: AchievementMetrics
   earnedAt: Record<string, string>
+  locked?: boolean
 }) {
   const { t } = useLocale()
+  const earnedAt = useMemo(() => (locked ? {} : rawEarnedAt), [locked, rawEarnedAt])
+  const values = locked ? EMPTY_VALUES : metrics.values
   const [selectedState, setSelected] = useState<number | null>(null)
   const [filter, setFilter] = useState<0 | 1 | 2>(0)
-  const selected = selectedState ?? defaultSelected(metrics.values, earnedAt)
+  const selected = selectedState ?? defaultSelected(values, earnedAt)
   const safeSelected = Math.min(Math.max(selected, 0), AWARDS.length - 1)
-  const earned = AWARDS.filter((award) => awardEarned(award, metrics.values, earnedAt)).length
+  const earned = AWARDS.filter((award) => awardEarned(award, values, earnedAt)).length
   const total = AWARDS.length
 
   const filterIndices = useMemo(() => {
     if (filter === 1) {
       return AWARDS.map((award, index) => ({ award, index }))
-        .filter(({ award }) => awardEarned(award, metrics.values, earnedAt))
+        .filter(({ award }) => awardEarned(award, values, earnedAt))
         .sort((left, right) =>
           (earnedAt[right.award.key] ?? "").localeCompare(earnedAt[left.award.key] ?? "")
         )
@@ -710,25 +679,32 @@ export function AchievementsPage({
     }
     if (filter === 2) {
       return AWARDS.map((award, index) => ({ award, index }))
-        .filter(({ award }) => !awardEarned(award, metrics.values, earnedAt))
+        .filter(({ award }) => !awardEarned(award, values, earnedAt))
         .sort((left, right) => {
-          const leftHidden = awardHidden(left.award, metrics.values, earnedAt) ? 1 : 0
-          const rightHidden = awardHidden(right.award, metrics.values, earnedAt) ? 1 : 0
+          const leftHidden = awardHidden(left.award, values, earnedAt) ? 1 : 0
+          const rightHidden = awardHidden(right.award, values, earnedAt) ? 1 : 0
           if (leftHidden !== rightHidden) return leftHidden - rightHidden
           return (
-            awardFraction(right.award, metrics.values, earnedAt) -
-            awardFraction(left.award, metrics.values, earnedAt)
+            awardFraction(right.award, values, earnedAt) -
+            awardFraction(left.award, values, earnedAt)
           )
         })
         .map(({ index }) => index)
     }
     return []
-  }, [filter, metrics.values, earnedAt])
+  }, [filter, values, earnedAt])
 
-  const tiers: (Tier | null)[] = ["Bronze", "Silver", "Gold", "Platinum", null]
+  const tiers: (Tier | null)[] = ["Common", "Bronze", "Silver", "Gold", "Platinum", null]
 
   return (
+    <LockedContext.Provider value={locked}>
     <div className="flex flex-col gap-3 pb-6">
+      {locked ? (
+        <div className="flex items-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-[12px] text-muted-foreground">
+          <span className="size-1.5 shrink-0 rounded-full bg-primary/70" />
+          <span>{t("该角色存在 GM 痕迹，成就已锁定")}</span>
+        </div>
+      ) : null}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <span className="h-4 w-[3px] shrink-0 rounded-sm bg-primary" />
         <h2 className="text-[18px] font-semibold text-foreground">{t("成就")}</h2>
@@ -757,7 +733,7 @@ export function AchievementsPage({
                 const all = AWARDS.filter((award) => award.tier === tier).length
                 const got = AWARDS.filter(
                   (award) =>
-                    award.tier === tier && awardEarned(award, metrics.values, earnedAt)
+                    award.tier === tier && awardEarned(award, values, earnedAt)
                 ).length
                 return (
                   <span key={tier ?? "special"} className="flex items-center gap-[5px]">
@@ -779,7 +755,7 @@ export function AchievementsPage({
               <AllAwards
                 selected={safeSelected}
                 onSelect={setSelected}
-                values={metrics.values}
+                values={values}
                 earnedAt={earnedAt}
               />
             ) : (
@@ -788,7 +764,7 @@ export function AchievementsPage({
                 selected={safeSelected}
                 onSelect={setSelected}
                 earnedOnly={filter === 1}
-                values={metrics.values}
+                values={values}
                 earnedAt={earnedAt}
               />
             )}
@@ -798,10 +774,11 @@ export function AchievementsPage({
         <DetailPanel
           selected={safeSelected}
           onSelect={setSelected}
-          values={metrics.values}
+          values={values}
           earnedAt={earnedAt}
         />
       </div>
     </div>
+    </LockedContext.Provider>
   )
 }

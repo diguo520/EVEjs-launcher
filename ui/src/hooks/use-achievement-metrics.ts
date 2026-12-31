@@ -4,6 +4,7 @@ import { readAchievementCounters } from "@/lib/achievement-counters"
 import { MOD_FAVORITES_STORAGE_KEY, parseFavoriteIds } from "@/lib/mod-favorites"
 import type { LauncherActivity } from "@/hooks/use-launcher-activity"
 import { EMPTY_VALUES, type AwardValues } from "@/lib/achievements"
+import { fetchMiningVolume, fetchReadonlyMetrics, mapEveStats } from "@/lib/eve-achievements"
 import {
   callOr,
   hasIpc,
@@ -203,6 +204,7 @@ export function useAchievementMetrics(input: {
   charactersCount: number
   accountsReady: boolean
   activity: LauncherActivity
+  characterId: string | null
 }): AchievementMetrics {
   const [counts, setCounts] = useState<ModCounts>(EMPTY_COUNTS)
   const [community, setCommunity] = useState<CommunityValues>(readCommunityValues)
@@ -210,6 +212,27 @@ export function useAchievementMetrics(input: {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [baseline, setBaseline] = useState<Baseline | null>(loadBaseline)
+  const [eveValues, setEveValues] = useState<Partial<AwardValues>>({})
+  const { characterId } = input
+
+  useEffect(() => {
+    let alive = true
+    queueMicrotask(() => {
+      if (alive) setEveValues({})
+    })
+    if (!characterId) return
+    void Promise.all([fetchReadonlyMetrics(characterId), fetchMiningVolume(characterId)]).then(
+      ([stats, volume]) => {
+        if (!alive) return
+        const mapped = mapEveStats(stats)
+        if (volume !== null) mapped.eveMining = volume
+        setEveValues(mapped)
+      }
+    )
+    return () => {
+      alive = false
+    }
+  }, [characterId])
 
   useEffect(() => {
     if (!hasIpc()) return
@@ -227,6 +250,13 @@ export function useAchievementMetrics(input: {
 
   const refresh = useCallback(async () => {
     setCommunity(readCommunityValues())
+    void Promise.all([fetchReadonlyMetrics(characterId), fetchMiningVolume(characterId)]).then(
+      ([stats, volume]) => {
+        const mapped = mapEveStats(stats)
+        if (volume !== null) mapped.eveMining = volume
+        setEveValues(mapped)
+      }
+    )
     if (!hasIpc()) {
       setCounts(EMPTY_COUNTS)
       setError(null)
@@ -239,7 +269,7 @@ export function useAchievementMetrics(input: {
     setError(result.error)
     setCountsReady(true)
     setLoading(false)
-  }, [])
+  }, [characterId])
 
   const { accountsCount, charactersCount, accountsReady, activity } = input
   const rawValues = useMemo<AwardValues>(
@@ -247,6 +277,7 @@ export function useAchievementMetrics(input: {
       ...EMPTY_VALUES,
       ...counts,
       ...community,
+      ...eveValues,
       accounts: Math.max(0, accountsCount),
       characters: Math.max(0, charactersCount),
       serviceStarts: activity.serviceStarts,
@@ -258,7 +289,7 @@ export function useAchievementMetrics(input: {
       weekendFlag: activity.weekendFlag,
       allServicesFlag: activity.allServicesFlag,
     }),
-    [counts, community, accountsCount, charactersCount, activity]
+    [counts, community, eveValues, accountsCount, charactersCount, activity]
   )
 
   useEffect(() => {

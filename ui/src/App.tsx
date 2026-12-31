@@ -36,6 +36,9 @@ import { useLauncherAccounts } from "@/hooks/use-launcher-accounts"
 import { useEnvCheck } from "@/hooks/use-env-check"
 import { useInstalledMods } from "@/hooks/use-installed-mods"
 import { useLauncherActivity } from "@/hooks/use-launcher-activity"
+import { useAchievementAnnouncements } from "@/hooks/use-achievement-announcements"
+import { useGmTaint } from "@/hooks/use-gm-taint"
+import { EMPTY_VALUES } from "@/lib/achievements"
 import { useAchievementMetrics } from "@/hooks/use-achievement-metrics"
 import { useEarnedAwards } from "@/hooks/use-earned-awards"
 import { useLauncherNotifications } from "@/hooks/use-launcher-notifications"
@@ -92,15 +95,27 @@ export function App() {
     (count, account) => count + account.characters.length,
     0
   )
+  const activeCharacterId =
+    accounts.accounts.flatMap((account) => account.characters).find((character) => character.online)
+      ?.id ??
+    accounts.accounts[0]?.characters[0]?.id ??
+    null
   const achievementMetrics = useAchievementMetrics({
     accountsCount: accounts.accounts.length,
     charactersCount,
     accountsReady: accounts.hydrated,
     activity: launcherActivity,
+    characterId: activeCharacterId,
   })
-  const earnedAt = useEarnedAwards(achievementMetrics.values)
+  const gmTaint = useGmTaint(activeCharacterId)
+  const gmLocked = !gmTaint.ready || gmTaint.tainted
+  const achievementValues = gmLocked ? EMPTY_VALUES : achievementMetrics.values
+  const viewMetrics = { ...achievementMetrics, values: achievementValues }
+  const earnedAt = useEarnedAwards(achievementValues, activeCharacterId)
+  const viewEarnedAt = gmLocked ? {} : earnedAt
+  useAchievementAnnouncements(activeCharacterId)
   useLauncherNotifications({
-    values: achievementMetrics.values,
+    values: achievementValues,
     earnedAt,
     services: launcher.services,
     refresh: achievementMetrics.refresh,
@@ -207,8 +222,8 @@ export function App() {
         launcher={launcher}
         env={env}
         onServerRootChanged={handleServerRootSaved}
-        metrics={achievementMetrics}
-        earnedAt={earnedAt}
+        metrics={viewMetrics}
+        earnedAt={viewEarnedAt}
         onOpenAchievements={() => setView("achievements")}
       />
     )
@@ -232,7 +247,11 @@ export function App() {
       case "dashboard":
         return dashboardView()
       case "achievements":
-        return <AchievementsPage metrics={achievementMetrics} earnedAt={earnedAt} />
+        return <AchievementsPage
+          metrics={viewMetrics}
+          earnedAt={viewEarnedAt}
+          locked={gmLocked}
+        />
       case "console":
         return <ConsolePage launcher={launcher} />
       case "gameconfig":

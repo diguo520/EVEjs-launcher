@@ -46,6 +46,8 @@ pub const RATINGS_KEY_ID: &str = "evejs-ratings-2026-10-01";
 pub const RATINGS_PUBKEY: &str = "6MxPBqHTbNgFk0sdBcNebLjgnEehk0wvrkYAZGpV7u0=";
 
 const RATINGS_CACHE_FILE: &str = "mod-ratings.json";
+const ACHIEVEMENTS_CACHE_FILE: &str = "achievements-announcements.json";
+const ACHIEVEMENTS_TTL_MS: u128 = 60 * 1000;
 const SHARD_CACHE_DIR: &str = "mod-reviews";
 /// 聚合分的缓存有效期：5 分钟。快照本身每 10 分钟才重算一次，再快也没意义。
 const RATINGS_TTL_MS: u128 = 5 * 60 * 1000;
@@ -67,6 +69,32 @@ fn shard_cache_path(runtime: &RuntimePaths, mod_id: &str) -> PathBuf {
 /// 与 `registry::index_urls` 同一个形状 —— 用户可以只换评价源而不动索引源。
 pub fn rating_urls(runtime: &RuntimePaths) -> Vec<String> {
     snapshot::urls_from_settings(runtime, "modRatingUrls", &DEFAULT_RATING_URLS)
+}
+
+/// 跨用户成就公告快照地址：把聚合地址的 `ratings.json` 换成 `achievements.json`。
+pub fn achievement_urls(runtime: &RuntimePaths) -> Vec<String> {
+    rating_urls(runtime)
+        .into_iter()
+        .filter_map(|url| {
+            let base = url.strip_suffix("ratings.json")?;
+            if base.is_empty() {
+                return None;
+            }
+            Some(format!("{base}achievements.json"))
+        })
+        .collect()
+}
+
+/// 拉跨用户成就公告快照（验签口径与评价快照一致，缓存 60 秒）。
+pub fn fetch_achievements(runtime: &RuntimePaths, force: bool) -> Value {
+    snapshot::fetch_with_cache(
+        achievement_urls(runtime),
+        runtime.cache.join(ACHIEVEMENTS_CACHE_FILE),
+        ACHIEVEMENTS_TTL_MS,
+        force,
+        "成就公告",
+        &verify_snapshot,
+    )
 }
 
 /// 评论分片地址：把聚合地址的 `ratings.json` 换成 `reviews/<modId>.json`。

@@ -1,13 +1,13 @@
 {
   "generatedFrom": "E:\\Games\\EveJS-v0.12.8\\launcher\\launcher",
-  "generatedAt": "2026-12-24T02:47:17.465Z",
+  "generatedAt": "2026-12-31T12:13:53.565Z",
   "counts": {
-    "invoke": 166,
+    "invoke": 172,
     "send": 8,
     "events": 12,
-    "requests": 174,
+    "requests": 180,
     "registered": 84,
-    "apiTotal": 186
+    "apiTotal": 192
   },
   "invoke": [
     {
@@ -1398,6 +1398,60 @@
       "kind": "invoke",
       "signature": "",
       "params": []
+    },
+    {
+      "api": "achievementsAnnounce",
+      "channel": "achievements:announce",
+      "kind": "invoke",
+      "signature": "input: { achievementId: string; achievementName: string; authorName?: string }",
+      "params": [
+        "input"
+      ]
+    },
+    {
+      "api": "achievementsFeed",
+      "channel": "achievements:feed",
+      "kind": "invoke",
+      "signature": "force?: boolean",
+      "params": [
+        "force"
+      ]
+    },
+    {
+      "api": "achievementsXmpp",
+      "channel": "achievements:xmpp",
+      "kind": "invoke",
+      "signature": "input: { characterId: string; text: string }",
+      "params": [
+        "input"
+      ]
+    },
+    {
+      "api": "achievementsMiningVolume",
+      "channel": "achievements:miningVolume",
+      "kind": "invoke",
+      "signature": "input: { characterId: string }",
+      "params": [
+        "input"
+      ]
+    },
+    {
+      "api": "achievementsGmTaint",
+      "channel": "achievements:gmTaint",
+      "kind": "invoke",
+      "signature": "input: { characterId: string }",
+      "params": [
+        "input"
+      ]
+    },
+    {
+      "api": "achievementsReadonlyMetrics",
+      "channel": "achievements:readonlyMetrics",
+      "kind": "invoke",
+      "signature": "input: { characterId: string }",
+      "params": [
+        "input"
+      ]
     }
   ],
   "send": [

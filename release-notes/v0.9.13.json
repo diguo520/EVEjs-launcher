@@ -1,0 +1,57 @@
+{
+  "version": "0.9.13",
+  "changelog": {
+    "zh": [
+      {
+        "type": "new",
+        "text": "成就频道新增 51 枚 EVE 主题徽章，并入现有成就目录，配有 Lottie 悬停动画与暗银未解锁样式"
+      },
+      {
+        "type": "new",
+        "text": "隐藏成就与独一无二徽章归入专属分组，未解锁前不显示条件与进度，解锁后才揭示"
+      },
+      {
+        "type": "new",
+        "text": "新增采矿、订单、制造等 EVE 成就统计：采矿按 m³ 体积累计，数据只读读取游戏存档与账本"
+      },
+      {
+        "type": "new",
+        "text": "获得成就时可在游戏内 Local 聊天频道向全服玩家广播，并支持跨用户成就公告"
+      },
+      {
+        "type": "fix",
+        "text": "角色被 GM 标记为数据异常时，相关成就徽章保持锁定不发放"
+      },
+      {
+        "type": "opt",
+        "text": "成就公告做节流与角色名净化处理，动画资源打包进程序，减少安装包体积"
+      }
+    ],
+    "en": [
+      {
+        "type": "new",
+        "text": "Added 51 EVE-themed badges to the achievements page, merged into the existing catalogue with Lottie hover animations and a dark-silver locked style"
+      },
+      {
+        "type": "new",
+        "text": "Hidden and unique badges now live in dedicated groups that reveal names and progress only after unlocking"
+      },
+      {
+        "type": "new",
+        "text": "Added EVE achievement stats for mining, orders and industry; mining counts ore by m³ volume from read-only game save and ledger data"
+      },
+      {
+        "type": "new",
+        "text": "Earning an achievement can now broadcast to the in-game Local chat channel, with cross-user achievement announcements"
+      },
+      {
+        "type": "fix",
+        "text": "Achievement badges stay locked when a character is flagged by the GM audit"
+      },
+      {
+        "type": "opt",
+        "text": "Throttled achievement announcements, sanitized character names, and bundled animation assets to trim the installer size"
+      }
+    ]
+  }
+}

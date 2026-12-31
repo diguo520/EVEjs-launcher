@@ -1,6 +1,6 @@
 /* 由 scripts/gen-contract.mjs 生成 —— 请勿手改。源: contract/ipc-channels.json */
 /* 抽取源: E:\Games\EveJS-v0.12.8\launcher\launcher */
-/* 生成时间: 2026-12-24T02:47:17.465Z */
+/* 生成时间: 2026-12-31T12:13:53.565Z */
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
@@ -202,6 +202,12 @@ export const api = {
   updateState: (): Promise<unknown> => request("update:state", []),
   backupMigrateStatus: (): Promise<unknown> => request("backup:migrateStatus", []),
   backupMigrate: (): Promise<unknown> => request("backup:migrate", []),
+  achievementsAnnounce: (input: { achievementId: string; achievementName: string; authorName?: string }): Promise<unknown> => request("achievements:announce", [input]),
+  achievementsFeed: (force?: boolean): Promise<unknown> => request("achievements:feed", [force]),
+  achievementsXmpp: (input: { characterId: string; text: string }): Promise<unknown> => request("achievements:xmpp", [input]),
+  achievementsMiningVolume: (input: { characterId: string }): Promise<unknown> => request("achievements:miningVolume", [input]),
+  achievementsGmTaint: (input: { characterId: string }): Promise<unknown> => request("achievements:gmTaint", [input]),
+  achievementsReadonlyMetrics: (input: { characterId: string }): Promise<unknown> => request("achievements:readonlyMetrics", [input]),
   modsMarketCancel: (id: string): void => fire("mods:marketCancel", [id]),
   terminalInput: (tabId: string, data: string): void => fire("terminal:input", [tabId, data]),
   terminalResize: (tabId: string, cols: number, rows: number): void => fire("terminal:resize", [tabId, cols, rows]),
