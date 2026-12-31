@@ -361,6 +361,26 @@ export function remainingText(
     return t("完成对应操作即可解锁")
   }
   const left = Math.max(award.target - awardValue(award, values), 1)
+  switch (award.metric) {
+    case "eveCombat":
+      return t("还差 {n} 次击毁舰船", { n: grouped(left) })
+    case "eveExplore":
+      return t("还差 {n} 次探索", { n: grouped(left) })
+    case "eveMining":
+      return t("还差 {n} 单位矿石", { n: grouped(left) })
+    case "eveIndustry":
+      return t("还差 {n} 次制造", { n: grouped(left) })
+    case "eveIsk":
+      return t("还差 {n} ISK", { n: compactNumber(left) })
+    case "eveOrders":
+      return t("还差 {n} ISK 的订单", { n: compactNumber(left) })
+    case "eveCrest":
+      return t("还差 {n} 点军团贡献", { n: grouped(left) })
+    case "eveCapsule":
+      return t("还差 {n} 次医疗克隆体复活", { n: grouped(left) })
+    default:
+      break
+  }
   if (isCompactMetric(award.metric)) return t("还差 {n}", { n: compactNumber(left) })
   if (award.unit === "Seconds") return t("还差 {n}", { n: amount("Seconds", left) })
   switch (award.metric) {

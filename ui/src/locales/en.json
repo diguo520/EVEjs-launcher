@@ -4734,5 +4734,13 @@
   "排队的人群里少了你": "Someone is missing from the queue",
   "仓库还缺一个能装的": "The warehouse still lacks a proper hauler",
   "远处有炮口在反光": "A gun barrel glints in the distance",
-  "街角有引擎声由远及近": "An engine roars closer around the corner"
+  "街角有引擎声由远及近": "An engine roars closer around the corner",
+  "还差 {n} 次击毁舰船": "{n} ship kills to go",
+  "还差 {n} 次探索": "{n} explorations to go",
+  "还差 {n} 单位矿石": "{n} ore units to go",
+  "还差 {n} 次制造": "{n} manufacturing runs to go",
+  "还差 {n} ISK": "{n} ISK to go",
+  "还差 {n} ISK 的订单": "{n} ISK in orders to go",
+  "还差 {n} 点军团贡献": "{n} corp contribution to go",
+  "还差 {n} 次医疗克隆体复活": "{n} clone revivals to go"
 }

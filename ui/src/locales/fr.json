@@ -4734,5 +4734,13 @@
   "排队的人群里少了你": "Il manque quelqu'un dans la file",
   "仓库还缺一个能装的": "Il manque encore un bon transporteur à l'entrepôt",
   "远处有炮口在反光": "Une bouche à feu scintille au loin",
-  "街角有引擎声由远及近": "Un moteur rugit au coin de la rue"
+  "街角有引擎声由远及近": "Un moteur rugit au coin de la rue",
+  "还差 {n} 次击毁舰船": "Encore {n} vaisseaux détruits",
+  "还差 {n} 次探索": "Encore {n} explorations",
+  "还差 {n} 单位矿石": "Encore {n} unités de minerai",
+  "还差 {n} 次制造": "Encore {n} fabrications",
+  "还差 {n} ISK": "Encore {n} ISK",
+  "还差 {n} ISK 的订单": "Encore {n} ISK de commandes",
+  "还差 {n} 点军团贡献": "Encore {n} points de contribution au corps",
+  "还差 {n} 次医疗克隆体复活": "Encore {n} réanimations de clone"
 }

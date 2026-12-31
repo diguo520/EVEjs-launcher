@@ -138,6 +138,19 @@ describe("launcher achievements catalogue", () => {
     expect(progressText(legend, values, all)).toBe(`${others.length} / ${others.length}`)
   })
 
+  it("explains what is still missing for each EVE metric", () => {
+    const key = (k: string) => AWARDS.find((award) => award.key === k)!
+    const zero = withValues({})
+    expect(remainingText(key("kill_5k"), zero)).toBe("还差 5,000 次击毁舰船")
+    expect(remainingText(key("gate"), zero)).toBe("还差 100 次探索")
+    expect(remainingText(key("asteroid"), zero)).toBe("还差 10,000,000 单位矿石")
+    expect(remainingText(key("gear"), zero)).toBe("还差 10,000 次制造")
+    expect(remainingText(key("isk_10b"), zero)).toBe("还差 10B ISK")
+    expect(remainingText(key("order_5b"), zero)).toBe("还差 5B ISK 的订单")
+    expect(remainingText(key("capsule"), zero)).toBe("还差 100 次医疗克隆体复活")
+    expect(remainingText(key("crest"), zero)).toBe("还差 10,000 点军团贡献")
+  })
+
   it("computes progress and earned state from launcher activity", () => {
     const values = withValues({ installedMods: 10, launcherTime: 5400, serviceStarts: 3 })
     const tenMods = AWARDS.find((award) => award.key === "mod_install_10")!
