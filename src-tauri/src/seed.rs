@@ -65,6 +65,10 @@ const CLI_SCRIPTS: &[(&str, &[u8])] = &[
         "gm-taint.mjs",
         include_bytes!("../../vendor/cli/gm-taint.mjs"),
     ),
+    (
+        "achievement-metrics.mjs",
+        include_bytes!("../../vendor/cli/achievement-metrics.mjs"),
+    ),
 ];
 
 /// 自更新器：由 `build.rs` 拷进 OUT_DIR（vendor/updater/bin 被 .gitignore 排除，

@@ -1,6 +1,6 @@
 //! 由 scripts/gen-contract.mjs 生成 —— 请勿手改。源: contract/ipc-channels.json
 //! 抽取源: E:\Games\EveJS-v0.12.8\launcher\launcher
-//! 生成时间: 2026-12-31T12:00:33.831Z
+//! 生成时间: 2026-12-31T12:13:53.565Z
 
 #![allow(dead_code)]
 
@@ -18,7 +18,7 @@ pub struct ChannelSpec {
     pub kind: ChannelKind,
 }
 
-pub const REQUEST_COUNT: usize = 179;
+pub const REQUEST_COUNT: usize = 180;
 pub const EVENT_COUNT: usize = 12;
 
 #[rustfmt::skip]
@@ -37,6 +37,7 @@ pub const CHANNELS: &[ChannelSpec] = &[
     ChannelSpec { channel: "achievements:feed", api: "achievementsFeed", kind: ChannelKind::Invoke },
     ChannelSpec { channel: "achievements:gmTaint", api: "achievementsGmTaint", kind: ChannelKind::Invoke },
     ChannelSpec { channel: "achievements:miningVolume", api: "achievementsMiningVolume", kind: ChannelKind::Invoke },
+    ChannelSpec { channel: "achievements:readonlyMetrics", api: "achievementsReadonlyMetrics", kind: ChannelKind::Invoke },
     ChannelSpec { channel: "achievements:xmpp", api: "achievementsXmpp", kind: ChannelKind::Invoke },
     ChannelSpec { channel: "allianceLogo:delete", api: "allianceLogoDelete", kind: ChannelKind::Invoke },
     ChannelSpec { channel: "allianceLogo:list", api: "allianceLogoList", kind: ChannelKind::Invoke },

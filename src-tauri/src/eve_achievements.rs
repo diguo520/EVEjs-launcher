@@ -67,3 +67,30 @@ pub async fn gm_taint(root: &Path, input: &Value) -> Value {
         Err(reason) => json!({ "ok": false, "supported": false, "reason": reason }),
     }
 }
+
+const METRICS_CLI: &str = "achievement-metrics.mjs";
+
+/// 只读收集 EVE 成就指标（击败/探索/制造/ISK/成交/军团贡献/克隆/舰船收藏）。
+pub async fn readonly_metrics(root: &Path, input: &Value) -> Value {
+    let character_id = input
+        .get("characterId")
+        .map(|value| match value {
+            Value::String(text) => text.trim().to_string(),
+            Value::Number(number) => number.to_string(),
+            _ => String::new(),
+        })
+        .unwrap_or_default();
+    if character_id.is_empty() || !character_id.chars().all(|ch| ch.is_ascii_digit()) {
+        return json!({ "ok": false, "reason": "characterId 不合法" });
+    }
+    let args = vec![
+        "--data-root".to_string(),
+        root.to_string_lossy().to_string(),
+        "--character-id".to_string(),
+        character_id,
+    ];
+    match crate::sidecar::run_json(root, METRICS_CLI, &args, MINING_TIMEOUT).await {
+        Ok(value) => value,
+        Err(reason) => json!({ "ok": false, "reason": reason }),
+    }
+}

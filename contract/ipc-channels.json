@@ -1,13 +1,13 @@
 {
   "generatedFrom": "E:\\Games\\EveJS-v0.12.8\\launcher\\launcher",
-  "generatedAt": "2026-12-31T12:00:33.831Z",
+  "generatedAt": "2026-12-31T12:13:53.565Z",
   "counts": {
-    "invoke": 171,
+    "invoke": 172,
     "send": 8,
     "events": 12,
-    "requests": 179,
+    "requests": 180,
     "registered": 84,
-    "apiTotal": 191
+    "apiTotal": 192
   },
   "invoke": [
     {
@@ -1438,6 +1438,15 @@
     {
       "api": "achievementsGmTaint",
       "channel": "achievements:gmTaint",
+      "kind": "invoke",
+      "signature": "input: { characterId: string }",
+      "params": [
+        "input"
+      ]
+    },
+    {
+      "api": "achievementsReadonlyMetrics",
+      "channel": "achievements:readonlyMetrics",
       "kind": "invoke",
       "signature": "input: { characterId: string }",
       "params": [

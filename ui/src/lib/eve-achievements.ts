@@ -112,6 +112,25 @@ export function mapEveStats(stats: EveStats | null | undefined): Partial<AwardVa
   return values
 }
 
+interface ReadonlyMetricsReply {
+  ok?: boolean
+  characterName?: string
+  stats?: EveStats
+}
+
+/** EVLA-29：从只读 sidecar 取其余 EVE 指标（击败/探索/制造/ISK/成交/军团贡献/克隆/舰船）。 */
+export async function fetchReadonlyMetrics(
+  characterId: string | number | null | undefined
+): Promise<EveStats | null> {
+  const id = parseCharacterId(characterId)
+  if (id === null || !hasIpc()) return null
+  const reply = await callOr<ReadonlyMetricsReply>("achievementsReadonlyMetrics", null, {
+    characterId: String(id),
+  })
+  if (reply?.ok !== true || !reply.stats || typeof reply.stats !== "object") return null
+  return reply.stats
+}
+
 export interface GmTaintHit {
   kind?: string
   source?: string

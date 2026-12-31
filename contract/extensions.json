@@ -898,6 +898,16 @@
         "input"
       ],
       "why": "GM 痕迹只读判定（EVLA-28）：Node sidecar 查钱包/PLEX/spawn 回执三源；命中则该角色成就全锁。"
+    },
+    {
+      "api": "achievementsReadonlyMetrics",
+      "channel": "achievements:readonlyMetrics",
+      "kind": "invoke",
+      "signature": "input: { characterId: string }",
+      "params": [
+        "input"
+      ],
+      "why": "EVLA-29 只读成就指标：Node sidecar 读 gamestore.sqlite 的 killmail/map visits/industry/wallet/market/corp goals/inventory，返回 stats 供前端映射 eve* 指标。"
     }
   ],
   "overrides": [
