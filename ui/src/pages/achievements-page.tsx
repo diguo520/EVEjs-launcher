@@ -1,10 +1,15 @@
 import { useMemo, useState } from "react"
 import { Check } from "lucide-react"
 
+import { EveBadgesPanel } from "@/components/achievements/eve-badges-panel"
 import { TrophyBadge } from "@/components/achievements/trophy-badge"
 import { useLocale } from "@/components/shell/locale-provider"
 import { t } from "@/lib/i18n"
 import type { AchievementMetrics } from "@/hooks/use-achievement-metrics"
+import {
+  eveProgressFromValues,
+  useEveBadgeEarnedAt,
+} from "@/hooks/use-eve-badge-progress"
 import {
   AWARDS,
   PATH_ORDER,
@@ -692,8 +697,14 @@ export function AchievementsPage({
   earnedAt: Record<string, string>
 }) {
   const { t } = useLocale()
+  const [section, setSection] = useState<"awards" | "eve">("awards")
   const [selectedState, setSelected] = useState<number | null>(null)
   const [filter, setFilter] = useState<0 | 1 | 2>(0)
+  const eveProgress = useMemo(
+    () => eveProgressFromValues(metrics.values),
+    [metrics.values]
+  )
+  const eveEarnedAt = useEveBadgeEarnedAt(eveProgress)
   const selected = selectedState ?? defaultSelected(metrics.values, earnedAt)
   const safeSelected = Math.min(Math.max(selected, 0), AWARDS.length - 1)
   const earned = AWARDS.filter((award) => awardEarned(award, metrics.values, earnedAt)).length
@@ -735,8 +746,26 @@ export function AchievementsPage({
         <span className="tabular text-[11px] tracking-[0.1em] text-tertiary">
           AWARDS &amp; TROPHIES
         </span>
+        <span className="flex-1" />
+        <div className="flex items-center gap-0.5 rounded-lg bg-card p-[3px]">
+          <FilterPill active={section === "awards"} onClick={() => setSection("awards")}>
+            {t("启动器成就")}
+          </FilterPill>
+          <FilterPill active={section === "eve"} onClick={() => setSection("eve")}>
+            {t("EVE 徽章")}
+          </FilterPill>
+        </div>
       </div>
 
+      {section === "eve" ? (
+        <EveBadgesPanel
+          earnedAt={eveEarnedAt}
+          progress={eveProgress}
+          loading={metrics.loading}
+          error={metrics.error}
+          onRetry={() => void metrics.refresh()}
+        />
+      ) : (
       <div className="flex items-start gap-3.5">
         <div className="flex min-w-0 flex-1 flex-col gap-3">
           <div className="flex w-full flex-wrap items-center gap-3">
@@ -802,6 +831,7 @@ export function AchievementsPage({
           earnedAt={earnedAt}
         />
       </div>
+      )}
     </div>
   )
 }
