@@ -4230,7 +4230,6 @@
   "大师": "Meester",
   "夜行": "Nacht",
   "隐藏成就": "Verborgen prestaties",
-  "独一无二": "Uniek",
   "尚未解锁时只显示提示": "Vergrendeld toont alleen een hint",
   "{n} 小时": "{n} u",
   "{n} 天": "{n} dagen",
@@ -4239,6 +4238,7 @@
   "{value} / {target} 天": "{value} / {target} dagen",
   "{value} / {target} 份": "{value} / {target} kopieën",
   "还差 {n}": "Nog {n}",
+  "还差 {n} 个成就": "Nog {n} prestaties te gaan",
   "还差 {n} 天": "Nog {n} dagen",
   "还差 {n} 个下载": "Nog {n} downloads",
   "还差 {n} 个夜晚": "Nog {n} nachten",
@@ -4724,5 +4724,7 @@
   "一会儿出现一会儿不见": "Even Hier, Even Weg",
   "驮着整座城": "Draagt een Hele Stad",
   "说来就来": "Komt Zodra Je Het Noemt",
-  "故事里的那个名字": "De Naam Uit de Verhalen"
+  "故事里的那个名字": "De Naam Uit de Verhalen",
+  "传说": "Legende",
+  "独一无二": "Uniek"
 }

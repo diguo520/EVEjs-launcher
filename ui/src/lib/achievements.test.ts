@@ -63,6 +63,7 @@ describe("launcher achievements catalogue", () => {
       "Isk",
       "Mining",
       "Orders",
+      "Solo",
       "Special",
     ])
     expect(eveAwards.filter((award) => award.tier === "Common")).toHaveLength(2)
@@ -91,6 +92,42 @@ describe("launcher achievements catalogue", () => {
     )
     expect(singles).toHaveLength(0)
     expect(onPath.size).toBe(visible)
+  })
+
+  it("keeps the capsule target at 100 and puts crest, capsule and legend in one solo group", () => {
+    const capsule = AWARDS.find((award) => award.key === "capsule")!
+    const crest = AWARDS.find((award) => award.key === "crest")!
+    const legend = AWARDS.find((award) => award.key === "legend")!
+    expect(capsule.target).toBe(100)
+    for (const award of [capsule, crest, legend]) expect(award.group).toBe("Solo")
+    expect(new Set([capsule.metric, crest.metric, legend.metric]).size).toBe(3)
+    const order = PATH_ORDER.indexOf("eveOrders")
+    expect(PATH_ORDER.indexOf("eveCrest")).toBe(order + 1)
+    expect(PATH_ORDER.indexOf("eveSpecial")).toBeGreaterThan(order)
+    expect(pathFor("eveCapsule")).toHaveLength(1)
+    expect(pathFor("eveCrest")).toHaveLength(1)
+    expect(pathFor("eveLegend")).toHaveLength(1)
+  })
+
+  it("hides locked special awards like secret ones and unlocks legend only with every other award", () => {
+    const values = withValues({ eveSpecial: 0 })
+    const special = AWARDS.filter((award) => award.group === "Special")
+    expect(special.length).toBeGreaterThan(0)
+    for (const award of special) {
+      expect(awardHidden(award, values, {})).toBe(true)
+    }
+    const unlocked = { ...values, eveSpecial: 100000 }
+    expect(awardHidden(special[0], unlocked, {})).toBe(false)
+
+    const legend = AWARDS.find((award) => award.key === "legend")!
+    const others = AWARDS.filter((award) => award.key !== "legend")
+    expect(awardEarned(legend, withValues({}), {})).toBe(false)
+    expect(awardHidden(legend, withValues({}), {})).toBe(false)
+    const almost = Object.fromEntries(others.slice(0, -1).map((award) => [award.key, "2026-01-01"]))
+    expect(awardEarned(legend, values, almost)).toBe(false)
+    const all = Object.fromEntries(others.map((award) => [award.key, "2026-01-01"]))
+    expect(awardEarned(legend, values, all)).toBe(true)
+    expect(progressText(legend, values, all)).toBe(`${others.length} / ${others.length}`)
   })
 
   it("computes progress and earned state from launcher activity", () => {

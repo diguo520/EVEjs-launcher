@@ -8,6 +8,7 @@ import type { AchievementMetrics } from "@/hooks/use-achievement-metrics"
 import {
   AWARDS,
   PATH_ORDER,
+  SOLO_METRICS,
   awardEarned,
   awardFraction,
   awardHidden,
@@ -185,7 +186,7 @@ function NearestCard({
           color={ACCENT}
         />
         <span className="text-[11px] text-muted-foreground">
-          {progressText(award, values) ?? statusLine(award, values, earnedAt)}
+          {progressText(award, values, earnedAt) ?? statusLine(award, values, earnedAt)}
         </span>
       </span>
     </button>
@@ -208,6 +209,7 @@ function PathTile({
   spanFull?: boolean
 }) {
   const metric = AWARDS[path[0]].metric
+  const solo = AWARDS[path[0]].group === "Solo"
   const got = path.filter((index) => awardEarned(AWARDS[index], values, earnedAt)).length
   const dense = path.length > 5
   const full = dense || path.length >= 5 || spanFull
@@ -220,8 +222,12 @@ function PathTile({
       )}
     >
       <div className="flex items-baseline gap-2 px-0.5">
-        <span className="text-[12px] font-bold text-foreground">{pathTitle(metric)}</span>
-        <span className="text-[11px] text-muted-foreground">{standing(metric, values)}</span>
+        <span className="text-[12px] font-bold text-foreground">
+          {solo ? t("独一无二") : pathTitle(metric)}
+        </span>
+        {solo ? null : (
+          <span className="text-[11px] text-muted-foreground">{standing(metric, values)}</span>
+        )}
         <span className="flex-1" />
         <span className="tabular text-[10px] font-bold text-tertiary">
           {got} / {path.length}
@@ -230,7 +236,9 @@ function PathTile({
       <div className={cn("flex w-full items-start", dense && "flex-wrap gap-1")}>
         {path.map((index, position) => {
           const award = AWARDS[index]
-          const way = pathWay(path, position, values, earnedAt)
+          const way = solo
+            ? awardFraction(award, values, earnedAt)
+            : pathWay(path, position, values, earnedAt)
           const active = index === selected
           return (
             <button
@@ -248,11 +256,15 @@ function PathTile({
               )}
             >
               <TrophyBadge award={award} size={trophySize} values={values} earnedAt={earnedAt} />
-              <ProgressBar
-                fraction={way}
-                height={3}
-                color={awardEarned(award, values, earnedAt) ? tierColor(award.tier) : ACCENT}
-              />
+              {awardHidden(award, values, earnedAt) ? (
+                <span className="h-[3px] w-full rounded-full bg-transparent" />
+              ) : (
+                <ProgressBar
+                  fraction={way}
+                  height={3}
+                  color={awardEarned(award, values, earnedAt) ? tierColor(award.tier) : ACCENT}
+                />
+              )}
               <span
                 className={cn(
                   "text-center text-[10.5px] font-medium leading-tight",
@@ -330,8 +342,8 @@ function CardGrid({
               {awardHidden(award, values, earnedAt) ? "???" : t(award.name)}
             </span>
             {!earned &&
-            award.group !== "Secret" &&
-            progressText(award, values) ? (
+            !awardHidden(award, values, earnedAt) &&
+            progressText(award, values, earnedAt) ? (
               <div className="w-full px-2.5">
                 <ProgressBar
                   fraction={awardFraction(award, values, earnedAt)}
@@ -373,7 +385,7 @@ function AllAwards({
         .filter(
           ({ award }) =>
             !awardEarned(award, values, earnedAt) &&
-            award.group !== "Secret" &&
+            !awardHidden(award, values, earnedAt) &&
             awardFraction(award, values, earnedAt) > 0
         )
         .sort(
@@ -389,7 +401,19 @@ function AllAwards({
   const onPath = useMemo(() => {
     const flags = new Array<boolean>(AWARDS.length).fill(false)
     const rows: number[][] = []
+    let soloAdded = false
     for (const metric of PATH_ORDER) {
+      if (SOLO_METRICS.includes(metric)) {
+        if (soloAdded) continue
+        soloAdded = true
+        const solo = AWARDS.map((award, index) => ({ award, index }))
+          .filter(({ award }) => award.group === "Solo")
+          .map(({ index }) => index)
+        if (solo.length === 0) continue
+        solo.forEach((index) => (flags[index] = true))
+        rows.push(solo)
+        continue
+      }
       const path = pathFor(metric)
       if (path.length > 1) {
         path.forEach((index) => (flags[index] = true))
@@ -399,13 +423,6 @@ function AllAwards({
     return { flags, rows }
   }, [])
 
-  const singles = useMemo(
-    () =>
-      AWARDS.map((award, index) => ({ award, index }))
-        .filter(({ award, index }) => award.group !== "Secret" && !onPath.flags[index])
-        .map(({ index }) => index),
-    [onPath]
-  )
   const secrets = useMemo(
     () =>
       AWARDS.map((award, index) => ({ award, index }))
@@ -416,7 +433,6 @@ function AllAwards({
 
   const foundSecrets = secrets.filter((index) => awardEarned(AWARDS[index], values, earnedAt))
   const hiddenSecrets = secrets.filter((index) => !awardEarned(AWARDS[index], values, earnedAt))
-  const gotSingles = singles.filter((index) => awardEarned(AWARDS[index], values, earnedAt)).length
 
   return (
     <div className="flex w-full flex-col gap-3 pb-2">
@@ -450,32 +466,6 @@ function AllAwards({
           />
         ))}
       </div>
-
-      {singles.length > 0 ? (
-        <div className="flex w-full flex-col gap-2 rounded-xl border border-border bg-card p-2.5">
-          <div className="flex items-baseline gap-2 px-0.5">
-            <span className="text-[12px] font-bold text-foreground">{t("独一无二")}</span>
-            <span className="flex-1" />
-            <span className="tabular text-[10px] font-bold text-tertiary">
-              {gotSingles} / {singles.length}
-            </span>
-          </div>
-          <div className="flex w-full flex-wrap gap-1">
-            {singles.map((index) => (
-              <StepCell
-                key={AWARDS[index].key}
-                index={index}
-                selected={selected}
-                onSelect={onSelect}
-                width={146}
-                trophySize={72}
-                values={values}
-                earnedAt={earnedAt}
-              />
-            ))}
-          </div>
-        </div>
-      ) : null}
 
       <div className="flex w-full flex-col gap-2 rounded-xl border border-border bg-card p-2.5">
         <div className="flex items-baseline gap-2 px-0.5">
@@ -610,7 +600,7 @@ function DetailPanel({
             </div>
           ) : (
             <div className="flex w-full flex-col gap-[7px]">
-              {progressText(award, values) ? (
+              {progressText(award, values, earnedAt) ? (
                 <>
                   <ProgressBar
                     fraction={awardFraction(award, values, earnedAt)}
@@ -619,7 +609,7 @@ function DetailPanel({
                   />
                   <div className="flex w-full justify-between">
                     <span className="text-[11.5px] text-muted-foreground">
-                      {progressText(award, values)}
+                      {progressText(award, values, earnedAt)}
                     </span>
                     <span className="tabular text-[11px] font-bold text-muted-foreground">
                       {`${Math.round(awardFraction(award, values, earnedAt) * 100)}%`}
@@ -627,7 +617,9 @@ function DetailPanel({
                   </div>
                 </>
               ) : null}
-              <span className="text-[11.5px] text-tertiary">{remainingText(award, values)}</span>
+              <span className="text-[11.5px] text-tertiary">
+                {remainingText(award, values, earnedAt)}
+              </span>
             </div>
           )}
         </div>

@@ -4230,7 +4230,6 @@
   "大师": "Maître",
   "夜行": "Nocturne",
   "隐藏成就": "Succès cachés",
-  "独一无二": "Uniques",
   "尚未解锁时只显示提示": "Les verrouillés n'affichent qu'un indice",
   "{n} 小时": "{n} h",
   "{n} 天": "{n} j",
@@ -4239,6 +4238,7 @@
   "{value} / {target} 天": "{value} / {target} j",
   "{value} / {target} 份": "{value} / {target} copies",
   "还差 {n}": "Encore {n}",
+  "还差 {n} 个成就": "Encore {n} succès à débloquer",
   "还差 {n} 天": "Encore {n} jours",
   "还差 {n} 个下载": "Encore {n} téléchargements",
   "还差 {n} 个夜晚": "Encore {n} nuits",
@@ -4724,5 +4724,7 @@
   "一会儿出现一会儿不见": "Là un instant, absent le suivant",
   "驮着整座城": "Porte une ville entière",
   "说来就来": "Arrive dès qu’on en parle",
-  "故事里的那个名字": "Le nom des légendes"
+  "故事里的那个名字": "Le nom des légendes",
+  "传说": "Légende",
+  "独一无二": "Uniques"
 }

@@ -1,7 +1,12 @@
 import { useEffect, useState } from "react"
 
 import { localDateKey } from "@/hooks/use-launcher-activity"
-import { AWARDS, awardValue, type AwardValues } from "@/lib/achievements"
+import {
+  AWARDS,
+  awardEarned,
+  awardValue,
+  type AwardValues,
+} from "@/lib/achievements"
 
 export const EARNED_STORAGE_KEY = "evejs-achievement-earned-v2"
 
@@ -42,7 +47,12 @@ export function useEarnedAwards(values: AwardValues): Record<string, string> {
         const next = { ...prev }
         let changed = false
         for (const award of AWARDS) {
-          if (!next[award.key] && awardValue(award, values) >= award.target) {
+          if (
+            !next[award.key] &&
+            (award.key === "legend"
+              ? awardEarned(award, values, next)
+              : awardValue(award, values) >= award.target)
+          ) {
             next[award.key] = today
             changed = true
           }

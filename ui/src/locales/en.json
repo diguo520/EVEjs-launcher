@@ -4230,7 +4230,6 @@
   "大师": "Master",
   "夜行": "Night",
   "隐藏成就": "Hidden achievements",
-  "独一无二": "Singular",
   "尚未解锁时只显示提示": "Locked ones only show a hint",
   "{n} 小时": "{n} h",
   "{n} 天": "{n} days",
@@ -4239,6 +4238,7 @@
   "{value} / {target} 天": "{value} / {target} days",
   "{value} / {target} 份": "{value} / {target} copies",
   "还差 {n}": "{n} to go",
+  "还差 {n} 个成就": "{n} achievements to go",
   "还差 {n} 天": "{n} days to go",
   "还差 {n} 个下载": "{n} downloads to go",
   "还差 {n} 个夜晚": "{n} nights to go",
@@ -4724,5 +4724,7 @@
   "一会儿出现一会儿不见": "Here One Moment, Gone the Next",
   "驮着整座城": "Carries a Whole City",
   "说来就来": "Here as Soon as It’s Mentioned",
-  "故事里的那个名字": "The Name from the Stories"
+  "故事里的那个名字": "The Name from the Stories",
+  "传说": "Legend",
+  "独一无二": "Singular"
 }

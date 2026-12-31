@@ -4230,7 +4230,6 @@
   "大师": "Meister",
   "夜行": "Nacht",
   "隐藏成就": "Geheime Erfolge",
-  "独一无二": "Einzigartig",
   "尚未解锁时只显示提示": "Gesperrte zeigen nur einen Hinweis",
   "{n} 小时": "{n} Std.",
   "{n} 天": "{n} Tage",
@@ -4239,6 +4238,7 @@
   "{value} / {target} 天": "{value} / {target} Tage",
   "{value} / {target} 份": "{value} / {target} Kopien",
   "还差 {n}": "Noch {n}",
+  "还差 {n} 个成就": "Noch {n} Erfolge",
   "还差 {n} 天": "Noch {n} Tage",
   "还差 {n} 个下载": "Noch {n} Downloads",
   "还差 {n} 个夜晚": "Noch {n} Nächte",
@@ -4724,5 +4724,7 @@
   "一会儿出现一会儿不见": "Mal da, mal weg",
   "驮着整座城": "Trägt eine ganze Stadt",
   "说来就来": "Kommt, sobald man es erwähnt",
-  "故事里的那个名字": "Der Name aus den Geschichten"
+  "故事里的那个名字": "Der Name aus den Geschichten",
+  "传说": "Legende",
+  "独一无二": "Einzigartig"
 }

@@ -15,6 +15,7 @@ export type AwardGroup =
   | "Industry"
   | "Isk"
   | "Orders"
+  | "Solo"
   | "Special"
 
 export type Tier = "Common" | "Bronze" | "Silver" | "Gold" | "Platinum"
@@ -47,6 +48,9 @@ export type Metric =
   | "eveIndustry"
   | "eveIsk"
   | "eveOrders"
+  | "eveCrest"
+  | "eveCapsule"
+  | "eveLegend"
   | "eveSpecial"
 
 export type Unit = "Count" | "Seconds" | "Flag"
@@ -95,6 +99,9 @@ export const EMPTY_VALUES: AwardValues = {
   eveIndustry: 0,
   eveIsk: 0,
   eveOrders: 0,
+  eveCrest: 0,
+  eveCapsule: 0,
+  eveLegend: 0,
   eveSpecial: 0,
 }
 
@@ -135,8 +142,14 @@ export const PATH_ORDER: Metric[] = [
   "eveIndustry",
   "eveIsk",
   "eveOrders",
+  "eveCrest",
+  "eveCapsule",
+  "eveLegend",
   "eveSpecial",
 ]
+
+/** 单独成组（仅一枚、独立分块展示）的指标 */
+export const SOLO_METRICS: Metric[] = ["eveCrest", "eveCapsule", "eveLegend"]
 
 function metricUnit(metric: Metric): Unit {
   if (metric === "gameTime" || metric === "launcherTime") return "Seconds"
@@ -154,11 +167,31 @@ export function awardValue(award: AwardDef, values: AwardValues): number {
   return values[award.metric] ?? 0
 }
 
+const LEGEND_KEY = "legend"
+
+function legendOthersEarned(
+  values: AwardValues,
+  earnedAt: Record<string, string>
+): number {
+  return AWARDS.filter(
+    (item) =>
+      item.key !== LEGEND_KEY &&
+      (Boolean(earnedAt[item.key]) || awardValue(item, values) >= item.target)
+  ).length
+}
+
+export function legendOthersTotal(): number {
+  return AWARDS.filter((item) => item.key !== LEGEND_KEY).length
+}
+
 export function awardEarned(
   award: AwardDef,
   values: AwardValues,
   earnedAt: Record<string, string>
 ): boolean {
+  if (award.key === LEGEND_KEY) {
+    return legendOthersEarned(values, earnedAt) >= legendOthersTotal()
+  }
   return Boolean(earnedAt[award.key]) || awardValue(award, values) >= award.target
 }
 
@@ -167,7 +200,10 @@ export function awardHidden(
   values: AwardValues,
   earnedAt: Record<string, string>
 ): boolean {
-  return award.group === "Secret" && !awardEarned(award, values, earnedAt)
+  return (
+    (award.group === "Secret" || award.group === "Special") &&
+    !awardEarned(award, values, earnedAt)
+  )
 }
 
 export function awardFraction(
@@ -176,6 +212,10 @@ export function awardFraction(
   earnedAt: Record<string, string>
 ): number {
   if (awardEarned(award, values, earnedAt) || award.target === 0) return 1
+  if (award.key === LEGEND_KEY) {
+    const total = legendOthersTotal()
+    return total === 0 ? 1 : legendOthersEarned(values, earnedAt) / total
+  }
   return Math.min(Math.max(awardValue(award, values) / award.target, 0), 1)
 }
 
@@ -288,8 +328,18 @@ function awardAmount(award: AwardDef, value: number): string {
   return isCompactMetric(award.metric) ? compactNumber(value) : amount(award.unit, value)
 }
 
-export function progressText(award: AwardDef, values: AwardValues): string | null {
+export function progressText(
+  award: AwardDef,
+  values: AwardValues,
+  earnedAt?: Record<string, string>
+): string | null {
   if (award.unit === "Flag" || (award.unit === "Count" && award.target === 1)) return null
+  if (award.key === LEGEND_KEY) {
+    return t("{value} / {target}", {
+      value: legendOthersEarned(values, earnedAt ?? {}),
+      target: legendOthersTotal(),
+    })
+  }
   const value = Math.min(awardValue(award, values), award.target)
   return t("{value} / {target}", {
     value: awardAmount(award, value),
@@ -297,8 +347,16 @@ export function progressText(award: AwardDef, values: AwardValues): string | nul
   })
 }
 
-export function remainingText(award: AwardDef, values: AwardValues): string {
+export function remainingText(
+  award: AwardDef,
+  values: AwardValues,
+  earnedAt?: Record<string, string>
+): string {
   if (award.unit === "Flag") return t("完成对应操作即可解锁")
+  if (award.key === LEGEND_KEY) {
+    const left = legendOthersTotal() - legendOthersEarned(values, earnedAt ?? {})
+    return t("还差 {n} 个成就", { n: Math.max(left, 1) })
+  }
   if (award.metric.startsWith("eve") && award.target <= 1) {
     return t("完成对应操作即可解锁")
   }
@@ -351,5 +409,5 @@ export function statusLine(
     return earnedAt[award.key] ?? t("已达成")
   }
   if (awardHidden(award, values, earnedAt)) return t(award.hint)
-  return progressText(award, values) ?? t("尚未获得")
+  return progressText(award, values, earnedAt) ?? t("尚未获得")
 }
