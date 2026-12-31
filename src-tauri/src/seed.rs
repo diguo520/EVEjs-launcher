@@ -46,8 +46,24 @@ const CLI_SCRIPTS: &[(&str, &[u8])] = &[
         include_bytes!("../../vendor/cli/store-cli.js"),
     ),
     (
+        "xmpp-broadcast.mjs",
+        include_bytes!("../../vendor/cli/xmpp-broadcast.mjs"),
+    ),
+    (
         "pilot-cli.js",
         include_bytes!("../../vendor/cli/pilot-cli.js"),
+    ),
+    (
+        "mining-volume.mjs",
+        include_bytes!("../../vendor/cli/mining-volume.mjs"),
+    ),
+    (
+        "gm-taint.mjs",
+        include_bytes!("../../vendor/cli/gm-taint.mjs"),
+    ),
+    (
+        "achievement-metrics.mjs",
+        include_bytes!("../../vendor/cli/achievement-metrics.mjs"),
     ),
 ];
 

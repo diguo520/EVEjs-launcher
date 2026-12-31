@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120" aria-hidden="true">
+    <defs>
+      <filter id="psh" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="3.2"/></filter>
+      <linearGradient id="ppylon" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#b9a6ff"/><stop offset=".5" stop-color="#6b4fd8"/><stop offset="1" stop-color="#3a2496"/>
+      </linearGradient>
+      <linearGradient id="pring" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#c7b5ff"/><stop offset=".45" stop-color="#7c5ce6"/><stop offset="1" stop-color="#40298f"/>
+      </linearGradient>
+      <radialGradient id="pportal" cx="50%" cy="45%" r="60%">
+        <stop offset="0" stop-color="#f2ffff"/><stop offset=".35" stop-color="#8eeeff"/><stop offset=".75" stop-color="#2b9be0"/><stop offset="1" stop-color="#0e3a86"/>
+      </radialGradient>
+      <radialGradient id="pgold" cx="35%" cy="30%" r="80%">
+        <stop offset="0" stop-color="#fff2b8"/><stop offset=".55" stop-color="#f3c14b"/><stop offset="1" stop-color="#a46a17"/>
+      </radialGradient>
+    </defs>
+    <ellipse cx="60" cy="106" rx="40" ry="6.5" fill="#000" opacity=".5" filter="url(#psh)"/>
+    <path d="M13 99 L17 44 C18 32 35 32 36 44 L40 99 Z" fill="url(#ppylon)"/>
+    <path d="M107 99 L103 44 C102 32 85 32 84 44 L80 99 Z" fill="url(#ppylon)"/>
+    <path d="M21 52 L24 90" fill="none" stroke="#d8ccff" stroke-width="3" stroke-linecap="round" opacity=".55"/>
+    <path d="M99 52 L96 90" fill="none" stroke="#2a1a70" stroke-width="3" stroke-linecap="round" opacity=".5"/>
+    <circle cx="26.5" cy="40" r="4.2" fill="url(#pgold)"/>
+    <circle cx="93.5" cy="40" r="4.2" fill="url(#pgold)"/>
+    <circle cx="60" cy="56" r="33" fill="url(#pring)"/>
+    <circle cx="60" cy="56" r="33" fill="none" stroke="#2a1a70" stroke-width="2" opacity=".45"/>
+    <circle cx="60" cy="56" r="21" fill="#081020"/>
+    <circle cx="60" cy="56" r="18" fill="url(#pportal)"/>
+    <path d="M60 45 A11 11 0 1 1 49 56" fill="none" stroke="#c6f8ff" stroke-width="3" stroke-linecap="round" opacity=".8"/>
+    <circle cx="60" cy="56" r="5.5" fill="#f0ffff" opacity=".9"/>
+    <path d="M35 39 A33 33 0 0 1 60 23" fill="none" stroke="#eee6ff" stroke-width="4" stroke-linecap="round" opacity=".7"/>
+    <rect x="56" y="11" width="8" height="13" rx="4" fill="url(#pgold)"/>
+    <circle cx="60" cy="11" r="5" fill="#ffe08a"/>
+    <path d="M98.00 18.00L99.41 22.59L104.00 24.00L99.41 25.41L98.00 30.00L96.59 25.41L92.00 24.00L96.59 22.59Z" fill="#e8dcff"/>
+    <path d="M17.00 26.50L18.13 29.87L21.50 31.00L18.13 32.13L17.00 35.50L15.87 32.13L12.50 31.00L15.87 29.87Z" fill="#e8dcff" opacity=".8"/>
+  </svg>

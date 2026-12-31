@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120" aria-hidden="true">
+    <defs>
+      <filter id="psh" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="3.2"/></filter>
+      <linearGradient id="ptube" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#fff3d0"/><stop offset=".5" stop-color="#e8b765"/><stop offset="1" stop-color="#9c6a2c"/>
+      </linearGradient>
+      <linearGradient id="pbrass" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#ffe9a6"/><stop offset=".5" stop-color="#e0a233"/><stop offset="1" stop-color="#8f5a12"/>
+      </linearGradient>
+      <linearGradient id="pwood" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#c58648"/><stop offset="1" stop-color="#6f411f"/>
+      </linearGradient>
+      <radialGradient id="plens" cx="40%" cy="35%" r="70%">
+        <stop offset="0" stop-color="#c9f2ff"/><stop offset=".5" stop-color="#3a8fe0"/><stop offset="1" stop-color="#102a66"/>
+      </radialGradient>
+    </defs>
+    <ellipse cx="60" cy="106" rx="32" ry="6" fill="#000" opacity=".5" filter="url(#psh)"/>
+    <path d="M60 66 L41 102 M60 66 L79 102 M60 66 L60 104" fill="none" stroke="url(#pwood)" stroke-width="5.5" stroke-linecap="round"/>
+    <circle cx="41" cy="103" r="3.4" fill="url(#pbrass)"/>
+    <circle cx="79" cy="103" r="3.4" fill="url(#pbrass)"/>
+    <circle cx="60" cy="105" r="3.4" fill="url(#pbrass)"/>
+    <g transform="rotate(-32 60 56)">
+      <rect x="22" y="44" width="68" height="24" rx="9" fill="url(#ptube)"/>
+      <rect x="80" y="38" width="19" height="36" rx="7" fill="url(#pbrass)"/>
+      <ellipse cx="99" cy="56" rx="4.2" ry="13.5" fill="#102a66"/>
+      <ellipse cx="98.6" cy="56" rx="2.2" ry="9" fill="url(#plens)"/>
+      <ellipse cx="98" cy="52" rx="1.1" ry="2.6" fill="#eaf9ff" opacity=".8"/>
+      <rect x="14" y="48" width="12" height="16" rx="4" fill="url(#pbrass)"/>
+      <rect x="49" y="42" width="7" height="28" rx="3.5" fill="url(#pbrass)"/>
+      <path d="M32 50 H72" fill="none" stroke="#fff8e0" stroke-width="3" stroke-linecap="round" opacity=".55"/>
+    </g>
+    <circle cx="60" cy="66" r="5.6" fill="url(#pbrass)"/>
+    <path d="M100.00 12.00L101.98 18.02L108.00 20.00L101.98 21.98L100.00 28.00L98.02 21.98L92.00 20.00L98.02 18.02Z" fill="#ffe9a8"/>
+    <path d="M24.00 25.50L25.13 28.87L28.50 30.00L25.13 31.13L24.00 34.50L22.87 31.13L19.50 30.00L22.87 28.87Z" fill="#cfe6ff" opacity=".8"/>
+  </svg>

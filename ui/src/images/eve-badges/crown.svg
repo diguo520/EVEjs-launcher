@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120" aria-hidden="true">
+    <defs>
+      <filter id="psh" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="3.2"/></filter>
+      <linearGradient id="pgold" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#fff0b0"/><stop offset=".45" stop-color="#f5c14a"/><stop offset="1" stop-color="#b37416"/>
+      </linearGradient>
+      <linearGradient id="pband" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#ffe39a"/><stop offset=".55" stop-color="#e2a12d"/><stop offset="1" stop-color="#91600f"/>
+      </linearGradient>
+      <radialGradient id="pgemR" cx="35%" cy="30%" r="80%">
+        <stop offset="0" stop-color="#ffb1a6"/><stop offset=".55" stop-color="#e8473f"/><stop offset="1" stop-color="#8c1a24"/>
+      </radialGradient>
+      <radialGradient id="pgemT" cx="35%" cy="30%" r="80%">
+        <stop offset="0" stop-color="#d6ffff"/><stop offset=".55" stop-color="#3cc9d8"/><stop offset="1" stop-color="#0d5a78"/>
+      </radialGradient>
+    </defs>
+    <ellipse cx="60" cy="107" rx="38" ry="6.5" fill="#000" opacity=".5" filter="url(#psh)"/>
+    <path d="M22 80 L16 38 L40 56 L60 18 L80 56 L104 38 L98 80 Z" fill="url(#pgold)"/>
+    <path d="M28 76 L23 46" fill="none" stroke="#fff6cf" stroke-width="3" stroke-linecap="round" opacity=".6"/>
+    <rect x="18" y="72" width="84" height="24" rx="8" fill="url(#pband)"/>
+    <path d="M25 81 H95" fill="none" stroke="#8e5c12" stroke-width="2" opacity=".35"/>
+    <circle cx="16" cy="38" r="5.5" fill="url(#pgemR)"/>
+    <circle cx="60" cy="18" r="6.5" fill="url(#pgemR)"/>
+    <circle cx="104" cy="38" r="5.5" fill="url(#pgemR)"/>
+    <circle cx="60" cy="84" r="5.5" fill="url(#pgemT)"/>
+    <circle cx="34" cy="84" r="4" fill="url(#pgemR)"/>
+    <circle cx="86" cy="84" r="4" fill="url(#pgemR)"/>
+    <circle cx="58" cy="16" r="1.8" fill="#fff" opacity=".8"/>
+    <circle cx="14.5" cy="36" r="1.4" fill="#fff" opacity=".8"/>
+    <circle cx="58.5" cy="82" r="1.5" fill="#fff" opacity=".8"/>
+    <path d="M97.00 14.00L98.70 19.30L104.00 21.00L98.70 22.70L97.00 28.00L95.30 22.70L90.00 21.00L95.30 19.30Z" fill="#fff3c4"/>
+    <path d="M22.00 13.50L23.13 16.87L26.50 18.00L23.13 19.13L22.00 22.50L20.87 19.13L17.50 18.00L20.87 16.87Z" fill="#cfe6ff" opacity=".8"/>
+  </svg>

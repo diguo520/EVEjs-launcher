@@ -23,6 +23,7 @@ pub mod dialog;
 pub mod downloads;
 pub mod env;
 pub mod env_install;
+pub mod eve_achievements;
 pub mod gameconfig;
 pub mod github;
 pub mod health;
@@ -61,6 +62,7 @@ mod testdir;
 pub mod updater;
 pub mod webview2;
 pub mod win32;
+pub mod xmpp;
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120" aria-hidden="true">
+    <defs>
+      <filter id="psh" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="3.2"/></filter>
+      <linearGradient id="pteal" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#b2f1ff"/><stop offset=".45" stop-color="#48aee0"/><stop offset="1" stop-color="#1c5d95"/>
+      </linearGradient>
+      <linearGradient id="pgold" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#ffe9a6"/><stop offset=".5" stop-color="#f0b63f"/><stop offset="1" stop-color="#9c6514"/>
+      </linearGradient>
+    </defs>
+    <ellipse cx="60" cy="106" rx="37" ry="6.5" fill="#000" opacity=".5" filter="url(#psh)"/>
+    <path d="M75.08 52.60L83.83 53.74L83.83 60.26L75.08 61.40L71.44 70.21L76.82 77.20L72.20 81.82L65.21 76.44L56.40 80.08L55.26 88.83L48.74 88.83L47.60 80.08L38.79 76.44L31.80 81.82L27.18 77.20L32.56 70.21L28.92 61.40L20.17 60.26L20.17 53.74L28.92 52.60L32.56 43.79L27.18 36.80L31.80 32.18L38.79 37.56L47.60 33.92L48.74 25.17L55.26 25.17L56.40 33.92L65.21 37.56L72.20 32.18L76.82 36.80L71.44 43.79Z M42 57 a10 10 0 1 0 20 0 a10 10 0 1 0 -20 0 Z" fill="url(#pteal)" fill-rule="evenodd"/>
+    <circle cx="52" cy="57" r="15.5" fill="none" stroke="#d8f7ff" stroke-width="2" opacity=".45"/>
+    <path d="M28 45 A32 32 0 0 1 46 28" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".5"/>
+    <path d="M102.62 83.02L107.84 83.69L107.84 88.31L102.62 88.98L99.40 94.57L101.42 99.43L97.42 101.74L94.23 97.56L87.77 97.56L84.58 101.74L80.58 99.43L82.60 94.57L79.38 88.98L74.16 88.31L74.16 83.69L79.38 83.02L82.60 77.43L80.58 72.57L84.58 70.26L87.77 74.44L94.23 74.44L97.42 70.26L101.42 72.57L99.40 77.43Z M86 86 a5 5 0 1 0 10 0 a5 5 0 1 0 -10 0 Z" fill="url(#pgold)" fill-rule="evenodd"/>
+    <circle cx="89" cy="83" r="8" fill="none" stroke="#fff6d6" stroke-width="2" opacity=".5"/>
+    <path d="M99.00 17.00L100.70 22.30L106.00 24.00L100.70 25.70L99.00 31.00L97.30 25.70L92.00 24.00L97.30 22.30Z" fill="#ffe9a8"/>
+  </svg>

@@ -68,6 +68,7 @@ fn action_url(base: &str, action: &str) -> Result<String, String> {
         "report.create" => "/reports",
         "star.add" => "/stars",
         "star.remove" => "/stars/remove",
+        "achievement.add" => "/achievements",
         other => return Err(format!("不认识的写动作：{other}")),
     };
     if root.is_empty() {
@@ -234,6 +235,34 @@ fn shape_error(args: &Value, kind: &str) -> Option<String> {
 }
 
 /* ------------------------------ 对外动作 ------------------------------ */
+
+/// 跨用户成就公告上报：本机身份四件套签名 → POST /v1/achievements。
+/// 同一 publicKey + achievementId 以第一次为准；失败静默（返回 ok:false，前端不弹错）。
+pub fn submit_achievement(runtime: &RuntimePaths, args: &Value) -> Value {
+    let achievement_id = text_field(args, "achievementId");
+    let achievement_name = text_field(args, "achievementName");
+    if achievement_id.is_empty()
+        || achievement_id.len() > 64
+        || !achievement_id
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || ch == '_' || ch == '-')
+    {
+        return json!({ "ok": false, "reason": "achievementId 不合法" });
+    }
+    if achievement_name.is_empty() || achievement_name.chars().count() > 120 {
+        return json!({ "ok": false, "reason": "achievementName 不合法" });
+    }
+    let mut fields = Map::new();
+    fields.insert("action".to_string(), json!("achievement.add"));
+    fields.insert("achievementId".to_string(), json!(achievement_id));
+    fields.insert("achievementName".to_string(), json!(achievement_name));
+    let author_name = text_field(args, "authorName");
+    if !author_name.is_empty() {
+        fields.insert("authorName".to_string(), json!(author_name));
+    }
+    fields.insert("at".to_string(), json!(pkg::epoch_ms()));
+    post_signed(runtime, fields, "成就上报")
+}
 
 /// 写评论 / 改评论。改是覆盖，不是追加 —— 服务端 `UNIQUE(mod_id, public_key)`。
 ///

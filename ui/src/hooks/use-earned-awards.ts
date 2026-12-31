@@ -1,7 +1,14 @@
 import { useEffect, useState } from "react"
+import { toast } from "sonner"
 
 import { localDateKey } from "@/hooks/use-launcher-activity"
-import { AWARDS, awardValue, type AwardValues } from "@/lib/achievements"
+import {
+  reportAchievementAnnouncement,
+  sendXmppAnnouncement,
+} from "@/lib/achievement-announcements"
+import { awardDisplayName } from "@/lib/eve-achievements"
+import { t } from "@/lib/i18n"
+import { newlyEarnedAwards, type AwardValues } from "@/lib/achievements"
 
 export const EARNED_STORAGE_KEY = "evejs-achievement-earned-v2"
 
@@ -30,32 +37,37 @@ function saveEarned(earnedAt: Record<string, string>): void {
 }
 
 /** 记录每枚成就首次达到目标的日期；已获得的成就不会因数据回落而丢失 */
-export function useEarnedAwards(values: AwardValues): Record<string, string> {
+export function useEarnedAwards(
+  values: AwardValues,
+  characterId: string | null = null
+): Record<string, string> {
   const [earnedAt, setEarnedAt] = useState<Record<string, string>>(loadEarned)
 
   useEffect(() => {
     let alive = true
+    const pending = newlyEarnedAwards(values, earnedAt)
+    if (pending.length === 0) return
     const today = localDateKey(new Date())
+    const next = { ...earnedAt }
+    for (const award of pending) next[award.key] = today
     void Promise.resolve().then(() => {
       if (!alive) return
-      setEarnedAt((prev) => {
-        const next = { ...prev }
-        let changed = false
-        for (const award of AWARDS) {
-          if (!next[award.key] && awardValue(award, values) >= award.target) {
-            next[award.key] = today
-            changed = true
+      saveEarned(next)
+      setEarnedAt(next)
+      for (const award of pending) {
+        const name = t(awardDisplayName(award.key))
+        toast(t("你获得了 {name}", { name }))
+        void reportAchievementAnnouncement(award.key, name).then((reported) => {
+          if (reported && characterId) {
+            void sendXmppAnnouncement(characterId, characterId, name)
           }
-        }
-        if (!changed) return prev
-        saveEarned(next)
-        return next
-      })
+        })
+      }
     })
     return () => {
       alive = false
     }
-  }, [values])
+  }, [values, earnedAt, characterId])
 
   return earnedAt
 }
