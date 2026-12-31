@@ -94,63 +94,6 @@ function FilterPill({
   )
 }
 
-function StepCell({
-  index,
-  selected,
-  onSelect,
-  width,
-  trophySize,
-  showLine,
-  values,
-  earnedAt,
-}: {
-  index: number
-  selected: number
-  onSelect: (index: number) => void
-  width?: number
-  trophySize: number
-  showLine?: boolean
-  values: AwardValues
-  earnedAt: Record<string, string>
-}) {
-  const award = AWARDS[index]
-  const active = index === selected
-  return (
-    <button
-      type="button"
-      onClick={() => onSelect(index)}
-      className={cn(
-        "flex flex-col items-center gap-[5px] rounded-lg border p-1",
-        width === undefined ? "min-w-0 flex-1" : "shrink-0",
-        active
-          ? "border-primary/30 bg-primary/[0.07]"
-          : "border-transparent hover:bg-secondary/50"
-      )}
-      style={width === undefined ? undefined : { width }}
-    >
-      <TrophyBadge award={award} size={trophySize} values={values} earnedAt={earnedAt} />
-      {showLine ? (
-        <ProgressBar
-          fraction={awardFraction(award, values, earnedAt)}
-          height={3}
-          color={ACCENT}
-        />
-      ) : null}
-      <span
-        className={cn(
-          "text-center text-[11px] font-medium leading-tight",
-          awardEarned(award, values, earnedAt) || active ? "text-foreground" : "text-tertiary"
-        )}
-      >
-        {awardHidden(award, values, earnedAt) ? "???" : t(award.name)}
-      </span>
-      <span className="text-center text-[9.5px] leading-tight text-tertiary">
-        {statusLine(award, values, earnedAt)}
-      </span>
-    </button>
-  )
-}
-
 function NearestCard({
   index,
   selected,
@@ -201,6 +144,7 @@ function PathTile({
   earnedAt,
   spanFull = false,
   total,
+  title,
 }: {
   path: number[]
   selected: number
@@ -209,6 +153,7 @@ function PathTile({
   earnedAt: Record<string, string>
   spanFull?: boolean
   total?: number
+  title?: string
 }) {
   const metric = AWARDS[path[0]].metric
   const solo = AWARDS[path[0]].group === "Solo"
@@ -226,9 +171,9 @@ function PathTile({
     >
       <div className="flex items-baseline gap-2 px-0.5">
         <span className="text-[12px] font-bold text-foreground">
-          {solo ? t("独一无二") : pathTitle(metric)}
+          {title ?? (solo ? t("独一无二") : pathTitle(metric))}
         </span>
-        {grouped ? null : (
+        {grouped || title ? null : (
           <span className="text-[11px] text-muted-foreground">{standing(metric, values)}</span>
         )}
         <span className="flex-1" />
@@ -442,12 +387,13 @@ function AllAwards({
     []
   )
 
-  const foundSecrets = secrets.filter((index) => awardEarned(AWARDS[index], values, earnedAt))
-  const hiddenSecrets = [
-    ...secrets.filter((index) => !awardEarned(AWARDS[index], values, earnedAt)),
-    ...solo.filter((index) => !awardEarned(AWARDS[index], values, earnedAt)),
-  ]
-  const earnedSolo = solo.filter((index) => awardEarned(AWARDS[index], values, earnedAt))
+  const hiddenClass = [...secrets, ...solo]
+  const earnedHidden = hiddenClass.filter((index) =>
+    awardEarned(AWARDS[index], values, earnedAt)
+  )
+  const hiddenSecrets = hiddenClass.filter(
+    (index) => !awardEarned(AWARDS[index], values, earnedAt)
+  )
 
   return (
     <div className="flex w-full flex-col gap-3 pb-2">
@@ -480,15 +426,16 @@ function AllAwards({
             }
           />
         ))}
-        {earnedSolo.length > 0 ? (
+        {earnedHidden.length > 0 ? (
           <PathTile
-            key="eveSpecial"
-            path={earnedSolo}
+            key="hidden-class"
+            path={earnedHidden}
             selected={selected}
             onSelect={onSelect}
             values={values}
             earnedAt={earnedAt}
-            total={solo.length}
+            total={hiddenClass.length}
+            title={t("独一无二")}
             spanFull
           />
         ) : null}
@@ -500,25 +447,9 @@ function AllAwards({
           <span className="text-[10.5px] text-tertiary">{t("尚未解锁时只显示提示")}</span>
           <span className="flex-1" />
           <span className="tabular text-[10px] font-bold text-tertiary">
-            {foundSecrets.length} / {secrets.length}
+            {earnedHidden.length} / {hiddenClass.length}
           </span>
         </div>
-        {foundSecrets.length > 0 ? (
-          <div className="flex w-full flex-wrap gap-1">
-            {foundSecrets.map((index) => (
-              <StepCell
-                key={AWARDS[index].key}
-                index={index}
-                selected={selected}
-                onSelect={onSelect}
-                width={146}
-                trophySize={72}
-                values={values}
-                earnedAt={earnedAt}
-              />
-            ))}
-          </div>
-        ) : null}
         <div className="grid w-full grid-cols-3 gap-1.5">
           {hiddenSecrets.map((index) => {
             const award = AWARDS[index]
