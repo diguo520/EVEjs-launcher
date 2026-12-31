@@ -1,8 +1,6 @@
 import { AWARDS, type AwardValues, type Metric } from "@/lib/achievements"
 import { callOr, hasIpc } from "@/lib/ipc"
 
-export const EVE_API_BASE = "http://127.0.0.1:26002"
-
 export interface EveShipType {
   typeID?: number
   name?: string
@@ -30,13 +28,6 @@ export interface EveStats {
   shipsOwned?: number
   shipTypeCount?: number
   shipTypes?: EveShipType[]
-}
-
-export interface EveStatsResponse {
-  ok?: boolean
-  characterId?: number
-  characterName?: string
-  stats?: EveStats
 }
 
 const SHIP_MODEL_NAMES: Record<string, string[]> = {
@@ -190,52 +181,6 @@ export function parseCharacterId(value: string | number | null | undefined): num
   const id = typeof value === "number" ? value : Number(String(value).trim())
   if (!Number.isInteger(id) || id <= 0) return null
   return id
-}
-
-export async function fetchEveStats(
-  characterId: string | number | null | undefined,
-  fetcher: typeof fetch = fetch
-): Promise<EveStats | null> {
-  const id = parseCharacterId(characterId)
-  if (id === null) return null
-  let timer: ReturnType<typeof setTimeout> | null = null
-  try {
-    const controller = new AbortController()
-    timer = setTimeout(() => controller.abort(), 4000)
-    const res = await fetcher(
-      `${EVE_API_BASE}/api/achievement/stats?characterId=${encodeURIComponent(String(id))}`,
-      { signal: controller.signal }
-    )
-    if (!res.ok) return null
-    const body = (await res.json()) as EveStatsResponse
-    if (!body || body.ok !== true || !body.stats) return null
-    return body.stats
-  } catch {
-    return null
-  } finally {
-    if (timer) clearTimeout(timer)
-  }
-}
-
-export function broadcastAchievement(
-  characterId: string | number | null | undefined,
-  achievementId: string,
-  achievementName: string,
-  fetcher: typeof fetch = fetch
-): Promise<boolean> {
-  const id = parseCharacterId(characterId)
-  if (id === null) return Promise.resolve(false)
-  try {
-    return fetcher(`${EVE_API_BASE}/api/achievement/broadcast`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ characterId: id, achievementId, achievementName }),
-    })
-      .then((res) => res.ok)
-      .catch(() => false)
-  } catch {
-    return Promise.resolve(false)
-  }
 }
 
 export function awardDisplayName(key: string): string {

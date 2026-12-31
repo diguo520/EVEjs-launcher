@@ -2,6 +2,7 @@ import { useEffect } from "react"
 import { toast } from "sonner"
 
 import {
+  announcementItemKey,
   fetchAchievementAnnouncements,
   loadSeenAnnouncements,
   nextAnnouncements,
@@ -21,7 +22,12 @@ export function useAchievementAnnouncements(characterId: string | null): void {
     const poll = async () => {
       const items = await fetchAchievementAnnouncements()
       if (!alive || items.length === 0) return
-      const result = nextAnnouncements(items, loadSeenAnnouncements())
+      const seen = loadSeenAnnouncements()
+      if (seen.length === 0) {
+        saveSeenAnnouncements(items.map(announcementItemKey))
+        return
+      }
+      const result = nextAnnouncements(items, seen, 1)
       if (result.seen.length > 0) saveSeenAnnouncements(result.seen)
       for (const item of result.fresh) {
         toast(
@@ -31,7 +37,7 @@ export function useAchievementAnnouncements(characterId: string | null): void {
           })
         )
         if (characterId) {
-          void sendXmppAnnouncement(characterId, item.authorId, item.achievementName)
+          await sendXmppAnnouncement(characterId, item.authorId, item.achievementName)
         }
       }
     }

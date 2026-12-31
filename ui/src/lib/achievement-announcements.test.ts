@@ -4,6 +4,7 @@ import {
   announcementItemKey,
   nextAnnouncements,
   parseAnnouncements,
+  sanitizeAnnouncementName,
   selfAnnouncementKey,
   xmppAnnouncementText,
   type AchievementAnnouncement,
@@ -34,6 +35,8 @@ describe("achievement announcements", () => {
     })
     expect(items).toHaveLength(1)
     expect(parseAnnouncements({ ok: false })).toEqual([])
+    expect(sanitizeAnnouncementName("<script>/evil\n" + "x".repeat(80))).toBe("script/evil" + "x".repeat(29))
+    expect(parseAnnouncements({ payload: { items: [{ authorId: "a", achievementId: "k", achievementName: "/shutdown" }] } })).toEqual([])
   })
 
   it("formats game chat text with the author id and achievement name", () => {

@@ -58,10 +58,6 @@ const CLI_SCRIPTS: &[(&str, &[u8])] = &[
         include_bytes!("../../vendor/cli/mining-volume.mjs"),
     ),
     (
-        "item-volumes.json",
-        include_bytes!("../../vendor/cli/item-volumes.json"),
-    ),
-    (
         "gm-taint.mjs",
         include_bytes!("../../vendor/cli/gm-taint.mjs"),
     ),

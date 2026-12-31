@@ -1,9 +1,7 @@
-import { describe, expect, it, vi } from "vitest"
+import { describe, expect, it } from "vitest"
 
 import { AWARDS, EMPTY_VALUES, awardEarned, newlyEarnedAwards } from "@/lib/achievements"
 import {
-  broadcastAchievement,
-  fetchEveStats,
   mapEveStats,
   matchesShipName,
   shipAwardKeys,
@@ -68,41 +66,6 @@ describe("EVE achievement stats mapping", () => {
     }
     expect(shipAwardKeys()).toHaveLength(30)
     expect(matchesShipName("Capsule", ["Omen"])).toBe(false)
-  })
-
-  it("treats network errors and bad responses as empty stats", async () => {
-    const failing = vi.fn().mockRejectedValue(new Error("offline"))
-    expect(await fetchEveStats("140000004", failing)).toBeNull()
-    const notFound = vi.fn().mockResolvedValue({ ok: false, status: 404 })
-    expect(await fetchEveStats(140000004, notFound as unknown as typeof fetch)).toBeNull()
-    const invalid = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({ ok: false }),
-    })
-    expect(await fetchEveStats(140000004, invalid as unknown as typeof fetch)).toBeNull()
-    expect(await fetchEveStats("abc", failing)).toBeNull()
-    expect(failing).toHaveBeenCalled()
-  })
-
-  it("parses a valid stats response and broadcasts without throwing on failure", async () => {
-    const fetcher = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({ ok: true, characterId: 140000004, stats }),
-    })
-    expect(await fetchEveStats(140000004, fetcher as unknown as typeof fetch)).toEqual(stats)
-    const post = vi.fn().mockResolvedValue({ ok: true })
-    expect(
-      await broadcastAchievement(140000004, "kill_5k", "烟花鉴赏家", post as unknown as typeof fetch)
-    ).toBe(true)
-    expect(JSON.parse(post.mock.calls[0][1].body)).toEqual({
-      characterId: 140000004,
-      achievementId: "kill_5k",
-      achievementName: "烟花鉴赏家",
-    })
-    const broken = vi.fn().mockRejectedValue(new Error("down"))
-    expect(
-      await broadcastAchievement(140000004, "kill_5k", "烟花鉴赏家", broken as unknown as typeof fetch)
-    ).toBe(false)
   })
 
   it("only reports newly earned badges so broadcasts are not repeated", () => {

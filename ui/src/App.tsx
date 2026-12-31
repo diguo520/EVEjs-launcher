@@ -108,10 +108,11 @@ export function App() {
     characterId: activeCharacterId,
   })
   const gmTaint = useGmTaint(activeCharacterId)
-  const achievementValues = gmTaint.tainted
-    ? EMPTY_VALUES
-    : achievementMetrics.values
+  const gmLocked = !gmTaint.ready || gmTaint.tainted
+  const achievementValues = gmLocked ? EMPTY_VALUES : achievementMetrics.values
+  const viewMetrics = { ...achievementMetrics, values: achievementValues }
   const earnedAt = useEarnedAwards(achievementValues, activeCharacterId)
+  const viewEarnedAt = gmLocked ? {} : earnedAt
   useAchievementAnnouncements(activeCharacterId)
   useLauncherNotifications({
     values: achievementValues,
@@ -221,8 +222,8 @@ export function App() {
         launcher={launcher}
         env={env}
         onServerRootChanged={handleServerRootSaved}
-        metrics={achievementMetrics}
-        earnedAt={earnedAt}
+        metrics={viewMetrics}
+        earnedAt={viewEarnedAt}
         onOpenAchievements={() => setView("achievements")}
       />
     )
@@ -247,9 +248,9 @@ export function App() {
         return dashboardView()
       case "achievements":
         return <AchievementsPage
-          metrics={achievementMetrics}
-          earnedAt={earnedAt}
-          locked={gmTaint.tainted}
+          metrics={viewMetrics}
+          earnedAt={viewEarnedAt}
+          locked={gmLocked}
         />
       case "console":
         return <ConsolePage launcher={launcher} />

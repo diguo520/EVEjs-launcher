@@ -22,7 +22,8 @@ interface AnnounceReply {
 }
 
 const SEEN_STORAGE_KEY = "evejs-achievement-announcements-seen-v1"
-const MAX_SEEN = 1000
+const MAX_SEEN = 5000
+const MAX_ANNOUNCEMENT_NAME = 40
 
 export function loadSeenAnnouncements(): string[] {
   try {
@@ -53,6 +54,19 @@ export function selfAnnouncementKey(authorId: string, achievementId: string): st
   return `self:${authorId}:${achievementId}`
 }
 
+export function selfAnnouncementWildcardKey(achievementId: string): string {
+  return `self:*:${achievementId}`
+}
+
+/** 远端成就名做长度/字符限制，避免把任意文本当成本地玩家发言发进游戏聊天 */
+export function sanitizeAnnouncementName(raw: unknown): string {
+  if (typeof raw !== "string") return ""
+  // eslint-disable-next-line no-control-regex
+  const cleaned = raw.replace(/[\u0000-\u001f\u007f<>]/g, "").trim()
+  if (!cleaned || cleaned.startsWith("/")) return ""
+  return cleaned.slice(0, MAX_ANNOUNCEMENT_NAME)
+}
+
 export function parseAnnouncements(raw: unknown): AchievementAnnouncement[] {
   const payload = raw as AchievementFeedPayload | null
   const items = payload?.payload?.items
@@ -63,8 +77,7 @@ export function parseAnnouncements(raw: unknown): AchievementAnnouncement[] {
     const item = value as Record<string, unknown>
     const authorId = typeof item.authorId === "string" ? item.authorId : ""
     const achievementId = typeof item.achievementId === "string" ? item.achievementId : ""
-    const achievementName =
-      typeof item.achievementName === "string" ? item.achievementName : ""
+    const achievementName = sanitizeAnnouncementName(item.achievementName)
     if (!authorId || !achievementId || !achievementName) continue
     result.push({
       authorId,
@@ -79,7 +92,8 @@ export function parseAnnouncements(raw: unknown): AchievementAnnouncement[] {
 
 export function nextAnnouncements(
   items: AchievementAnnouncement[],
-  seen: string[]
+  seen: string[],
+  limit = 1
 ): { fresh: AchievementAnnouncement[]; seen: string[] } {
   const nextSeen = [...seen]
   const known = new Set(nextSeen)
@@ -87,14 +101,15 @@ export function nextAnnouncements(
   for (const item of items) {
     const key = announcementItemKey(item)
     if (known.has(key)) continue
-    if (known.has(selfAnnouncementKey(item.authorId, item.achievementId))) {
-      known.add(key)
-      nextSeen.push(key)
-      continue
-    }
     known.add(key)
     nextSeen.push(key)
-    fresh.push(item)
+    if (
+      known.has(selfAnnouncementKey(item.authorId, item.achievementId)) ||
+      known.has(selfAnnouncementWildcardKey(item.achievementId))
+    ) {
+      continue
+    }
+    if (fresh.length < limit) fresh.push(item)
   }
   return { fresh, seen: nextSeen }
 }
@@ -134,9 +149,12 @@ export async function reportAchievementAnnouncement(
     achievementId,
     achievementName,
   })
-  if (reply?.ok === true && typeof reply.authorId === "string") {
+  if (reply?.ok === true) {
     const seen = loadSeenAnnouncements()
-    const marker = selfAnnouncementKey(reply.authorId, achievementId)
+    const marker =
+      typeof reply.authorId === "string"
+        ? selfAnnouncementKey(reply.authorId, achievementId)
+        : selfAnnouncementWildcardKey(achievementId)
     if (!seen.includes(marker)) {
       seen.push(marker)
       saveSeenAnnouncements(seen)
