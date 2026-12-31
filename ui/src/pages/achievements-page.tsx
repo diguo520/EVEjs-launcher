@@ -204,9 +204,7 @@ function PathTile({
               )}
             >
               <TrophyBadge award={award} size={trophySize} values={values} earnedAt={earnedAt} />
-              {awardHidden(award, values, earnedAt) ? (
-                <span className="h-[3px] w-full rounded-full bg-transparent" />
-              ) : (
+              {title || awardHidden(award, values, earnedAt) ? null : (
                 <ProgressBar
                   fraction={way}
                   height={3}
