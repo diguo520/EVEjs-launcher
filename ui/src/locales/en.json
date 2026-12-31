@@ -4749,5 +4749,21 @@
   "你获得了 {name}": "You earned {name}",
   "{author} 获得了成就：{name}": "{author} earned the achievement: {name}",
   "还差 {n} m³": "{n} m³ to go",
-  "该角色存在 GM 痕迹，成就已锁定": "This character has detected GM activity. Achievements are locked."
+  "该角色存在 GM 痕迹，成就已锁定": "This character has detected GM activity. Achievements are locked.",
+  "星际拳击社": "Stellar Fight Club",
+  "矿石收割机": "Ore Muncher",
+  "宇宙遛弯": "Cosmic Stroll",
+  "太空流水线": "Space Assembly Line",
+  "支线任务": "Side Quests",
+  "暴富进度条": "Get-Rich Meter",
+  "成交鬼才": "Deal Wizard",
+  "限量版孤品": "Limited Edition",
+  "击毁 {n}": "{n} kills",
+  "跃迁 {n}": "{n} jumps",
+  "虫洞 {n}": "{n} wormholes",
+  "星系 {n}": "{n} systems",
+  "采矿 {n} m³": "Mined {n} m³",
+  "制造 {n}": "{n} jobs",
+  "ISK {n}": "ISK {n}",
+  "订单 {n} ISK": "{n} ISK in orders"
 }

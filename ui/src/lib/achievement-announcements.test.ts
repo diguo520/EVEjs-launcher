@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest"
 
 import {
+  announcementAuthorName,
   announcementItemKey,
+  announcementReportAuthor,
   nextAnnouncements,
   parseAnnouncements,
   sanitizeAnnouncementName,
@@ -39,8 +41,18 @@ describe("achievement announcements", () => {
     expect(parseAnnouncements({ payload: { items: [{ authorId: "a", achievementId: "k", achievementName: "/shutdown" }] } })).toEqual([])
   })
 
-  it("formats game chat text with the author id and achievement name", () => {
-    expect(xmppAnnouncementText("au-2", "烟花鉴赏家")).toBe("au-2 获得了成就：烟花鉴赏家")
+  it("formats game chat text with the author signature and achievement name", () => {
+    expect(xmppAnnouncementText("影歌", "烟花鉴赏家")).toBe("影歌 获得了成就：烟花鉴赏家")
+    expect(xmppAnnouncementText(undefined, "烟花鉴赏家")).toBe("指挥官 获得了成就：烟花鉴赏家")
+  })
+
+  it("uses the identity signature and falls back when it is unset", () => {
+    expect(announcementAuthorName("影歌")).toBe("影歌")
+    expect(announcementAuthorName("")).toBe("指挥官")
+    expect(announcementAuthorName("指挥官")).toBe("指挥官")
+    expect(announcementReportAuthor("影歌")).toBe("影歌")
+    expect(announcementReportAuthor("")).toBeUndefined()
+    expect(announcementReportAuthor("指挥官")).toBeUndefined()
   })
 
   it("reminds each announcement once and skips the one we reported ourselves", () => {

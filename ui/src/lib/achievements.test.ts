@@ -20,6 +20,7 @@ import {
   awardFraction,
   awardHidden,
   defaultSelected,
+  groupMetricSummary,
   pathFor,
   progressText,
   remainingText,
@@ -164,6 +165,27 @@ describe("launcher achievements catalogue", () => {
     expect(remainingText(key("order_5b"), zero)).toBe("还差 5B ISK 的订单")
     expect(remainingText(key("capsule"), zero)).toBe("还差 100 次医疗克隆体复活")
     expect(remainingText(key("crest"), zero)).toBe("还差 10,000 点军团贡献")
+  })
+
+  it("summarizes numeric totals for each EVE badge group", () => {
+    const values = withValues({
+      eveCombat: 12345,
+      eveExploreGate: 321,
+      eveExploreWormhole: 7,
+      eveExploreSystem: 890,
+      eveMining: 2_500_000_000,
+      eveIndustry: 4200,
+      eveIsk: 12_000_000_000,
+      eveOrders: 3_500_000_000,
+    })
+    expect(groupMetricSummary("Combat", values)).toEqual(["击毁 12,345"])
+    expect(groupMetricSummary("Explore", values)).toEqual(["跃迁 321", "虫洞 7", "星系 890"])
+    expect(groupMetricSummary("Mining", values)).toEqual(["采矿 2.5B m³"])
+    expect(groupMetricSummary("Industry", values)).toEqual(["制造 4,200"])
+    expect(groupMetricSummary("Isk", values)).toEqual(["ISK 12B"])
+    expect(groupMetricSummary("Orders", values)).toEqual(["订单 3.5B ISK"])
+    expect(groupMetricSummary("Special", values)).toEqual([])
+    expect(groupMetricSummary("Solo", values)).toEqual([])
   })
 
   it("computes progress and earned state from launcher activity", () => {

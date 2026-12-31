@@ -2,6 +2,7 @@ import { useEffect } from "react"
 import { toast } from "sonner"
 
 import {
+  announcementAuthorName,
   announcementItemKey,
   fetchAchievementAnnouncements,
   loadSeenAnnouncements,
@@ -30,14 +31,15 @@ export function useAchievementAnnouncements(characterId: string | null): void {
       const result = nextAnnouncements(items, seen, 1)
       if (result.seen.length > 0) saveSeenAnnouncements(result.seen)
       for (const item of result.fresh) {
+        const author = announcementAuthorName(item.authorName)
         toast(
           t("{author} 获得了成就：{name}", {
-            author: item.authorId,
+            author,
             name: item.achievementName,
           })
         )
         if (characterId) {
-          await sendXmppAnnouncement(characterId, item.authorId, item.achievementName)
+          await sendXmppAnnouncement(characterId, author, item.achievementName)
         }
       }
     }

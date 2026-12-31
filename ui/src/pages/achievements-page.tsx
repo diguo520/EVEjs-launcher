@@ -15,6 +15,7 @@ import {
   awardHidden,
   defaultSelected,
   groupLabel,
+  groupMetricSummary,
   pathFor,
   pathTitle,
   pathWay,
@@ -164,6 +165,8 @@ function PathTile({
   const group = AWARDS[path[0]].group
   const solo = group === "Solo"
   const grouped = solo || EVE_GROUPS.includes(group)
+  const showGroupStats = !title && EVE_GROUPS.includes(group) && group !== "Special"
+  const groupTotals = showGroupStats ? groupMetricSummary(group, values) : []
   const got = path.filter((index) => awardEarned(AWARDS[index], values, earnedAt)).length
   const dense = path.length > 5
   const full = dense || path.length >= 5 || spanFull
@@ -175,17 +178,29 @@ function PathTile({
         full ? "w-full" : "w-[calc(50%-6px)]"
       )}
     >
-      <div className="flex items-baseline gap-2 px-0.5">
+      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 px-0.5">
         <span className="text-[12px] font-bold text-foreground">
-          {title ?? (grouped ? (solo ? t("独一无二") : groupLabel(group)) : pathTitle(metric))}
+          {title ?? (grouped ? groupLabel(group) : pathTitle(metric))}
         </span>
+        {showGroupStats ? (
+          <span className="tabular text-[10px] font-bold text-tertiary">
+            {got} / {total ?? path.length}
+          </span>
+        ) : null}
+        {groupTotals.length > 0 ? (
+          <span className="min-w-0 text-[10.5px] text-tertiary">
+            {groupTotals.join(" · ")}
+          </span>
+        ) : null}
         {grouped || title ? null : (
           <span className="text-[11px] text-muted-foreground">{standing(metric, values)}</span>
         )}
         <span className="flex-1" />
-        <span className="tabular text-[10px] font-bold text-tertiary">
-          {got} / {total ?? path.length}
-        </span>
+        {showGroupStats ? null : (
+          <span className="tabular text-[10px] font-bold text-tertiary">
+            {got} / {total ?? path.length}
+          </span>
+        )}
       </div>
       <div className={cn("flex w-full items-start", dense && "flex-wrap gap-1")}>
         {path.map((index, position) => {
@@ -436,7 +451,7 @@ function AllAwards({
             values={values}
             earnedAt={earnedAt}
             total={hiddenClass.length}
-            title={t("独一无二")}
+            title={groupLabel("Solo")}
             spanFull
           />
         ) : null}
