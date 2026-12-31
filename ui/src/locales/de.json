@@ -4745,5 +4745,7 @@
   "还差 {n} 次医疗克隆体复活": "Noch {n} Klon-Wiederbelebungen",
   "还差 {n} 次星门跃迁": "Noch {n} Sprungtore-Sprünge",
   "还差 {n} 个虫洞星系": "Noch {n} Wurmlochsysteme",
-  "还差 {n} 个星系": "Noch {n} Sternensysteme"
+  "还差 {n} 个星系": "Noch {n} Sternensysteme",
+  "你获得了 {name}": "Du hast {name} erhalten",
+  "{author} 获得了成就：{name}": "{author} hat den Erfolg erhalten: {name}"
 }

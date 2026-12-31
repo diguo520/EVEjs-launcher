@@ -869,6 +869,16 @@ async fn dispatch(
             Some(&arg_str(args, 0)),
         )),
         "mods:openAuthoringDoc" => Ok(mods::scaffold::open_authoring_doc(app, &state.runtime)),
+        "achievements:announce" => {
+            let input = args.first().cloned().unwrap_or(Value::Null);
+            let runtime = state.runtime.clone();
+            Ok(blocking(move || mods::review::submit_achievement(&runtime, &input)).await?)
+        }
+        "achievements:feed" => {
+            let force = args.first().and_then(Value::as_bool).unwrap_or(false);
+            let runtime = state.runtime.clone();
+            Ok(blocking(move || mods::ratings::fetch_achievements(&runtime, force)).await?)
+        }
         /* --------------------------- 模组市场 --------------------------- */
         // 出网 / 打包 / 拉起进程都要阻塞，统一丢进 spawn_blocking，别占住 tokio 工作线程
         "mods:marketList" => {

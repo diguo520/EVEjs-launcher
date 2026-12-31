@@ -36,6 +36,7 @@ import { useLauncherAccounts } from "@/hooks/use-launcher-accounts"
 import { useEnvCheck } from "@/hooks/use-env-check"
 import { useInstalledMods } from "@/hooks/use-installed-mods"
 import { useLauncherActivity } from "@/hooks/use-launcher-activity"
+import { useAchievementAnnouncements } from "@/hooks/use-achievement-announcements"
 import { useAchievementMetrics } from "@/hooks/use-achievement-metrics"
 import { useEarnedAwards } from "@/hooks/use-earned-awards"
 import { useLauncherNotifications } from "@/hooks/use-launcher-notifications"
@@ -105,6 +106,7 @@ export function App() {
     characterId: activeCharacterId,
   })
   const earnedAt = useEarnedAwards(achievementMetrics.values, activeCharacterId)
+  useAchievementAnnouncements()
   useLauncherNotifications({
     values: achievementMetrics.values,
     earnedAt,

@@ -4745,5 +4745,7 @@
   "还差 {n} 次医疗克隆体复活": "{n} clone revivals to go",
   "还差 {n} 次星门跃迁": "{n} gate jumps to go",
   "还差 {n} 个虫洞星系": "{n} wormhole systems to go",
-  "还差 {n} 个星系": "{n} star systems to go"
+  "还差 {n} 个星系": "{n} star systems to go",
+  "你获得了 {name}": "You earned {name}",
+  "{author} 获得了成就：{name}": "{author} earned the achievement: {name}"
 }

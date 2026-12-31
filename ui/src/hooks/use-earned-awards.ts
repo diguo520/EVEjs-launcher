@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react"
+import { toast } from "sonner"
 
 import { localDateKey } from "@/hooks/use-launcher-activity"
-import { t } from "@/lib/i18n"
+import { reportAchievementAnnouncement } from "@/lib/achievement-announcements"
 import { awardDisplayName, broadcastAchievement } from "@/lib/eve-achievements"
+import { t } from "@/lib/i18n"
 import { newlyEarnedAwards, type AwardValues } from "@/lib/achievements"
 
 export const EARNED_STORAGE_KEY = "evejs-achievement-earned-v2"
@@ -40,29 +42,26 @@ export function useEarnedAwards(
 
   useEffect(() => {
     let alive = true
+    const pending = newlyEarnedAwards(values, earnedAt)
+    if (pending.length === 0) return
     const today = localDateKey(new Date())
+    const next = { ...earnedAt }
+    for (const award of pending) next[award.key] = today
     void Promise.resolve().then(() => {
       if (!alive) return
-      setEarnedAt((prev) => {
-        const pending = newlyEarnedAwards(values, prev)
-        if (pending.length === 0) return prev
-        const next = { ...prev }
-        for (const award of pending) next[award.key] = today
-        saveEarned(next)
-        for (const award of pending) {
-          void broadcastAchievement(
-            characterId,
-            award.key,
-            t(awardDisplayName(award.key))
-          )
-        }
-        return next
-      })
+      saveEarned(next)
+      setEarnedAt(next)
+      for (const award of pending) {
+        const name = t(awardDisplayName(award.key))
+        toast(t("你获得了 {name}", { name }))
+        void broadcastAchievement(characterId, award.key, name)
+        void reportAchievementAnnouncement(award.key, name)
+      }
     })
     return () => {
       alive = false
     }
-  }, [values, characterId])
+  }, [values, earnedAt, characterId])
 
   return earnedAt
 }

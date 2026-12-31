@@ -25,6 +25,8 @@ pub const HANDLED: &[&str] = &[
     "accounts:setPassword",
     "accounts:verify",
     "app:info",
+    "achievements:announce",
+    "achievements:feed",
     "app:quit",
     "author:exportKey",
     "author:get",

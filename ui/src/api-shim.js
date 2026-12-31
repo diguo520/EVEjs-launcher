@@ -213,6 +213,8 @@
     updateState: function () { return request("update:state", []); },
     backupMigrateStatus: function () { return request("backup:migrateStatus", []); },
     backupMigrate: function () { return request("backup:migrate", []); },
+    achievementsAnnounce: function (input) { return request("achievements:announce", [input]); },
+    achievementsFeed: function (force) { return request("achievements:feed", [force]); },
     modsMarketCancel: function (id) { fire("mods:marketCancel", [id]); },
     terminalInput: function (tabId, data) { fire("terminal:input", [tabId, data]); },
     terminalResize: function (tabId, cols, rows) { fire("terminal:resize", [tabId, cols, rows]); },

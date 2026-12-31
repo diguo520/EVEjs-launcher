@@ -4745,5 +4745,7 @@
   "还差 {n} 次医疗克隆体复活": "Encore {n} réanimations de clone",
   "还差 {n} 次星门跃迁": "Encore {n} sauts par porte stellaire",
   "还差 {n} 个虫洞星系": "Encore {n} systèmes de trou de ver",
-  "还差 {n} 个星系": "Encore {n} systèmes stellaires"
+  "还差 {n} 个星系": "Encore {n} systèmes stellaires",
+  "你获得了 {name}": "Vous avez obtenu {name}",
+  "{author} 获得了成就：{name}": "{author} a obtenu le succès : {name}"
 }
