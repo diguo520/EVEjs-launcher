@@ -125,8 +125,15 @@ function isAdminMessage(xml) {
   return Boolean(fromMatch && /\/admin$/i.test(fromMatch[1]));
 }
 
+function isOwnEcho(xml, characterId, text) {
+  const fromMatch = /<message\b[^>]*\bfrom=['"]([^'"]*)['"]/i.exec(xml);
+  const bodyMatch = /<body>([\s\S]*?)<\/body>/i.exec(xml);
+  if (!fromMatch || !bodyMatch) return false;
+  return fromMatch[1].endsWith(`/${characterId}`) && bodyMatch[1] === escapeXml(text);
+}
+
 function takeCompleteElement(buffer, tag) {
-  const full = new RegExp(`<${tag}\\b[^>]*>[\\s\\S]*?<\\/${tag}>`, "i").exec(buffer);
+  const full = new RegExp(`<${tag}\\b(?:[^>]*[^/>])?>[\\s\\S]*?<\\/${tag}>`, "i").exec(buffer);
   const selfClosing = new RegExp(`<${tag}\\b[^>]*\\/>`, "i").exec(buffer);
   let match = null;
   if (full && selfClosing) {
@@ -254,92 +261,106 @@ export function broadcast(rawOptions) {
 
     const process = () => {
       if (settled) return;
-      const streamError = takeCompleteElement(buffer, "stream:error");
-      if (streamError) {
-        fail("PROTOCOL", `服务端返回 stream error: ${streamError.xml.slice(0, 200)}`);
-        return;
-      }
-
-      if (stage === "wait-stream-features-1") {
-        const features = takeCompleteElement(buffer, "stream:features");
-        if (!features) return;
-        buffer = features.next;
-        if (!/\bPLAIN\b/.test(features.xml)) {
-          fail("AUTH", "服务端 features 未提供 SASL PLAIN 机制");
+      let progressed = true;
+      while (progressed && !settled) {
+        progressed = false;
+        const streamError = takeCompleteElement(buffer, "stream:error");
+        if (streamError) {
+          fail("PROTOCOL", `服务端返回 stream error: ${streamError.xml.slice(0, 200)}`);
           return;
         }
-        stage = "wait-auth-success";
-        write(stanzas.auth);
-        return;
-      }
 
-      if (stage === "wait-auth-success") {
-        const failure = takeCompleteElement(buffer, "failure");
-        if (failure) {
-          fail("AUTH", `SASL 认证失败: ${extractFailureCondition(failure.xml) || "server rejected auth"}`);
-          return;
+        if (stage === "wait-stream-features-1") {
+          const features = takeCompleteElement(buffer, "stream:features");
+          if (!features) break;
+          buffer = features.next;
+          progressed = true;
+          if (!/\bPLAIN\b/.test(features.xml)) {
+            fail("AUTH", "服务端 features 未提供 SASL PLAIN 机制");
+            return;
+          }
+          stage = "wait-auth-success";
+          write(stanzas.auth);
+          continue;
         }
-        const success = takeCompleteElement(buffer, "success");
-        if (!success) return;
-        buffer = success.next;
-        stage = "wait-stream-features-2";
-        write(stanzas.stream);
-        return;
-      }
 
-      if (stage === "wait-stream-features-2") {
-        const features = takeCompleteElement(buffer, "stream:features");
-        if (!features) return;
-        buffer = features.next;
-        if (!/<bind\b/i.test(features.xml)) {
-          fail("BIND", "服务端 features 未提供 resource bind");
-          return;
+        if (stage === "wait-auth-success") {
+          const failure = takeCompleteElement(buffer, "failure");
+          if (failure) {
+            fail("AUTH", `SASL 认证失败: ${extractFailureCondition(failure.xml) || "server rejected auth"}`);
+            return;
+          }
+          const success = takeCompleteElement(buffer, "success");
+          if (!success) break;
+          buffer = success.next;
+          progressed = true;
+          stage = "wait-stream-features-2";
+          write(stanzas.stream);
+          continue;
         }
-        stage = "wait-bind-result";
-        write(stanzas.bind);
-        return;
-      }
 
-      if (stage === "wait-bind-result") {
-        const iq = takeCompleteElement(buffer, "iq");
-        if (!iq) return;
-        buffer = iq.next;
-        const type = iqType(iq.xml);
-        if (type === "error") {
-          fail("BIND", "resource bind 失败（服务端返回 iq error）");
-          return;
+        if (stage === "wait-stream-features-2") {
+          const features = takeCompleteElement(buffer, "stream:features");
+          if (!features) break;
+          buffer = features.next;
+          progressed = true;
+          if (!/<bind\b/i.test(features.xml)) {
+            fail("BIND", "服务端 features 未提供 resource bind");
+            return;
+          }
+          stage = "wait-bind-result";
+          write(stanzas.bind);
+          continue;
         }
-        if (type !== "result") return;
-        stage = "wait-session-result";
-        write(stanzas.session);
-        return;
-      }
 
-      if (stage === "wait-session-result") {
-        const iq = takeCompleteElement(buffer, "iq");
-        if (!iq) return;
-        buffer = iq.next;
-        const type = iqType(iq.xml);
-        if (type === "error") {
-          fail("SESSION", "session 建立失败（服务端返回 iq error）");
-          return;
+        if (stage === "wait-bind-result") {
+          const iq = takeCompleteElement(buffer, "iq");
+          if (!iq) break;
+          buffer = iq.next;
+          progressed = true;
+          const type = iqType(iq.xml);
+          if (type === "error") {
+            fail("BIND", "resource bind 失败（服务端返回 iq error）");
+            return;
+          }
+          if (type !== "result") continue;
+          stage = "wait-session-result";
+          write(stanzas.session);
+          continue;
         }
-        if (type !== "result") return;
-        stage = "wait-message-outcome";
-        write(stanzas.message);
-        return;
-      }
 
-      if (stage === "wait-message-outcome") {
-        const message = takeCompleteElement(buffer, "message");
-        if (!message) return;
-        buffer = message.next;
-        if (isAdminMessage(message.xml)) {
-          const serverMessage = extractAdminMessage(message.xml) || message.xml.slice(0, 200);
-          fail("MESSAGE", `服务端拒收消息: ${serverMessage}`);
-          return;
+        if (stage === "wait-session-result") {
+          const iq = takeCompleteElement(buffer, "iq");
+          if (!iq) break;
+          buffer = iq.next;
+          progressed = true;
+          const type = iqType(iq.xml);
+          if (type === "error") {
+            fail("SESSION", "session 建立失败（服务端返回 iq error）");
+            return;
+          }
+          if (type !== "result") continue;
+          stage = "wait-message-outcome";
+          write(stanzas.message);
+          continue;
         }
-        succeed();
+
+        if (stage === "wait-message-outcome") {
+          const message = takeCompleteElement(buffer, "message");
+          if (!message) break;
+          buffer = message.next;
+          progressed = true;
+          if (isAdminMessage(message.xml)) {
+            const serverMessage = extractAdminMessage(message.xml) || message.xml.slice(0, 200);
+            fail("MESSAGE", `服务端拒收消息: ${serverMessage}`);
+            return;
+          }
+          if (isOwnEcho(message.xml, characterId, text)) {
+            succeed();
+            return;
+          }
+          continue;
+        }
       }
     };
 

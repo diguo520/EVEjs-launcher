@@ -112,9 +112,9 @@ class FakeXmppPeer {
         return;
       }
       this.stage = "session";
-      this.send(
-        "<iq type='result' id='b1'><bind xmlns='urn:ietf:params:xml:ns:xmpp-bind'><jid>123@localhost/eveclient</jid></bind></iq>",
-      );
+      const bindResult =
+        "<iq type='result' id='b1'><bind xmlns='urn:ietf:params:xml:ns:xmpp-bind'><jid>123@localhost/eveclient</jid></bind></iq>";
+      this.send(this.options.prependPingBeforeBind ? `<iq type='get' id='p1'/>${bindResult}` : bindResult);
       return;
     }
     if (this.stage === "session" && this.buffer.includes("<session")) {
@@ -137,6 +137,12 @@ class FakeXmppPeer {
         );
         return;
       }
+      if (this.options.strayBeforeEcho) {
+        this.send(
+          "<message from='local@conference.localhost/999' to='123@localhost/eveclient' type='groupchat' id='other'><body>unrelated chatter</body></message>",
+        );
+      }
+      if (this.options.strayOnly) return;
       if (this.options.noEcho) return;
       if (this.options.failAfterMessage) {
         queueMicrotask(() => {
@@ -293,6 +299,26 @@ test("发完消息后连接未确认关闭不得当成功", async () => {
     broadcast({ characterId: "123", text: "hi", connect }),
     (error) => error instanceof XmppBroadcastError && error.code === "CONNECTION",
   );
+});
+
+test("他人消息不能冒充回显：忽略无关 message，等到本人回显才成功", async () => {
+  const connect = mockConnect({ strayBeforeEcho: true });
+  const result = await broadcast({ characterId: "123", text: "hello", connect });
+  assert.equal(result.ok, true);
+});
+
+test("只有无关 message 没有本人回显时不得当成功（超时）", async () => {
+  const connect = mockConnect({ strayOnly: true });
+  await assert.rejects(
+    broadcast({ characterId: "123", text: "hello", timeoutMs: 80, connect }),
+    (error) => error instanceof XmppBroadcastError && error.code === "TIMEOUT" && /wait-message-outcome/.test(error.message),
+  );
+});
+
+test("同一块里先来无关 iq 再来 bind 结果也能推进（自闭合不吞后续元素）", async () => {
+  const connect = mockConnect({ prependPingBeforeBind: true });
+  const result = await broadcast({ characterId: "123", text: "hello", connect });
+  assert.equal(result.ok, true);
 });
 
 test("未收到回显确认不得当成功（超时）", async () => {
